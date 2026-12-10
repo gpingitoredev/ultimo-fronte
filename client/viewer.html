@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ultimo Fronte · soldati</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1612; font-family: system-ui, sans-serif; color: #f2e6d0; }
+      canvas { display: block; }
+      #ui { position: fixed; left: 12px; top: 12px; background: rgba(40,34,26,.9); border: 1px solid #8a7350; padding: 10px 14px; }
+      #ui h1 { margin: 0 0 8px; font-size: 16px; letter-spacing: 2px; text-transform: uppercase; color: #e8c98a; }
+      #ui button { margin: 2px; padding: 5px 10px; background: #5a4c36; color: #f2e6d0; border: 1px solid #8a7350; cursor: pointer; }
+      #ui button.on { background: #b08d52; color: #1a1612; }
+      #ui label { display: block; margin-top: 8px; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div id="ui">
+      <h1>Soldati</h1>
+      <div id="clips"></div>
+      <label><input type="checkbox" id="slow" /> rallentatore</label>
+    </div>
+    <script type="module" src="/src/viewer.ts"></script>
+  </body>
+</html>

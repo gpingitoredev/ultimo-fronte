@@ -24,6 +24,19 @@ pnpm typecheck    # controllo dei tipi
 | `client/` | Grafica (Three.js), comandi, interfaccia. |
 | `server/` | Server di gioco (dalla tappa 7). |
 | `assets/` | Modelli, audio, texture. |
+| `tools/blender/` | Script Blender che generano i modelli 3D. |
+| `docs/previews/` | Anteprime renderizzate dei modelli. |
+
+## Modelli 3D (Blender)
+I soldati sono generati da script Python per Blender, in `tools/blender/`:
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_soldiers.py
+```
+Il comando crea `client/public/models/soldiers/{us,de,ru}.glb` (stesso scheletro e animazioni:
+idle, run, jump, slide, shoot, reload, death) e le anteprime in `docs/previews/`.
+Opzioni dopo `--`: `--static` (senza animazioni), `--no-export`, `--no-preview`.
+
+Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:5173/viewer.html
 
 ## Comandi di gioco
 W A S D muoversi · Spazio salto (tenuto: bunny hop) · Shift o C accovacciarsi / scivolata ·

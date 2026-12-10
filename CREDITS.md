@@ -11,4 +11,4 @@
 ## Asset
 | Asset | Fonte | Licenza |
 |---|---|---|
-| (nessun asset esterno usato finora) | | |
+| Soldati americano, tedesco e sovietico, elmetti, animazioni | creati con gli script in `tools/blender/` | originali del progetto |
