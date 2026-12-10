@@ -240,6 +240,7 @@ export class Menu {
           this.slider('Sensibilità del mouse', s.input, 'sensitivity', 0.0004, 0.006, 0.0001, 'controls', (v) => (v * 1000).toFixed(1)),
           this.slider('Sensibilità mirando', s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05, 'controls', (v) => (v === 1 ? '1.00 · come lo zoom' : v.toFixed(2))),
           this.slider('Campo visivo', s.view, 'fov', 70, 110, 1, 'controls', (v) => `${v}°`),
+          this.slider('Movimento della visuale', s.view, 'cameraMotion', 0, 1.5, 0.05, 'controls', (v) => (v === 0 ? 'spento' : `${Math.round(v * 100)}%`)),
           this.toggle('Inverti asse verticale', s.input, 'invertY', 'controls'),
         ].join('');
       case 'audio':
@@ -264,7 +265,7 @@ export class Menu {
   private bind(): void {
     const r = this.root;
     const fmtFor = (key: string, kind: string, v: number) =>
-      key === 'sensitivity' ? (v * 1000).toFixed(1) : key === 'fov' ? `${v}°` : kind === 'audio' ? `${Math.round(v * 100)}%` : v === 1 ? '1.00 · come lo zoom' : v.toFixed(2);
+      key === 'sensitivity' ? (v * 1000).toFixed(1) : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v === 1 ? '1.00 · come lo zoom' : v.toFixed(2);
     r.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => this.showMenu(b.dataset.tab as MenuTab)));
     r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => b.dataset.mode === 'poligono' && this.act.play()));
     r.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => {
@@ -303,7 +304,7 @@ export class Menu {
       };
     });
     const objFor = (kind: string, key: string): Record<string, unknown> =>
-      (kind === 'audio' ? this.s.audio : kind === 'graphics' ? this.s.graphics : key === 'fov' ? this.s.view : this.s.input) as never;
+      (kind === 'audio' ? this.s.audio : kind === 'graphics' ? this.s.graphics : key === 'fov' || key === 'cameraMotion' ? this.s.view : this.s.input) as never;
     r.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {
       inp.oninput = () => {
         const key = inp.dataset.k!;

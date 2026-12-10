@@ -11,6 +11,8 @@ export interface ViewSettings {
   aimFov: number;
   /** Gradi di FOV aggiunti quando vai molto veloce. */
   speedFovKick: number;
+  /** oscillazione della testa, inclinazioni, scossoni (0 = disattivati) */
+  cameraMotion: number;
 }
 
 export interface GraphicsSettings {
@@ -33,7 +35,7 @@ export interface AudioSettings {
 }
 
 export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5, sfxVolume: 0.8, ambienceVolume: 0.6 };
-export const DEFAULT_VIEW: ViewSettings = { fov: 90, aimFov: 55, speedFovKick: 8 };
+export const DEFAULT_VIEW: ViewSettings = { fov: 90, aimFov: 55, speedFovKick: 8, cameraMotion: 1 };
 export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0022, aimSensitivityMul: 1, invertY: false };
 
 const KEY_MOVE = 'uf.movement';

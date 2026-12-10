@@ -210,6 +210,8 @@ async function main(): Promise<void> {
     if (gameState === 'menu' && menu.screen === 'menu' && !arsenal.isOpen && e.buttons === 1 && e.clientX > window.innerWidth * 0.55) lobby.rotateBy(e.movementX);
   });
   let menuAngle = 0;
+  // "sensazione" della telecamera: oscillazione del passo, inclinazioni, atterraggi
+  const feel = { phase: 0, roll: 0, landY: 0, landV: 0, wasGrounded: true, fallV: 0, bobAmp: 0 };
 
   // immagini delle schede delle modalità: tre inquadrature della mappa vera
   const capture = (pos: [number, number, number], target: [number, number, number]): string => {
@@ -370,8 +372,31 @@ async function main(): Promise<void> {
       post.setOverlay(viewmodel.scene, viewmodel.camera);
       camera.position.lerpVectors(prevPos, curPos, alpha);
       camera.position.y += eye;
+      // --- sensazione del movimento (mirando si riduce quasi a zero: la mira resta ferma)
+      const cm = settings.view.cameraMotion * (1 - 0.85 * weapons.ads);
+      const onGround = state.grounded && !state.sliding;
+      const runK = Math.min(1, speed / settings.movement.runSpeed);
+      feel.bobAmp += ((onGround ? runK : 0) - feel.bobAmp) * (1 - Math.exp(-dt * 8));
+      feel.phase += dt * speed * (state.crouching ? 2.6 : 1.55);
+      const bobY = Math.abs(Math.sin(feel.phase)) * 0.035 * feel.bobAmp - 0.0175 * feel.bobAmp;
+      const bobX = Math.cos(feel.phase) * 0.018 * feel.bobAmp;
+      // atterraggio: la visuale "cede" e risale come una molla
+      if (!state.grounded) feel.fallV = Math.max(feel.fallV, -state.vel.y);
+      if (state.grounded && !feel.wasGrounded && feel.fallV > 3) feel.landV -= Math.min(2.4, feel.fallV * 0.14);
+      if (state.grounded) feel.fallV = 0;
+      feel.wasGrounded = state.grounded;
+      const k1 = 180, c1 = 18;
+      feel.landV += (-k1 * feel.landY - c1 * feel.landV) * dt;
+      feel.landY += feel.landV * dt;
+      // inclinazione: passo laterale e scivolata
+      const moveIn = input.moveInput();
+      const targetRoll = (playing ? -moveIn.right * 0.018 * runK : 0) + (state.sliding ? 0.045 : 0);
+      feel.roll += (targetRoll - feel.roll) * (1 - Math.exp(-dt * 7));
+      const right = new THREE.Vector3(Math.cos(input.yaw), 0, -Math.sin(input.yaw));
+      camera.position.addScaledVector(right, bobX * cm);
+      camera.position.y += (bobY + feel.landY * 0.12) * cm;
       const recoil = weapons.recoil;
-      camera.rotation.set(input.pitch + recoil.pitch, input.yaw + recoil.yaw, 0);
+      camera.rotation.set(input.pitch + recoil.pitch + feel.landY * 0.04 * cm, input.yaw + recoil.yaw, feel.roll * cm);
     }
     camera.updateMatrixWorld();
 
