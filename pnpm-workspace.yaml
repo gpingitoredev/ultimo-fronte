@@ -1,3 +1,12 @@
 packages:
   - shared
   - client
+  - server
+
+allowBuilds:
+  esbuild: set this to true or false
+
+# esbuild (usato da tsx) funziona senza il suo script di installazione: lo lasciamo bloccato
+ignoredBuiltDependencies:
+  - esbuild
+strictDepBuilds: false

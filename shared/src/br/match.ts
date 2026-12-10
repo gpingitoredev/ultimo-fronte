@@ -12,7 +12,7 @@ import { getWeapon, type WeaponDef } from '../config/weapons.js';
 import type { MovementParams } from '../config/movement.js';
 import { Rng } from '../maps/borgo/rng.js';
 import type { Vec3 } from '../math.js';
-import { createMoveState, eyeHeight, stepMovement, type CharacterMotor, type MoveState } from '../movement.js';
+import { createMoveState, eyeHeight, stepMovement, type CharacterMotor, type MoveInput, type MoveState } from '../movement.js';
 import { fireBullet, stepBullet, type Bullet, type BulletTarget, type WorldHit } from '../weapons/ballistics.js';
 import type { HitZone } from '../weapons/hitbox.js';
 import { createWeaponState, tickWeapon, type WeaponState } from '../weapons/weaponState.js';
@@ -35,6 +35,8 @@ export interface SoldierInit {
   faction: string;
   /** null = giocatore umano */
   bot: Difficulty | null;
+  /** giocatore umano collegato in rete: il server lo muove con i suoi comandi */
+  remote?: boolean;
   loadout: string[];
   pos: Vec3;
   yaw: number;
@@ -64,6 +66,22 @@ export interface Soldier {
   heard: Vec3[];
   /** per l'animazione: ha sparato / ricarica / è in aria */
   firedAt: number;
+  /** ultimo comando applicato (giocatori in rete) */
+  lastSeq: number;
+}
+
+/** Comandi di un soldato per un passo: quelli di un bot o quelli che arrivano dalla rete. */
+export interface SoldierCommand {
+  move: MoveInput;
+  yaw: number;
+  pitch: number;
+  trigger: boolean;
+  ads: boolean;
+  reload: boolean;
+  /** bot: passa all'altra arma */
+  switchWeapon?: boolean;
+  /** giocatore: arma in mano (indice dello slot) */
+  slot?: number;
 }
 
 export type MatchEvent =
@@ -104,7 +122,7 @@ export class Match {
         faction: it.faction,
         bot: brain,
         move: createMoveState(it.pos),
-        motor: it.bot ? world.makeMotor() : null,
+        motor: it.bot || it.remote ? world.makeMotor() : null,
         yaw: it.yaw,
         pitch: 0,
         weapons: it.loadout.map((w) => createWeaponState(getWeapon(w))),
@@ -117,6 +135,7 @@ export class Match {
         lastHit: null,
         heard: [],
         firedAt: -1,
+        lastSeq: -1,
       });
     }
   }
@@ -240,17 +259,35 @@ export class Match {
       dt,
     );
     s.heard = [];
+    this.runCommand(s, cmd, dt);
+  }
+
+  /**
+   * Un passo di un giocatore umano collegato in rete (il server lo chiama per ogni comando
+   * ricevuto, nell'ordine). Ritorna false se il soldato non può più agire.
+   */
+  applyCommand(id: number, seq: number, cmd: SoldierCommand, dt: number): boolean {
+    const s = this.get(id);
+    if (!s || !s.alive || !s.motor || this.winner !== null) return false;
+    if (seq <= s.lastSeq) return true; // già applicato
+    s.lastSeq = seq;
+    this.runCommand(s, cmd, dt);
+    return true;
+  }
+
+  /** Movimento e arma di un soldato simulato qui (bot o giocatore in rete). */
+  private runCommand(s: Soldier, cmd: SoldierCommand, dt: number): void {
     s.yaw = cmd.yaw;
     s.pitch = cmd.pitch;
-
-    if (cmd.switchWeapon && s.weapons.length > 1) {
-      const next = (s.active + 1) % s.weapons.length;
-      if (s.weapons[next]!.ammo + s.weapons[next]!.reserve > 0) {
-        s.active = next;
-        s.weapons[next]!.drawing = s.weapons[next]!.def.drawTime;
-        s.weapons[next]!.reloading = 0;
-      }
-    }
+    const switchTo = (next: number) => {
+      if (next === s.active || !s.weapons[next]) return;
+      if (s.bot && s.weapons[next]!.ammo + s.weapons[next]!.reserve <= 0) return;
+      s.active = next;
+      s.weapons[next]!.drawing = s.weapons[next]!.def.drawTime;
+      s.weapons[next]!.reloading = 0;
+    };
+    if (cmd.switchWeapon && s.weapons.length > 1) switchTo((s.active + 1) % s.weapons.length);
+    if (cmd.slot !== undefined) switchTo(cmd.slot);
     const wd = s.weapons[s.active]!;
     s.ads = Math.max(0, Math.min(1, s.ads + (cmd.ads ? 1 : -1) * (dt / wd.def.ads.time)));
     stepMovement(s.move, { ...cmd.move, speedMul: (cmd.move.speedMul ?? 1) * wd.def.moveMul }, dt, this.world.movement, s.motor!);
@@ -268,7 +305,8 @@ export class Match {
   /** Registra uno sparo (anche del giocatore, per far sentire il rumore ai bot). */
   fire(s: Soldier, def: WeaponDef, origin: Vec3, dirs: Vec3[], tracer: boolean): void {
     const bullets = dirs.map((d) => fireBullet(def, s.id, origin, d, tracer));
-    if (s.bot) this.bullets.push(...bullets);
+    // i proiettili si simulano qui solo per i soldati mossi da questa partita (bot e giocatori in rete)
+    if (s.motor) this.bullets.push(...bullets);
     s.firedAt = this.time;
     this.events.push({ type: 'shot', shooter: s.id, def, origin, bullets });
     // chi è abbastanza vicino sente lo sparo

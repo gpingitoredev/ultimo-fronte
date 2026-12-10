@@ -136,6 +136,26 @@ export class PhysicsWorld {
     };
   }
 
+  /**
+   * Corpo di un altro soldato (visto in rete): una capsula che si sposta dove dice il server,
+   * così non lo si attraversa. I proiettili la ignorano (usano le zone del corpo).
+   */
+  addProxyCapsule(height = 1.8, radius = 0.35): { set(p: Vec3, crouch: boolean): void; remove(): void } {
+    const col = this.world.createCollider(RAPIER.ColliderDesc.capsule((height - 2 * radius) / 2, radius));
+    this.characterColliders.add(col.handle);
+    return {
+      set: (p, crouch) => {
+        const h = crouch ? height * 0.6 : height;
+        col.setHalfHeight(Math.max(0.01, (h - 2 * radius) / 2));
+        col.setTranslation({ x: p.x, y: p.y + h / 2, z: p.z });
+      },
+      remove: () => {
+        this.characterColliders.delete(col.handle);
+        this.world.removeCollider(col, false);
+      },
+    };
+  }
+
   /** true se il segmento a→b non tocca niente (personaggi esclusi). */
   segmentClear(a: Vec3, b: Vec3): boolean {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;

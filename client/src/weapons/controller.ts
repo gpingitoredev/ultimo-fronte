@@ -77,6 +77,8 @@ export class WeaponController {
   onKill: ((head: boolean, weaponName: string) => void) | null = null;
   /** chiamato a ogni sparo del giocatore (per far sentire il rumore ai bot) */
   onFire: ((def: WeaponDef, eye: Vec3) => void) | null = null;
+  /** se nell'ultimo passo è stata chiesta la ricarica (per il multiplayer) */
+  lastReload = false;
   /** con chi si scontrano i proiettili (si cambia a seconda della modalità) */
   targets: ShootTargets | null;
 
@@ -189,6 +191,7 @@ export class WeaponController {
       dt,
       this.rng,
     );
+    this.lastReload = this.reloadPressed;
     this.reloadPressed = false;
 
     if (ev.dryFire) this.sfx.dryFire();

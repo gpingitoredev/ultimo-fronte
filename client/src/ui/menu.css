@@ -161,9 +161,9 @@
   left: 4vw;
   bottom: 4vh;
   display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr;
+  grid-template-columns: 1.35fr 1fr 1fr 1fr;
   gap: 14px;
-  width: min(980px, 62vw);
+  width: min(1240px, 74vw);
 }
 .tile {
   position: relative;
@@ -622,7 +622,7 @@
   }
   .tiles {
     width: 92vw;
-    grid-template-columns: 1.3fr 1fr 1fr;
+    grid-template-columns: 1.2fr 1fr 1fr 1fr;
   }
   .t-body b,
   .tile.big .t-body b {

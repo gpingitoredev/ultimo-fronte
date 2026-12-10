@@ -15,3 +15,4 @@ export * from './br/zone.js';
 export * from './br/navgrid.js';
 export * from './br/bot.js';
 export * from './br/match.js';
+export * from './net/protocol.js';

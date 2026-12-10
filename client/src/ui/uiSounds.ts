@@ -6,7 +6,7 @@
 import type { Sfx } from '../audio/sfx';
 
 const CLICKABLE = 'button, .tile, [data-diff], .li, .tab, input[type=range]';
-const AREAS = '.uf-menu, .results, .armory';
+const AREAS = '.uf-menu, .results, .armory, .lan';
 
 export function installUiSounds(sfx: Sfx): void {
   let lastHover: Element | null = null;

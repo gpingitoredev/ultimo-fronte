@@ -97,4 +97,28 @@ Nel client: `game/battle.ts` (eventi → effetti, suoni, registro), `game/botVie
 `game/zoneView.ts` (muro della zona), `ui/results.ts` (fine partita).
 
 ## Multiplayer LAN
-Verrà documentato alla tappa 8.
+
+Sul PC che ospita, dalla cartella del progetto:
+
+```bash
+pnpm lan
+```
+
+Il comando prepara il gioco e avvia il server, che stampa gli indirizzi, ad esempio
+`http://192.168.1.55:8080`. Chi è collegato alla stessa rete (stesso Wi-Fi o cavo) apre quell'indirizzo
+nel browser, sceglie **Multiplayer LAN** e arriva nella sala d'attesa; chiunque può avviare la partita.
+Fino a 12 soldati: i posti liberi vanno ai bot, con la difficoltà scelta in sala.
+
+> Il traffico in rete locale non è cifrato: non usare mai password vere.
+
+Come funziona:
+
+- il server (`server/src`) è **autoritativo**: fa girare la stessa partita del battle royale (movimento,
+  armi, proiettili, danni, zona, bot) a 60 passi al secondo e manda 30 istantanee al secondo;
+- il client (`client/src/net/netGame.ts`) **prevede** il proprio movimento con la stessa funzione del server,
+  numera i comandi e, quando arriva un'istantanea, si riallinea e rigioca quelli non ancora confermati;
+- gli altri soldati si vedono con 100 ms di ritardo, interpolati tra due istantanee;
+- i messaggi tra i due sono descritti in `shared/src/net/protocol.ts`.
+
+Se il Mac chiede di consentire le connessioni in entrata per "node", rispondere di sì, altrimenti gli
+altri PC non riescono a collegarsi.

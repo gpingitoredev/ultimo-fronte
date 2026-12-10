@@ -20,6 +20,10 @@ import {
   type Vec3,
   type WeaponDef,
   type BulletTarget,
+  type Bullet,
+  type Circle,
+  type MatchEvent,
+  type Soldier,
 } from '@uf/shared';
 import type { Sfx } from '../audio/sfx';
 import type { ShootTargets } from '../weapons/controller';
@@ -29,6 +33,18 @@ import { surfaceAt } from './footsteps';
 import { ZoneView } from './zoneView';
 
 export const PLAYER_ID = 1;
+
+/** Quello che serve per mostrare una partita: la partita locale o la sua copia arrivata dalla rete. */
+export interface Arena {
+  /** chi sono io */
+  me: number;
+  soldiers: readonly Soldier[];
+  get(id: number): Soldier | undefined;
+  bullets: readonly Bullet[];
+  events: MatchEvent[];
+  time: number;
+  zone: { stage: string };
+}
 
 const NAMES: Record<string, string[]> = {
   us: ['Miller', 'Carter', 'Walsh', 'Hayes', 'Brooks', 'Doyle', 'Turner', 'Price'],
@@ -175,6 +191,15 @@ export class Battle implements ShootTargets {
     if (!m) return;
     m.syncExternal(PLAYER_ID, playerMove, yaw, pitch);
     m.step(dt);
+    this.present(Object.assign(m, { me: PLAYER_ID }), dt, listener);
+  }
+
+  /**
+   * Trasforma gli eventi di una partita (locale o arrivata dalla rete) in quello che si vede e
+   * si sente: spari, traccianti, impatti, colpi subiti, eliminazioni, passi, proiettili vicini.
+   */
+  present(m: Arena, dt: number, listener: THREE.Vector3): void {
+    const me = m.me;
     this.view.afterStep(m.soldiers);
     if (m.zone.stage !== this.lastStage) {
       if (m.zone.stage === 'shrink') this.cb.zoneShrinking();
@@ -184,7 +209,7 @@ export class Battle implements ShootTargets {
     for (const e of m.events) {
       switch (e.type) {
         case 'shot': {
-          if (e.shooter === PLAYER_ID) break;
+          if (e.shooter === me) break;
           const muzzle = this.view.shot(e.shooter);
           const at = new THREE.Vector3(e.origin.x, e.origin.y, e.origin.z);
           const dist = at.distanceTo(listener);
@@ -205,14 +230,14 @@ export class Battle implements ShootTargets {
           if (d < 70) this.fx.impact(p, new THREE.Vector3(e.normal.x, e.normal.y, e.normal.z), e.surface);
           this.sfx.impactAt(e.surface, p);
           // colpi che arrivano a un passo da noi: la visuale sobbalza
-          if (d < 3 && e.bullet.owner !== PLAYER_ID) this.onShake?.(0.25 * (1 - d / 3));
+          if (d < 3 && e.bullet.owner !== me) this.onShake?.(0.25 * (1 - d / 3));
           break;
         }
         case 'hit': {
-          if (e.victim === PLAYER_ID) {
+          if (e.victim === me) {
             this.sfx.hurt(e.damage);
             this.cb.playerHit(e.damage, e.from, e.zone === 'zona');
-          } else if (e.zone !== 'zona' && e.attacker !== PLAYER_ID) {
+          } else if (e.zone !== 'zona' && e.attacker !== me) {
             const p = new THREE.Vector3(e.point.x, e.point.y, e.point.z);
             if (p.distanceTo(listener) < 60) this.fx.impact(p, new THREE.Vector3(0, 1, 0), 'flesh');
           }
@@ -228,19 +253,19 @@ export class Battle implements ShootTargets {
           const v = m.get(e.victim)!;
           const a = m.get(e.attacker);
           this.view.die(e.victim);
-          const who = (s: { id: number; name: string }) => `<b class="${s.id === PLAYER_ID ? 'me' : ''}">${esc(s.name)}</b>`;
+          const who = (s: { id: number; name: string }) => `<b class="${s.id === me ? 'me' : ''}">${esc(s.name)}</b>`;
           if (!a || a === v) this.cb.feed(`${who(v)} è caduto ${e.weapon === 'zona' ? 'nella zona' : ''}`);
           else this.cb.feed(`${who(a)} ha eliminato ${who(v)} · ${esc(e.weapon === 'zona' ? 'zona' : e.weapon)}${e.head ? ' · alla testa' : ''}`);
-          if (a?.id === PLAYER_ID && v.id !== PLAYER_ID) this.cb.playerKill(e.head, e.weapon);
-          if (e.victim === PLAYER_ID && !this.ended) {
+          if (a?.id === me && v.id !== me) this.cb.playerKill(e.head, e.weapon);
+          if (e.victim === me && !this.ended) {
             this.ended = true;
             this.cb.playerOut({ place: v.place, total: m.soldiers.length, kills: v.kills, killer: a && a !== v ? a.name : null, weapon: e.weapon, won: false, time: m.time });
           }
           break;
         }
         case 'end': {
-          const p = m.get(PLAYER_ID)!;
-          if (e.winner === PLAYER_ID && !this.ended) {
+          const p = m.get(me)!;
+          if (e.winner === me && !this.ended) {
             this.ended = true;
             this.cb.playerOut({ place: 1, total: m.soldiers.length, kills: p.kills, killer: null, weapon: '', won: true, time: m.time });
           }
@@ -251,11 +276,11 @@ export class Battle implements ShootTargets {
     m.events.length = 0;
 
     // proiettili che passano vicino alla testa: schiocco
-    const me = m.get(PLAYER_ID);
-    if (me?.alive) {
-      const head = { x: me.move.pos.x, y: me.move.pos.y + 1.55, z: me.move.pos.z };
+    const mine = m.get(me);
+    if (mine?.alive) {
+      const head = { x: mine.move.pos.x, y: mine.move.pos.y + 1.55, z: mine.move.pos.z };
       for (const b of m.bullets) {
-        if (b.owner === PLAYER_ID || this.whizzed.has(b.id)) continue;
+        if (b.owner === me || this.whizzed.has(b.id)) continue;
         // tratto percorso in questo passo: dalla posizione precedente a quella attuale
         const ax = b.pos.x - b.vel.x * dt, ay = b.pos.y - b.vel.y * dt, az = b.pos.z - b.vel.z * dt;
         const dx = b.pos.x - ax, dy = b.pos.y - ay, dz = b.pos.z - az;
@@ -272,9 +297,9 @@ export class Battle implements ShootTargets {
       if (this.whizzed.size > 400) this.whizzed.clear();
     }
 
-    // passi dei bot: un passo ogni falcata percorsa a terra
+    // passi degli altri soldati: un passo ogni falcata percorsa a terra
     for (const s of m.soldiers) {
-      if (!s.bot || !s.alive || !s.move.grounded || s.move.sliding) continue;
+      if (s.id === me || !s.alive || !s.move.grounded || s.move.sliding) continue;
       const sp = Math.hypot(s.move.vel.x, s.move.vel.z);
       if (sp < 0.5) continue;
       const acc = (this.strides.get(s.id) ?? 0) + sp * dt;
@@ -308,5 +333,37 @@ export class Battle implements ShootTargets {
     if (!m) return;
     this.view.frame(dt, alpha, m.soldiers);
     this.zone.update(dt, m.zone.current);
+  }
+
+  // --- partita che arriva dalla rete: la simula il server, qui la si mostra soltanto
+
+  /** Prepara i soldati da mostrare (tutti tranne sé stessi). */
+  async beginExternal(soldiers: readonly Soldier[], me: number): Promise<void> {
+    this.stop();
+    await this.view.load();
+    this.ended = false;
+    this.lastStage = 'wait';
+    for (const s of soldiers) if (s.id !== me) this.view.add(s);
+  }
+
+  /** Da chiamare dopo aver aggiornato posizioni e stati dei soldati (a ogni passo). */
+  externalStep(m: Arena, dt: number, listener: THREE.Vector3): void {
+    this.view.afterStep(m.soldiers);
+    if (m.zone.stage !== this.lastStage) {
+      if (m.zone.stage === 'shrink') this.cb.zoneShrinking();
+      this.lastStage = m.zone.stage;
+    }
+    this.present(m, dt, listener);
+  }
+
+  externalFrame(dt: number, alpha: number, soldiers: readonly Soldier[], zone: Circle | null): void {
+    this.view.frame(dt, alpha, soldiers);
+    this.zone.update(dt, zone);
+  }
+
+  endExternal(): void {
+    this.view.clear();
+    this.zone.update(0, null);
+    this.tracers.clear();
   }
 }

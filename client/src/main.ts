@@ -27,6 +27,8 @@ import {
 } from '@uf/shared';
 import { Music } from './audio/music';
 import { Battle } from './game/battle';
+import { NetGame } from './net/netGame';
+import { LanLobby } from './ui/lanLobby';
 import { Results, type ResultData } from './ui/results';
 import { emblemSvg } from './ui/logo';
 import { installUiSounds } from './ui/uiSounds';
@@ -154,7 +156,12 @@ async function main(): Promise<void> {
   await weapons.init();
   effects.onShellLand = () => sfx.shellDrop();
   const footsteps = new Footsteps();
-  const arsenal = new Arsenal(hudRoot, (id) => weapons.equip(id), () => weapons.ids);
+  // cambiando arma in armeria nella sala d'attesa LAN, il server deve saperlo
+  let onEquip = (_ids: string[]) => {};
+  const arsenal = new Arsenal(hudRoot, (id) => {
+    weapons.equip(id);
+    onEquip(weapons.ids);
+  }, () => weapons.ids);
 
   // --- colore delle maniche e soldato della lobby secondo la fazione
   const SLEEVES: Record<Faction, number> = { us: 0x5f5a3d, de: 0x4d5345, ru: 0x7b7049 };
@@ -169,7 +176,7 @@ async function main(): Promise<void> {
   // --- stati: menu → partita ⇄ pausa; "over" = fine del battle royale (schermata dei risultati)
   type GameState = 'menu' | 'playing' | 'paused' | 'over';
   let gameState: GameState = 'menu';
-  let mode: 'poligono' | 'br' = 'poligono';
+  let mode: 'poligono' | 'br' | 'lan' = 'poligono';
   let kills = 0;
   let playTime = 0;
   /** secondi dalla propria eliminazione (-1 = vivo) */
@@ -188,7 +195,7 @@ async function main(): Promise<void> {
     playerOut: (r: ResultData) => {
       if (!r.won) deadTime = 0;
       setTimeout(() => {
-        if (mode !== 'br' || !battle.active) return;
+        if (mode === 'br' ? !battle.active : mode === 'lan' ? !net.inMatch : true) return;
         gameState = 'over';
         input.allowLock = false;
         document.exitPointerLock();
@@ -199,6 +206,11 @@ async function main(): Promise<void> {
   });
   const leaveBattle = () => {
     battle.stop();
+    if (mode === 'lan') {
+      net.disconnect();
+      battle.endExternal();
+      lanLobby.hide();
+    }
     results.hide();
     mode = 'poligono';
     deadTime = -1;
@@ -233,8 +245,103 @@ async function main(): Promise<void> {
     input.allowLock = true;
     input.lock();
   };
+  // --- multiplayer in rete locale
+  let lastLobby: Parameters<LanLobby['update']> | null = null;
+  const net = new NetGame(physics, {
+    lobby: (st, players, countdown, difficulty) => {
+      lastLobby = [st, players, countdown, difficulty, net.address];
+      lanLobby.me = net.me;
+      // il server è tornato in sala d'attesa: la partita è finita per tutti
+      if (st === 'lobby' && net.inMatch && mode === 'lan') {
+        net.leaveMatch();
+        battle.endExternal();
+        gameHud.setZone(null);
+        if (!results.visible) {
+          gameState = 'menu';
+          input.allowLock = false;
+          document.exitPointerLock();
+        }
+      }
+      if (mode === 'lan' && gameState === 'menu' && !results.visible && !menu.visible) lanLobby.update(...lastLobby);
+    },
+    start: (spawn) => {
+      void (async () => {
+        weapons.refill();
+        await battle.beginExternal(net.soldiers, net.me);
+        state = createMoveState(spawn.pos);
+        input.yaw = spawn.yaw;
+        input.pitch = 0;
+        prevPos.set(spawn.pos.x, spawn.pos.y, spawn.pos.z);
+        curPos.copy(prevPos);
+        kills = 0;
+        playTime = 0;
+        deadTime = -1;
+        lanLobby.hide();
+        results.hide();
+        gameHud.clearFeed();
+        gameState = 'playing';
+        input.allowLock = true;
+        input.lock(); // se il browser lo impedisce (serve un clic), basta cliccare sul gioco
+      })();
+    },
+    myHit: (zone, dmg, killed, point) => {
+      const head = zone === 'head';
+      weaponHud.hit(killed ? 'kill' : head ? 'head' : 'body');
+      weaponHud.damageNumber(new THREE.Vector3(point.x, point.y, point.z), dmg, head);
+      sfx.hit(head, killed);
+      if (killed) {
+        weaponHud.medal('Eliminazione', 100, true);
+        if (head) weaponHud.medal('Colpo alla testa', 50);
+      }
+    },
+    closed: () => {
+      if (mode !== 'lan') return;
+      battle.endExternal();
+      results.hide();
+      gameState = 'menu';
+      input.allowLock = false;
+      document.exitPointerLock();
+      lanLobby.offline();
+    },
+  });
+  const showLan = async () => {
+    results.hide();
+    menu.hide();
+    gameHud.clearFeed();
+    gameHud.setZone(null);
+    mode = 'lan';
+    gameState = 'menu';
+    targets.group.visible = false;
+    weapons.targets = net;
+    input.allowLock = false;
+    document.exitPointerLock();
+    battle.endExternal();
+    if (net.connected) {
+      if (lastLobby) lanLobby.update(...lastLobby);
+      return;
+    }
+    lanLobby.connecting();
+    try {
+      await net.connect({ name: settings.profile.name, faction: settings.profile.faction, loadout: weapons.ids });
+    } catch {
+      lanLobby.offline();
+    }
+  };
+  onEquip = (ids) => {
+    if (mode === 'lan' && !net.inMatch) net.setLoadout(ids);
+  };
+  const lanLobby = new LanLobby(document.body, {
+    start: (d) => net.requestStart(d),
+    arsenal: () => void arsenal.open(),
+    leave: () => {
+      leaveBattle();
+      gameState = 'menu';
+      menu.showMenu('gioca');
+    },
+    retry: () => void showLan(),
+  });
   const results = new Results(document.body, {
-    again: () => void startBattle(),
+    again: () => (mode === 'lan' ? void showLan() : void startBattle()),
     menu: () => {
       leaveBattle();
       gameState = 'menu';
@@ -243,6 +350,10 @@ async function main(): Promise<void> {
   });
   const menu = new Menu(document.body, settings, {
     play: (m) => {
+      if (m === 'lan') {
+        void showLan();
+        return;
+      }
       if (m === 'br') {
         void startBattle();
         return;
@@ -280,12 +391,13 @@ async function main(): Promise<void> {
   input.allowLock = false;
   weapons.onFire = (def, eye) => {
     if (mode === 'br') battle.playerFired(def, eye);
+    // in rete gli spari li simula il server: qui solo effetti
     // ogni colpo dà una piccola scossa, più forte per le armi pesanti
     addShake(Math.min(0.35, 0.03 + def.recoil.pitch * 0.025 + (def.pellets > 1 ? 0.12 : 0)));
   };
   battle.onShake = (a) => addShake(a);
   weapons.onKill = (head, weaponName) => {
-    if (mode === 'br') return; // nel battle royale il registro arriva dagli eventi della partita
+    if (mode !== 'poligono') return; // nelle partite il registro arriva dagli eventi della partita
     kills++;
     gameHud.killFeed(`<b>${settings.profile.name}</b> ha abbattuto un bersaglio · ${weaponName}${head ? ' · colpo alla testa' : ''}`);
   };
@@ -328,6 +440,7 @@ async function main(): Promise<void> {
       menu.setTileImages({
         poligono: capture([-14, 3.5, 60], [2, 7, 18]),
         br: capture([48, 34, 4], [0, 6, -34]),
+        lan: capture([-38, 9, 8], [-4, 6, -40]),
         storia: capture([4, 2.5, 86], [-4, 2, 50]),
       });
     }, 1500);
@@ -364,7 +477,7 @@ async function main(): Promise<void> {
   // Solo in sviluppo: accesso dalla console del browser per il debug.
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __uf: { battle, startBattle, get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, get gameState() { return gameState; } },
+      __uf: { battle, startBattle, net, showLan, get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, get gameState() { return gameState; } },
     });
   }
 
@@ -403,7 +516,7 @@ async function main(): Promise<void> {
     weapons.handleKeys(input);
 
     const w = weapons.current.def;
-    const alive = mode !== 'br' || (battle.player?.alive ?? false);
+    const alive = mode === 'br' ? (battle.player?.alive ?? false) : mode === 'lan' ? (net.inMatch && (net.get(net.me)?.alive ?? false)) : true;
     const playing = gameState === 'playing' && input.locked && !arsenal.isOpen && alive;
     if (deadTime >= 0) deadTime += dt;
     if (playing) playTime += dt;
@@ -416,6 +529,9 @@ async function main(): Promise<void> {
       const cmd = playing
         ? { ...raw, aim: weapons.ads > 0.5, speedMul: w.moveMul }
         : { ...raw, forward: 0, right: 0, jump: false, speedMul: w.moveMul };
+      const lanActive = mode === 'lan' && net.inMatch;
+      // rete: prima ci si riallinea all'ultimo stato del server, poi si prevede il nuovo passo
+      if (lanActive) net.reconcile(state, motor, settings.movement);
       stepMovement(state, cmd, FIXED_DT, settings.movement, motor);
       footsteps.update(state, map, sfx, settings.movement.runSpeed);
       if (state.pos.y < -30 && mode === 'poligono') respawn();
@@ -437,6 +553,11 @@ async function main(): Promise<void> {
         grounded: state.grounded,
         velocity: vel,
       });
+      if (lanActive) {
+        net.sendCmd(cmd, input.yaw, input.pitch, playing && input.firing, weapons.lastReload, weapons.active);
+        net.step(FIXED_DT, state, input.yaw);
+        battle.externalStep(net, FIXED_DT, camera.position);
+      }
       accumulator -= FIXED_DT;
     }
     const alpha = accumulator / FIXED_DT;
@@ -525,6 +646,12 @@ async function main(): Promise<void> {
     env?.update(camera.position);
     particles?.update(dt, camera.position);
     targets.update(dt);
+    if (mode === 'lan' && net.inMatch) {
+      battle.externalFrame(dt, alpha, net.soldiers, net.zone.current);
+      const z = net.zone;
+      const out = Math.hypot(state.pos.x - z.current.x, state.pos.z - z.current.z) - z.current.r;
+      gameHud.setZone({ current: z.current, next: z.next, stage: z.stage, timeLeft: z.timeLeft, outside: out });
+    }
     if (mode === 'br') {
       battle.frame(dt, alpha);
       const m = battle.match;
@@ -549,7 +676,7 @@ async function main(): Promise<void> {
     sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, (state.pos.z - 10) / 45)) : 0;
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
     gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
-    gameHud.update(dt, { x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: mode === 'br' ? Math.max(0, battle.player?.health ?? 0) : 100, shield: 0, kills, alive: mode === 'br' ? battle.alive : null, time: playTime, showFps: settings.graphics.showFps });
+    gameHud.update(dt, { x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: mode === 'br' ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: playTime, showFps: settings.graphics.showFps });
 
     requestAnimationFrame(frame);
   };

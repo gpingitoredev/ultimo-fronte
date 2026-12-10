@@ -20,7 +20,7 @@ export type MenuTab = 'gioca' | 'soldato' | 'impostazioni' | 'classifica' | 'cre
 type SettingsTab = 'controlli' | 'audio' | 'grafica' | 'comandi';
 
 export interface MenuActions {
-  play(mode: 'poligono' | 'br'): void;
+  play(mode: 'poligono' | 'br' | 'lan'): void;
   resume(): void;
   quitToMenu(): void;
   openArsenal(): void;
@@ -41,7 +41,7 @@ const CONTROLS: [string, string][] = [
 ];
 
 interface ModeTile {
-  id: 'poligono' | 'br' | 'storia';
+  id: 'poligono' | 'br' | 'lan' | 'storia';
   title: string;
   sub: string;
   info: string;
@@ -56,6 +56,7 @@ const DIFFS: { id: Difficulty; name: string; desc: string }[] = [
 const MODES: ModeTile[] = [
   { id: 'poligono', title: 'Poligono', sub: 'Allenamento libero', info: 'Tutta la mappa · 40 armi · bersagli di prova' },
   { id: 'br', title: 'Battle royale', sub: '12 soldati · ultimo in piedi', info: 'Zona che si restringe · 11 bot' },
+  { id: 'lan', title: 'Multiplayer LAN', sub: 'Con gli amici sulla stessa rete', info: 'Fino a 12 · i posti liberi ai bot' },
   { id: 'storia', title: 'Campagna', sub: 'Dallo sbarco all’entroterra', info: '5 missioni · sottotitoli · salvataggi', locked: 'Tappa 9' },
 ];
 
@@ -276,7 +277,7 @@ export class Menu {
     const fmtFor = (key: string, kind: string, v: number) =>
       key === 'sensitivity' ? (v * 1000).toFixed(1) : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v === 1 ? '1.00 · come lo zoom' : v.toFixed(2);
     r.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => this.showMenu(b.dataset.tab as MenuTab)));
-    r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => this.act.play(b.dataset.mode === 'br' ? 'br' : 'poligono')));
+    r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => this.act.play(b.dataset.mode === 'br' ? 'br' : b.dataset.mode === 'lan' ? 'lan' : 'poligono')));
     r.querySelectorAll<HTMLElement>('[data-diff]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
