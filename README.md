@@ -49,8 +49,11 @@ Le misure del kit (cella 3 m, piano 3 m, finestre, porte…) sono in `shared/src
 Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:5173/viewer.html
 
 ## Mappe e grafica
-- Il gioco parte nel **borgo** (150 x 150 m). La mappa di prova del movimento è su http://localhost:5173/?map=test
-- Il borgo è generato da `shared/src/maps/borgo/` (sempre uguale, stesso seme): la stessa pianta serve a grafica e collisioni.
+- Il gioco parte in **Normandia, giugno 1944** (150 x 150 m): spiaggia con ostacoli e mezzi da sbarco,
+  scogliera con bunker, trincee e filo spinato, villaggio normanno con chiesa, campi chiusi da siepi.
+  Pianta in `shared/src/maps/normandia/`.
+- Altre mappe: il borgo italiano su http://localhost:5173/?map=borgo, la mappa di prova su ?map=test.
+- Le piante sono generate da un seme fisso (sempre uguali): la stessa pianta serve a grafica e collisioni.
 - Qualità grafica nel pannello (F1 / P → Grafica): **basso** (niente occlusione ambientale e bloom),
   **medio** (consigliato), **alto** (ombre e occlusione a piena risoluzione, per schede video potenti).
 

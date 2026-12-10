@@ -26,7 +26,7 @@ T = KIT['wallThickness']
 UV_TILES = {
     'plaster': 4.0, 'plaster_in': 2.0, 'stone': 2.0, 'brick': 1.0, 'roof': 2.0, 'wood': 2.0,
     'shutter': 1.2, 'cobble': 2.0, 'rubble': 2.0, 'burlap': 1.0, 'paint': 2.0, 'burnt': 2.0,
-    'foliage': 2.0,
+    'foliage': 2.0, 'concrete': 2.0, 'granite': 2.0, 'slate': 2.0, 'dirt': 3.0, 'sand': 3.0,
 }
 
 _MATS = {}
@@ -38,9 +38,11 @@ def setup_materials(tex):
         'plaster': (0.92, 0.6), 'plaster_in': (0.95, 0.0), 'stone': (0.85, 1.0), 'brick': (0.85, 1.0),
         'roof': (0.75, 1.0), 'wood': (0.8, 0.8), 'shutter': (0.75, 0.6), 'rubble': (0.95, 1.0),
         'burlap': (0.95, 0.6), 'paint': (0.55, 0.0), 'burnt': (0.8, 0.8), 'foliage': (0.9, 0.8),
-        'cobble': (0.9, 1.0),
+        'cobble': (0.9, 1.0), 'concrete': (0.9, 0.7), 'dirt': (0.95, 0.8), 'sand': (0.95, 0.5),
     }
     for name, (rough, nstr) in spec.items():
+        if name not in tex:
+            continue
         cp, npth = tex[name]
         _MATS[name] = geo.textured_material(name, cp, rough, npth if nstr > 0 else None, nstr,
                                             metallic=0.25 if name == 'paint' else 0.0)

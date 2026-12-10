@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
-from borgo import architecture, kit, props, textures  # noqa: E402
+from borgo import architecture, kit, normandy, props, textures  # noqa: E402
 from common import geo, render  # noqa: E402
 
 OUT_TEX = ROOT / 'client' / 'public' / 'textures'
@@ -36,7 +36,7 @@ def build_all():
     tex = textures.generate_all(OUT_TEX)
     kit.setup_materials(tex)
     objs, info = [], {}
-    for fn in architecture.ALL + props.ALL:
+    for fn in architecture.ALL + props.ALL + normandy.ALL:
         m = fn()
         obj = m.build()
         objs.append(obj)
@@ -193,7 +193,9 @@ def main():
     shots = previews(objs)
     n_arch = len(architecture.ALL)
     render.contact_sheet(shots[:n_arch], OUT_PREVIEW / 'borgo_architettura.png', cols=6)
-    render.contact_sheet(shots[n_arch:], OUT_PREVIEW / 'borgo_oggetti.png', cols=6)
+    n_props = len(props.ALL)
+    render.contact_sheet(shots[n_arch:n_arch + n_props], OUT_PREVIEW / 'borgo_oggetti.png', cols=6)
+    render.contact_sheet(shots[n_arch + n_props:], OUT_PREVIEW / 'normandia_oggetti.png', cols=5)
     for p in shots:
         p.unlink()
     # casa di prova con il cielo HDRI

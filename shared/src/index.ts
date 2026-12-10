@@ -10,3 +10,4 @@ export * from './weapons/weaponState.js';
 export * from './weapons/hitbox.js';
 export * from './weapons/ballistics.js';
 export { Rng } from './maps/borgo/rng.js';
+export * from './maps/normandia/index.js';

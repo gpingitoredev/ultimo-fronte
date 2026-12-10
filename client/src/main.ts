@@ -5,7 +5,7 @@
  * (60 Hz, come farà il server); il rendering va alla velocità dello schermo e
  * interpola tra gli ultimi due passi.
  *
- * Mappe: il borgo (predefinita) oppure la mappa di prova con  ?map=test
+ * Mappe: Normandia (predefinita), il borgo italiano con ?map=borgo, la mappa di prova con ?map=test
  */
 import * as THREE from 'three';
 import {
@@ -14,6 +14,7 @@ import {
   RapierMotor,
   TEST_MAP,
   buildBorgo,
+  buildNormandy,
   createMoveState,
   eyeHeight,
   horizontalSpeed,
@@ -42,20 +43,26 @@ import { Viewmodel } from './weapons/viewmodel';
 
 const DEG = Math.PI / 180;
 
-/** Dove mettere i bersagli di prova. */
-function dummyPoints(map: MapDef, useTestMap: boolean): { pos: Vec3; yaw: number }[] {
+type MapId = 'normandia' | 'borgo' | 'test';
+
+/** Dove mettere i bersagli di prova (guardano verso la prima partenza). */
+function dummyPoints(map: MapDef, id: MapId): { pos: Vec3; yaw: number }[] {
   const ground = (x: number, z: number) => map.terrain?.height(x, z) ?? 0;
-  // guardano verso il giocatore (che parte guardando verso ovest nel borgo, verso -Z nella mappa di prova)
-  const pts = useTestMap
-    ? [[-3, -2], [3, -8], [-2, -16], [4, -28], [0, -40]].map(([x, z]) => ({ x: x!, z: z! + 20, yaw: Math.PI }))
-    : [[-19, 1.8], [-31, -1.6], [-44, 1.2], [-57, -1.8], [-69, 0.6], [-4, -8], [6, -5]].map(([x, z]) => ({ x: x!, z: z!, yaw: -Math.PI / 2 }));
+  const pts =
+    id === 'test'
+      ? [[-3, -2], [3, -8], [-2, -16], [4, -28], [0, -40]].map(([x, z]) => ({ x: x!, z: z! + 20, yaw: Math.PI }))
+      : id === 'borgo'
+        ? [[-19, 1.8], [-31, -1.6], [-44, 1.2], [-57, -1.8], [-69, 0.6], [-4, -8], [6, -5]].map(([x, z]) => ({ x: x!, z: z!, yaw: -Math.PI / 2 }))
+        : [[-6, 48], [9, 44], [-14, 34], [15, 28], [1, 22], [-31, 25], [27, 24]].map(([x, z]) => ({ x: x!, z: z!, yaw: Math.PI }));
   return pts.map((p) => ({ pos: { x: p.x, y: ground(p.x, p.z), z: p.z }, yaw: p.yaw }));
 }
 
 async function main(): Promise<void> {
   await initPhysics();
-  const useTestMap = new URLSearchParams(location.search).get('map') === 'test';
-  const map: MapDef = useTestMap ? TEST_MAP : buildBorgo();
+  const param = new URLSearchParams(location.search).get('map');
+  const mapId: MapId = param === 'test' || param === 'borgo' ? param : 'normandia';
+  const useTestMap = mapId === 'test';
+  const map: MapDef = mapId === 'test' ? TEST_MAP : mapId === 'borgo' ? buildBorgo() : buildNormandy();
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = createRenderer(canvas);
@@ -71,7 +78,8 @@ async function main(): Promise<void> {
     scene.add(buildMapMeshes(map));
   } else {
     scene = new THREE.Scene();
-    env = await createEnvironment(scene, renderer);
+    // in Normandia il sole del tardo pomeriggio sta a sud-ovest, alle spalle di chi sbarca
+    env = await createEnvironment(scene, renderer, mapId === 'normandia' ? Math.PI / 2 : 0);
     scene.add(await buildBorgoMeshes(map, renderer));
     particles = new Particles(scene, map.smoke ?? []);
   }
@@ -101,7 +109,7 @@ async function main(): Promise<void> {
   const sfx = new Sfx(settings.audio);
   const effects = new Effects(scene, (x, z) => map.terrain?.height(x, z) ?? 0);
   const targets = new Targets(scene);
-  void targets.spawn(dummyPoints(map, useTestMap));
+  void targets.spawn(dummyPoints(map, mapId));
   const weaponHud = new WeaponHud(hudRoot);
   const weapons = new WeaponController(camera, viewmodel, effects, sfx, weaponHud, targets, physics);
   await weapons.init();

@@ -28,6 +28,8 @@ export interface Placement {
   ry: number;
   /** colore dell'intonaco (solo grafica) */
   tint?: number;
+  /** stile dei materiali (solo grafica): 'norman' = pietra e ardesia */
+  style?: string;
 }
 
 /** Scatola di collisione di un modulo, nelle sue coordinate locali. */
@@ -49,6 +51,10 @@ export interface TerrainDef {
   half: number;
   height(x: number, z: number): number;
   paved(x: number, z: number): number;
+  /** 0..1 sabbia (facoltativo) */
+  sand?(x: number, z: number): number;
+  /** quota del mare (facoltativa) */
+  seaLevel?: number;
 }
 
 export interface SpawnPoint {

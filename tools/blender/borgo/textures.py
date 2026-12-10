@@ -285,6 +285,61 @@ def tex_rubble(rng):
     return col, normal_from_height(h * 0.6 + n * 0.4, 3.0)
 
 
+def tex_granite(rng):
+    # muratura normanna: pietre grigie irregolari, giunti chiari
+    pts = rng.random((55, 2)) * np.array([1.0, 1.0])
+    idx, edge = voronoi(pts)
+    h = np.clip(edge * 26, 0, 1) ** 0.5
+    palette = np.array([rgb('#a8a296'), rgb('#948e82'), rgb('#b8b1a2'), rgb('#8c867c'), rgb('#a39a88')])
+    c = palette[rng.integers(0, len(palette), 55)][idx]
+    n = fbm(8, 5, rng)
+    col = c * (0.8 + 0.3 * n)[..., None]
+    mortar = tint('#c9c2b0', 0.9 + 0.1 * n)
+    col = col * h[..., None] + mortar * (1 - h[..., None])
+    return col, normal_from_height(h * 0.8 + n * 0.2, 3.0)
+
+
+def tex_slate(rng):
+    # ardesia: lastre rettangolari sfalsate, grigio-blu
+    ys, xs = np.mgrid[0:N, 0:N] / N
+    rows, cols = 10, 6
+    r = np.floor(ys * rows).astype(int)
+    xo = xs * cols + (r % 2) * 0.5
+    cidx = np.floor(xo).astype(int) % cols
+    fy = ys * rows - r
+    fx = xo - np.floor(xo)
+    tid = r * cols + cidx
+    var = 0.8 + 0.3 * rng.random(tid.max() + 1)[tid]
+    n = fbm(6, 5, rng)
+    edge = np.clip(np.minimum(fx, 1 - fx) / 0.05, 0, 1) * np.clip((1 - fy) / 0.12, 0, 1)
+    h = fy * 0.6 + 0.4 * edge
+    col = tint('#5b6068', var * (0.7 + 0.3 * h) * (0.85 + 0.25 * n))
+    lichen = np.clip((fbm(10, 4, rng) - 0.7) * 8, 0, 1)[..., None]
+    col = col * (1 - lichen * 0.5) + rgb('#a7a68a') * lichen * 0.5
+    return col, normal_from_height(h, 3.0)
+
+
+def tex_concrete(rng):
+    n = fbm(6, 6, rng)
+    stains = np.clip((fbm(3, 4, rng) - 0.5) * 2, 0, 1)
+    ys, xs = np.mgrid[0:N, 0:N] / N
+    boards = (np.abs(np.sin(ys * np.pi * 8)) < 0.04) * -0.06  # segni delle casseforme
+    col = tint('#a9a59a', 0.82 + 0.2 * n - 0.15 * stains + boards)
+    return col, normal_from_height(n * 0.6 + boards * 2, 2.0)
+
+
+def tex_sand(rng):
+    n = fbm(5, 7, rng)
+    ripples = np.sin((np.mgrid[0:N, 0:N][0] / N * 18 + fbm(3, 3, rng) * 4) * np.pi) * 0.5 + 0.5
+    col = tint('#d2bf95', 0.85 + 0.15 * n + 0.05 * ripples)
+    return col, normal_from_height(ripples * 0.4 + n * 0.3, 2.0)
+
+
+def tex_water(rng):
+    n = fbm(4, 6, rng)
+    return tint('#3d5a63', 0.9 + 0.2 * n), normal_from_height(n, 4.0)
+
+
 def tex_foliage(rng):
     n = fbm(8, 5, rng)
     col = tint('#3c4728', 0.65 + 0.5 * n)
@@ -306,6 +361,11 @@ TEXTURES = {
     'burnt': tex_burnt,
     'rubble': tex_rubble,
     'foliage': tex_foliage,
+    'granite': tex_granite,
+    'slate': tex_slate,
+    'concrete': tex_concrete,
+    'sand': tex_sand,
+    'water': tex_water,
 }
 
 

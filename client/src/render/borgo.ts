@@ -40,13 +40,15 @@ export async function buildBorgoMeshes(map: MapDef, renderer: THREE.WebGLRendere
   group.name = 'borgo';
   const kit = await loadKit('/models/borgo/modules.glb', renderer.capabilities.getMaxAnisotropy());
 
-  // raggruppa i piazzamenti per modulo
+  // raggruppa i piazzamenti per modulo e stile
   const byModule = new Map<string, NonNullable<MapDef['placements']>>();
   for (const p of map.placements ?? []) {
-    let list = byModule.get(p.m);
-    if (!list) byModule.set(p.m, (list = []));
+    const key = p.style ? `${p.m}|${p.style}` : p.m;
+    let list = byModule.get(key);
+    if (!list) byModule.set(key, (list = []));
     list.push(p);
   }
+  const styled = styleMaterials();
 
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -54,14 +56,16 @@ export async function buildBorgoMeshes(map: MapDef, renderer: THREE.WebGLRendere
   const one = new THREE.Vector3(1, 1, 1);
   const up = new THREE.Vector3(0, 1, 0);
   const color = new THREE.Color();
-  for (const [name, list] of byModule) {
+  for (const [key, list] of byModule) {
+    const [name, style] = key.split('|') as [string, string | undefined];
     const parts = kit.get(name);
     if (!parts) {
       console.warn(`modulo mancante nel kit: ${name}`);
       continue;
     }
     for (const part of parts) {
-      const inst = new THREE.InstancedMesh(part.geometry, part.material, list.length);
+      const material = (style && styled[style]?.(part.material)) || part.material;
+      const inst = new THREE.InstancedMesh(part.geometry, material, list.length);
       inst.name = `${name}:${part.material.name}`;
       const tinted = part.material.name === 'plaster';
       list.forEach((p, i) => {
@@ -78,7 +82,56 @@ export async function buildBorgoMeshes(map: MapDef, renderer: THREE.WebGLRendere
   }
 
   if (map.terrain) group.add(buildTerrain(map.terrain), buildValley(map.terrain));
+  if (map.terrain?.seaLevel !== undefined) group.add(buildSea(map.terrain.seaLevel));
   return group;
+}
+
+/** Materiali alternativi per stile: 'norman' = muri in granito e tetti d'ardesia. */
+function styleMaterials(): Record<string, (m: THREE.Material) => THREE.Material | null> {
+  const cache = new Map<string, THREE.Material>();
+  const variant = (base: THREE.Material, tex: string): THREE.Material => {
+    const key = `${base.name}:${tex}`;
+    let m = cache.get(key);
+    if (!m) {
+      const mm = (base as THREE.MeshStandardMaterial).clone();
+      mm.map = loadTexture(`/textures/${tex}.png`);
+      mm.normalMap = loadTexture(`/textures/${tex}_n.png`, true, false);
+      mm.color.setHex(0xffffff);
+      m = mm;
+      cache.set(key, m);
+    }
+    return m;
+  };
+  return {
+    norman: (m) => (m.name === 'plaster' ? variant(m, 'granite') : m.name === 'roof' ? variant(m, 'slate') : null),
+  };
+}
+
+/** Mare: piano d'acqua che riflette il cielo, con onde (normal map che scorre). */
+function buildSea(level: number): THREE.Mesh {
+  const normal = loadTexture('/textures/water_n.png', true, false);
+  normal.repeat.set(220, 220);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x2f4a52,
+    roughness: 0.12,
+    metalness: 0.0,
+    normalMap: normal,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    transparent: true,
+    opacity: 0.88,
+  });
+  mat.name = 'sea';
+  const geo = new THREE.PlaneGeometry(3000, 1500);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, level, 46 + 750);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'sea';
+  mesh.receiveShadow = true;
+  mesh.onBeforeRender = () => {
+    const t = performance.now() / 1000;
+    normal.offset.set(t * 0.004, t * 0.006);
+  };
+  return mesh;
 }
 
 // ------------------------------------------------------------------ terreno
@@ -93,6 +146,7 @@ function loadTexture(url: string, repeat = true, srgb = true): THREE.Texture {
 
 /** Materiale che mescola ciottolato (strade) e terra (resto) secondo l'attributo `paved`. */
 function terrainMaterial(): THREE.MeshStandardMaterial {
+  const sand = loadTexture('/textures/sand.png');
   const dirt = loadTexture('/textures/dirt.png');
   const cobble = loadTexture('/textures/cobble.png');
   const cobbleN = loadTexture('/textures/cobble_n.png', true, false);
@@ -100,16 +154,18 @@ function terrainMaterial(): THREE.MeshStandardMaterial {
   mat.name = 'terrain';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.cobbleMap = { value: cobble };
+    shader.uniforms.sandMap = { value: sand };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float paved;\nvarying float vPaved;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaved = paved;');
+      .replace('#include <common>', '#include <common>\nattribute float paved;\nattribute float sand;\nvarying float vPaved;\nvarying float vSand;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaved = paved;\nvSand = sand;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D cobbleMap;\nvarying float vPaved;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D cobbleMap;\nuniform sampler2D sandMap;\nvarying float vPaved;\nvarying float vSand;')
       .replace(
         '#include <map_fragment>',
         `vec4 dirtC = texture2D(map, vMapUv * 0.25);
          vec4 cobC = texture2D(cobbleMap, vMapUv * 0.8);
-         diffuseColor *= mix(dirtC, cobC, vPaved);`,
+         vec4 sandC = texture2D(sandMap, vMapUv * 0.33);
+         diffuseColor *= mix(mix(dirtC, sandC, vSand), cobC, vPaved * (1.0 - vSand));`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -128,6 +184,7 @@ function buildTerrain(t: TerrainDef): THREE.Mesh {
   const positions = new Float32Array(n * n * 3);
   const uvs = new Float32Array(n * n * 2);
   const paved = new Float32Array(n * n);
+  const sand = new Float32Array(n * n);
   for (let iz = 0; iz < n; iz++) {
     for (let ix = 0; ix < n; ix++) {
       const x = -half + ix;
@@ -136,6 +193,7 @@ function buildTerrain(t: TerrainDef): THREE.Mesh {
       positions.set([x, t.height(x, z), z], k * 3);
       uvs.set([x, -z], k * 2);
       paved[k] = t.paved(x, z);
+      sand[k] = t.sand?.(x, z) ?? 0;
     }
   }
   const index: number[] = [];
@@ -149,6 +207,7 @@ function buildTerrain(t: TerrainDef): THREE.Mesh {
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setAttribute('paved', new THREE.BufferAttribute(paved, 1));
+  geo.setAttribute('sand', new THREE.BufferAttribute(sand, 1));
   geo.setIndex(index);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, terrainMaterial());
@@ -166,6 +225,7 @@ function buildValley(t: TerrainDef): THREE.Mesh {
   const positions: number[] = [];
   const uvs: number[] = [];
   const paved: number[] = [];
+  const sandA: number[] = [];
   const hills = (x: number, z: number) => {
     const a = Math.atan2(z, x);
     return 70 * (0.5 + 0.5 * Math.sin(a * 3 + 1.3)) * (0.6 + 0.4 * Math.sin(a * 7 + 0.4));
@@ -182,11 +242,14 @@ function buildValley(t: TerrainDef): THREE.Mesh {
       const z = Math.sin(a) * k;
       const near = t.height(x, z);
       const valleyFloor = -60 + 8 * Math.sin(x * 0.01) * Math.cos(z * 0.013);
-      const far = valleyFloor + hills(x, z) * smoothstep(350, 900, rad);
+      let far = valleyFloor + hills(x, z) * smoothstep(350, 900, rad);
+      // dove c'è il mare (a sud) niente colline: il fondale resta sott'acqua
+      if (t.seaLevel !== undefined) far = far + (Math.min(far, -25) - far) * smoothstep(-60, 80, z);
       const y = rad < 160 ? Math.max(near, valleyFloor) : far;
       positions.push(x, rad < 120 ? Math.max(near, valleyFloor) : y, z);
       uvs.push(x, -z);
       paved.push(0);
+      sandA.push(t.sand?.(x, z) ?? 0);
     }
   }
   const index: number[] = [];
@@ -201,6 +264,7 @@ function buildValley(t: TerrainDef): THREE.Mesh {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('paved', new THREE.Float32BufferAttribute(paved, 1));
+  geo.setAttribute('sand', new THREE.Float32BufferAttribute(sandA, 1));
   geo.setIndex(index);
   geo.computeVertexNormals();
   const mat = terrainMaterial();

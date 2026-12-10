@@ -42,7 +42,11 @@ function horizonColor(tex: THREE.DataTexture): THREE.Color {
   return c.multiplyScalar(1 / n);
 }
 
-export async function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Promise<Environment> {
+/**
+ * @param rotationY rotazione del cielo attorno all'asse verticale (radianti):
+ *   serve a mettere il sole dalla parte giusta per ogni mappa.
+ */
+export async function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRenderer, rotationY = 0): Promise<Environment> {
   const [hdr, info] = await Promise.all([
     new HDRLoader().loadAsync('/env/sky.hdr'),
     fetch('/env/sky.json').then((r) => r.json() as Promise<{ sunU: number; sunV: number }>),
@@ -53,13 +57,15 @@ export async function createEnvironment(scene: THREE.Scene, renderer: THREE.WebG
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromEquirectangular(hdr).texture;
   scene.environmentIntensity = 0.45;
+  scene.backgroundRotation.set(0, rotationY, 0);
+  scene.environmentRotation.set(0, rotationY, 0);
   pmrem.dispose();
 
   // nebbia leggera dello stesso colore dell'orizzonte
   const fog = horizonColor(hdr as unknown as THREE.DataTexture).multiplyScalar(0.5);
   scene.fog = new THREE.FogExp2(fog, 0.0042);
 
-  const sunDir = dirFromEquirect(info.sunU, info.sunV);
+  const sunDir = dirFromEquirect(info.sunU, info.sunV).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotationY);
   // sole troppo basso = ombre lunghissime: alziamo un poco la luce rispetto al disco solare
   const lightDir = sunDir.clone();
   lightDir.y = Math.max(lightDir.y, 0.32);

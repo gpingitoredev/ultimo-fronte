@@ -73,10 +73,21 @@ export class Terrain {
     readonly half: number,
     private readonly pads: Pad[] = [],
     private readonly streets: Rect[] = [],
+    /** forma del terreno diversa da quella del borgo (es. Normandia) */
+    private readonly rawFn?: (x: number, z: number) => number,
+    /** 0..1: quanto è sabbia (spiaggia) */
+    private readonly sandFn?: (x: number, z: number) => number,
+    /** quota del mare (se c'è) */
+    readonly seaLevel?: number,
   ) {}
+
+  sand(x: number, z: number): number {
+    return this.sandFn ? this.sandFn(x, z) : 0;
+  }
 
   /** Quota "naturale", senza piazzole. */
   raw(x: number, z: number): number {
+    if (this.rawFn) return this.rawFn(x, z);
     // collina: leggera ondulazione + discesa dolce verso sud-est
     let h = (fbm(x / 45, z / 45) - 0.5) * 2.4 - (x + z) * 0.006;
     // oltre il bordo: il fianco della collina scende verso la valle

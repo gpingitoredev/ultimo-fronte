@@ -39,6 +39,8 @@ export interface BuildingDef {
   tint: number;
   /** quota del pavimento */
   base: number;
+  /** stile dei materiali: undefined = borgo italiano, 'norman' = pietra e ardesia, guglia */
+  style?: string;
 }
 
 export interface BuildingResult {
@@ -85,6 +87,7 @@ export function generateBuilding(b: BuildingDef): BuildingResult {
     const p = toWorld(b, x, z);
     const pl: Placement = { m, x: p.x, y: b.base + y, z: p.z, ry: ry + b.rot };
     if (tint !== undefined) pl.tint = tint;
+    if (b.style) pl.style = b.style;
     out.push(pl);
   };
 
@@ -200,7 +203,7 @@ export function generateBuilding(b: BuildingDef): BuildingResult {
   const top = effectiveFloors * H;
   if (isTower) {
     for (const side of ['front', 'back'] as const) for (let i = 0; i < b.w; i++) segment(side, i, top, 'cornice');
-    add('roof_pyramid', 0, top, D);
+    add(b.style === 'norman' ? 'spire' : 'roof_pyramid', 0, top, D);
     add('bell', W / 2, top - H + 2.0, D / 2);
   } else if (!ruin) {
     const rows = b.d / 2;
