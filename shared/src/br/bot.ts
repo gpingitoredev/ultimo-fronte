@@ -37,12 +37,16 @@ export interface BotSkill {
   headshot: number;
   /** quanto in fretta nota chi entra nel suo campo visivo (1 = normale) */
   spotSpeed: number;
+  /** velocità dei passi laterali in combattimento (frazione della corsa) */
+  strafeSpeed: number;
+  /** probabilità di restare fermo a sparare invece di spostarsi */
+  standStill: number;
 }
 
 export const SKILLS: Record<Difficulty, BotSkill> = {
-  recluta: { reaction: 0.75, turnSpeed: 170, aimError: 7, aimSettle: 0.9, aimFloor: 1.6, recoilControl: 0.25, viewRange: 60, fov: 55, headshot: 0.05, spotSpeed: 0.6 },
-  veterano: { reaction: 0.45, turnSpeed: 280, aimError: 4.5, aimSettle: 0.55, aimFloor: 0.8, recoilControl: 0.55, viewRange: 85, fov: 65, headshot: 0.15, spotSpeed: 0.9 },
-  eroe: { reaction: 0.28, turnSpeed: 420, aimError: 2.8, aimSettle: 0.35, aimFloor: 0.4, recoilControl: 0.8, viewRange: 110, fov: 75, headshot: 0.3, spotSpeed: 1.3 },
+  recluta: { reaction: 0.75, turnSpeed: 170, aimError: 7, aimSettle: 0.9, aimFloor: 1.6, recoilControl: 0.25, viewRange: 60, fov: 55, headshot: 0.05, spotSpeed: 0.6, strafeSpeed: 0.3, standStill: 0.55 },
+  veterano: { reaction: 0.45, turnSpeed: 280, aimError: 4.5, aimSettle: 0.55, aimFloor: 0.8, recoilControl: 0.55, viewRange: 85, fov: 65, headshot: 0.15, spotSpeed: 0.9, strafeSpeed: 0.36, standStill: 0.4 },
+  eroe: { reaction: 0.28, turnSpeed: 420, aimError: 2.8, aimSettle: 0.35, aimFloor: 0.4, recoilControl: 0.8, viewRange: 110, fov: 75, headshot: 0.3, spotSpeed: 1.3, strafeSpeed: 0.45, standStill: 0.25 },
 };
 
 const DEG = Math.PI / 180;
@@ -107,6 +111,7 @@ export class BotBrain {
   private walkTimer = 0;
   private walking = false;
   private hold = 0;
+  private readonly moveDir = { x: 0, z: 0 };
   private held = false;
   yaw = 0;
   pitch = 0;
@@ -160,8 +165,9 @@ export class BotBrain {
       // movimento in combattimento: passi laterali, avvicinarsi se lontano, indietreggiare se troppo vicino
       this.strafeTimer -= dt;
       if (this.strafeTimer <= 0) {
-        this.strafe = this.rng.next() < 0.5 ? -1 : 1;
-        this.strafeTimer = 0.5 + this.rng.next() * 1.1;
+        // passo laterale lento o fermo a sparare, per tratti di 1-2 secondi (niente scatti a zig-zag)
+        this.strafe = this.rng.next() < this.skill.standStill ? 0 : this.rng.next() < 0.5 ? -1 : 1;
+        this.strafeTimer = 1 + this.rng.next() * 1.2;
         this.crouchHold = dist > 25 && this.rng.next() < 0.35 ? 1.2 + this.rng.next() : 0;
       }
       const fx = (tp.x - me.pos.x) / Math.max(dist, 0.01), fz = (tp.z - me.pos.z) / Math.max(dist, 0.01);
@@ -174,7 +180,8 @@ export class BotBrain {
         const step = this.follow(s, target.pos, dt);
         if (step) wantDir = { x: step.x + -fz * this.strafe * 0.3, z: step.z + fx * this.strafe * 0.3 };
       }
-      speedScale = 0.75;
+      // in combattimento si muove come un soldato che spara: piano (2,5-4 m/s), di corsa solo per avvicinarsi
+      speedScale = along > 0.9 ? 0.6 : this.skill.strafeSpeed;
       cmd.ads = dist > 12 && !s.weapon.reloading;
       if (this.crouchHold > 0) {
         this.crouchHold -= dt;
@@ -213,7 +220,7 @@ export class BotBrain {
           this.walkTimer = 3 + this.rng.next() * 6;
         }
         const safe = s.zone.outside(me.pos.x, me.pos.z) < -8;
-        if (this.walking && safe) speedScale = 0.45;
+        speedScale = this.walking && safe ? 0.4 : safe ? 0.75 : 0.9;
         // ogni tanto si ferma e si guarda attorno
         if (this.hold > 0) {
           this.hold -= dt;
@@ -248,7 +255,24 @@ export class BotBrain {
     cmd.yaw = this.yaw - s.weapon.recoilYaw * DEG * this.skill.recoilControl;
     cmd.pitch = this.pitch - s.weapon.recoilPitch * DEG * this.skill.recoilControl;
 
-    // --- movimento: direzione voluta → avanti/destra rispetto alla visuale
+    // --- movimento: la direzione cambia con gradualità (niente inversioni istantanee)
+    if (wantDir) {
+      const l = Math.hypot(wantDir.x, wantDir.z);
+      if (l > 1e-3) {
+        const k = 1 - Math.exp(-dt * 5);
+        this.moveDir.x += (wantDir.x / l - this.moveDir.x) * k;
+        this.moveDir.z += (wantDir.z / l - this.moveDir.z) * k;
+        wantDir = Math.hypot(this.moveDir.x, this.moveDir.z) > 0.15 ? { ...this.moveDir } : null;
+      } else {
+        wantDir = null;
+        this.moveDir.x *= 0.8;
+        this.moveDir.z *= 0.8;
+      }
+    } else {
+      this.moveDir.x *= 0.8;
+      this.moveDir.z *= 0.8;
+    }
+    // direzione voluta → avanti/destra rispetto alla visuale
     if (wantDir) {
       const len = Math.hypot(wantDir.x, wantDir.z);
       if (len > 1e-3) {
