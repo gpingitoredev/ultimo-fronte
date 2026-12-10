@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BulletTarget, Vec3 } from '@uf/shared';
+import { loadWeaponModel } from '../weapons/models';
+import { attachWeapon } from './attachWeapon';
 
 export interface Dummy {
   id: number;
@@ -44,6 +46,7 @@ export class Targets {
         }
       });
       this.group.add(root);
+      void loadWeaponModel(['assaultrifle_2', 'submachinegun_3', 'sniperrifle_6', 'shotgun_2'][i % 4]!).then((w) => attachWeapon(root, w));
       const mixer = new THREE.AnimationMixer(root);
       const actions = new Map(gltf.animations.map((a) => [a.name, mixer.clipAction(a)]));
       actions.get('idle')?.play();

@@ -25,7 +25,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
 from common import geo, render  # noqa: E402
-from soldier import anims, body, rig  # noqa: E402
+from soldier import anims, body, body_real, rig  # noqa: E402
 
 OUT_MODELS = ROOT / 'client' / 'public' / 'models' / 'soldiers'
 OUT_PREVIEW = ROOT / 'docs' / 'previews'
@@ -46,10 +46,7 @@ def clear_scene():
 
 def build_soldier(faction, with_rifle=False):
     arm = rig.create_armature(f'{faction}_rig')
-    b = geo.Builder()
-    body.build_body(b, faction)
-    mesh = b.build(f'{faction}_body')
-    rig.bind(mesh, arm)
+    mesh = body_real.build(faction, arm)
     rifle = None
     if with_rifle:
         rb = geo.Builder()

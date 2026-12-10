@@ -6,13 +6,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { attachWeapon } from './game/attachWeapon';
+import { loadWeaponModel } from './weapons/models';
 
 const FACTIONS = [
   { id: 'us', label: 'Stati Uniti' },
   { id: 'de', label: 'Germania' },
   { id: 'ru', label: 'Unione Sovietica' },
 ];
-const LOOPING = new Set(['idle', 'run', 'slide']);
+const LOOPING = new Set(['idle', 'walk', 'run', 'strafe_l', 'strafe_r', 'crouch_idle', 'crouch_walk', 'slide']);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -89,6 +91,7 @@ results.forEach((gltf, i) => {
     }
   });
   scene.add(root);
+  void loadWeaponModel(['assaultrifle_2', 'submachinegun_2', 'shotgun_3'][i]!).then((w) => attachWeapon(root, w));
   const mixer = new THREE.AnimationMixer(root);
   loaded.push({ mixer, clips: new Map(gltf.animations.map((a) => [a.name, a])) });
 });

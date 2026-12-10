@@ -33,7 +33,9 @@ I soldati sono generati da script Python per Blender, in `tools/blender/`:
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_soldiers.py
 ```
 Il comando crea `client/public/models/soldiers/{us,de,ru}.glb` (stesso scheletro e animazioni:
-idle, run, jump, slide, shoot, reload, death) e le anteprime in `docs/previews/`.
+idle, walk, run, strafe_l, strafe_r, crouch_idle, crouch_walk, jump, slide, shoot, reload, death)
+e le anteprime in `docs/previews/`. Il corpo è una superficie continua (modificatore Skin + suddivisione)
+con pesi automatici; le gambe sono animate con cinematica inversa (appoggio del tallone, rullata, spinta).
 Opzioni dopo `--`: `--static` (senza animazioni), `--no-export`, `--no-preview`.
 
 Il kit del borgo (moduli di muri, tetti, solai, scale e oggetti, con texture e collisioni) e il cielo:

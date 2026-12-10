@@ -4,6 +4,8 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { attachWeapon } from '../game/attachWeapon';
+import { loadWeaponModel } from '../weapons/models';
 
 export type Faction = 'us' | 'de' | 'ru';
 
@@ -47,7 +49,12 @@ export class Lobby {
   async show(f: Faction): Promise<void> {
     let p = this.cache.get(f);
     if (!p) {
-      p = new GLTFLoader().loadAsync(`/models/soldiers/${f}.glb`).then((g) => ({ scene: g.scene, clips: g.animations }));
+      p = new GLTFLoader()
+        .loadAsync(`/models/soldiers/${f}.glb`)
+        .then(async (g) => {
+          attachWeapon(g.scene, await loadWeaponModel({ us: 'assaultrifle2_1', de: 'assaultrifle_4', ru: 'submachinegun_2' }[f]));
+          return { scene: g.scene, clips: g.animations };
+        });
       this.cache.set(f, p);
     }
     const { scene, clips } = await p;

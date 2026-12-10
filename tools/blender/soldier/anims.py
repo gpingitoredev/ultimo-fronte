@@ -47,6 +47,7 @@ class Pose:
         self.rot = {}       # osso -> (x, y, z) gradi negli assi del personaggio
         self.loc = {}       # osso -> (x, y, z) metri
         self.gun = None     # dict(grip, dir, up, left) oppure None
+        self.feet = {}      # lato -> (posizione della caviglia, inclinazione del piede in gradi: + punta su)
 
 
 # ------------------------------------------------------------------ applicazione della posa
@@ -96,6 +97,35 @@ def _two_bone(arm, side, target, pole):
     _update()
 
 
+def _leg_ik(arm, side, ankle, pitch):
+    """Gamba a due ossa verso la caviglia; il ginocchio punta in avanti. Poi orienta il piede."""
+    P = arm.pose.bones
+    th, sh, ft = P[f'thigh.{side}'], P[f'shin.{side}'], P[f'foot.{side}']
+    S = th.head.copy()
+    L1, L2 = th.bone.length, sh.bone.length
+    d = ankle - S
+    dist = min(max(d.length, 1e-4), (L1 + L2) * 0.998)
+    dn = d.normalized()
+    cos_a = max(-1.0, min(1.0, (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist)))
+    sin_a = math.sqrt(1 - cos_a * cos_a)
+    pole = Vector((0.12 if side == 'L' else -0.12, -1.0, 0.0))  # ginocchio in avanti e un po' in fuori
+    p = pole - dn * pole.dot(dn)
+    p.normalize()
+    knee = S + dn * (L1 * cos_a) + p * (L1 * sin_a)
+    # nelle gambe l'asse Z dell'osso (avanti a riposo) segue il ginocchio
+    th.matrix = _frame_matrix(knee - S, p, S)
+    _update()
+    sh.matrix = _frame_matrix(S + dn * dist - knee, p, th.tail.copy())
+    _update()
+    # piede: orientamento di riposo ruotato attorno all'asse laterale
+    rest = ft.bone.matrix_local.to_3x3()
+    R = Matrix.Rotation(math.radians(pitch), 3, 'X')
+    m = (R @ rest).to_4x4()
+    m.translation = sh.tail.copy()
+    ft.matrix = m
+    _update()
+
+
 def _solve_gun(arm, gun):
     P = arm.pose.bones
     B = arm.data.bones
@@ -141,6 +171,8 @@ def apply_pose(arm, pose):
     for name, xyz in pose.loc.items():
         _set_loc(arm.pose.bones[name], xyz)
     _update()
+    for side, (ankle, pitch) in pose.feet.items():
+        _leg_ik(arm, side, Vector(ankle), pitch)
     if pose.gun:
         _solve_gun(arm, pose.gun)
 
@@ -170,52 +202,145 @@ def _gun(base, grip_off=(0, 0, 0), dir_off=(0, 0, 0), **kw):
 
 # ------------------------------------------------------------------ animazioni
 
+ANKLE_Z = 0.095  # quota della caviglia con il piede a terra
+FOOT_X = 0.1
+
+
+def _feet_still(p, spread=0.11, back=0.0, crouch=0.0):
+    """Piedi fermi a terra (in piedi o accovacciati)."""
+    p.feet['L'] = ((spread, -0.04 + back, ANKLE_Z), 0.0)
+    p.feet['R'] = ((-spread, 0.08 + back, ANKLE_Z), 0.0)
+
+
+def _gait(p, t, stride, lift, stance=0.42, side_dir=None, width=FOOT_X):
+    """
+    Ciclo del passo per entrambi i piedi (in appoggio il piede scivola indietro, in volo torna avanti).
+    `side_dir` = +1/-1 per il passo laterale (i piedi si spostano di lato invece che avanti/indietro).
+    """
+    for side, off in (('L', 0.0), ('R', 0.5)):
+        ph = (t + off) % 1.0
+        sgn = 1 if side == 'L' else -1
+        if ph < stance:
+            # appoggio: dal davanti al dietro, piede a terra, rullata tallone → punta
+            k = ph / stance
+            along = lerp(stride / 2, -stride / 2, k)
+            z = ANKLE_Z + 0.012 * math.sin(math.pi * k)
+            pitch = lerp(14, 0, smooth(k / 0.25)) if k < 0.25 else lerp(0, -28, smooth((k - 0.6) / 0.4)) if k > 0.6 else 0
+        else:
+            # volo: il piede si alza e torna davanti
+            k = (ph - stance) / (1 - stance)
+            along = lerp(-stride / 2, stride / 2, smooth(k))
+            z = ANKLE_Z + lift * math.sin(math.pi * min(1, k * 1.1)) ** 0.8 + (0.06 * lift / 0.3 if k < 0.3 else 0)
+            pitch = lerp(-40, 12, smooth(k))
+        if side_dir is None:
+            p.feet[side] = ((sgn * width, -along, z), pitch)
+        else:
+            p.feet[side] = ((sgn * width + side_dir * along * 0.9, 0.02 * sgn, z), pitch * 0.35)
+
+
 def idle(t):
     p = Pose()
     b = math.sin(2 * math.pi * t)
-    _stance(p)
-    p.loc['hips'] = (0, 0, -0.012)
-    p.rot['hips'] = (0, 0, -6)
-    p.rot['spine'] = (3, 0, 3)
-    p.rot['chest'] = (1.5 + 1.2 * b, 0, 3)
-    p.rot['neck'] = (-2, 0, 0)
-    p.rot['head'] = (-1 - 0.8 * b, 0, 0)
-    p.gun = _gun(READY, (0, 0, 0.004 * b))
+    sway = math.sin(2 * math.pi * t) * 0.012  # sposta il peso da un piede all'altro
+    p.loc['hips'] = (sway, 0, -0.025)
+    p.rot['hips'] = (0, sway * 120, -7)
+    p.rot['spine'] = (3, 0, 4)
+    p.rot['chest'] = (1.5 + 1.4 * b, -sway * 60, 4)
+    p.rot['neck'] = (-2, 0, -2)
+    p.rot['head'] = (-1 - 0.8 * b, 0, -2)
+    _feet_still(p)
+    p.gun = _gun(READY, (0, 0, 0.005 * b))
     return p
 
 
 def run(t):
     p = Pose()
     ph = 2 * math.pi * t
-    for side, off in (('L', 0.0), ('R', math.pi)):
-        s = math.sin(ph + off)
-        c = math.cos(ph + off)
-        p.rot[f'thigh.{side}'] = (-42 * s - 12, 0, 0)
-        p.rot[f'shin.{side}'] = (18 + 75 * max(0.0, c) ** 1.4, 0, 0)
-        p.rot[f'foot.{side}'] = (12 * s - 8 * max(0.0, -c), 0, 0)
-    p.loc['hips'] = (0, 0, -0.06 + 0.035 * math.cos(2 * ph))
-    p.rot['hips'] = (0, 0, 7 * math.sin(ph))
-    p.rot['spine'] = (12, 0, -5 * math.sin(ph))
-    p.rot['chest'] = (4, 0, -2 * math.sin(ph))
-    p.rot['neck'] = (-6, 0, 0)
-    p.rot['head'] = (-8, 0, 0)
-    p.gun = _gun(READY, (0, 0, 0.012 * math.cos(2 * ph)), (0, 0, 0.05))
+    # due rimbalzi per ciclo: basso in appoggio, alto in volo
+    p.loc['hips'] = (0.012 * math.sin(ph), 0, -0.07 + 0.045 * math.cos(2 * ph - 0.4))
+    p.rot['hips'] = (6, 4 * math.sin(ph), 9 * math.sin(ph))
+    p.rot['spine'] = (10, -2 * math.sin(ph), -7 * math.sin(ph))
+    p.rot['chest'] = (4, 0, -4 * math.sin(ph))
+    p.rot['neck'] = (-8, 0, 0)
+    p.rot['head'] = (-8, -2 * math.sin(ph), 2 * math.sin(ph))
+    _gait(p, t, stride=0.72, lift=0.32, stance=0.4)
+    p.gun = _gun(READY, (0.008 * math.sin(ph), 0.0, 0.016 * math.cos(2 * ph)), (0.02 * math.sin(ph), 0, 0.05))
+    return p
+
+
+def walk(t):
+    p = Pose()
+    ph = 2 * math.pi * t
+    p.loc['hips'] = (0.015 * math.sin(ph), 0, -0.02 + 0.018 * math.cos(2 * ph - 0.4))
+    p.rot['hips'] = (2, 3 * math.sin(ph), 6 * math.sin(ph))
+    p.rot['spine'] = (4, 0, -5 * math.sin(ph))
+    p.rot['chest'] = (2, 0, -2 * math.sin(ph))
+    p.rot['head'] = (-3, 0, 1.5 * math.sin(ph))
+    _gait(p, t, stride=0.46, lift=0.13, stance=0.6)
+    p.gun = _gun(READY, (0, 0, 0.008 * math.cos(2 * ph)), (0, 0, 0.03))
+    return p
+
+
+def _strafe(t, d):
+    p = Pose()
+    ph = 2 * math.pi * t
+    p.loc['hips'] = (0, 0, -0.04 + 0.02 * math.cos(2 * ph))
+    p.rot['hips'] = (3, -d * 4, -6)
+    p.rot['spine'] = (6, d * 3, 4)
+    p.rot['chest'] = (3, 0, 3)
+    _gait(p, t, stride=0.42, lift=0.18, stance=0.5, side_dir=d)
+    p.gun = _gun(READY, (0, 0, 0.01 * math.cos(2 * ph)))
+    return p
+
+
+def strafe_l(t):
+    return _strafe(t, 1)
+
+
+def strafe_r(t):
+    return _strafe(t, -1)
+
+
+def crouch_idle(t):
+    p = Pose()
+    b = math.sin(2 * math.pi * t)
+    p.loc['hips'] = (0, 0.05, -0.38)
+    p.rot['hips'] = (14, 0, -10)
+    p.rot['spine'] = (12, 0, 5)
+    p.rot['chest'] = (4 + b, 0, 5)
+    p.rot['head'] = (-14, 0, 0)
+    p.feet['L'] = ((0.14, -0.18, ANKLE_Z), 0.0)
+    p.feet['R'] = ((-0.1, 0.22, ANKLE_Z + 0.02), -25.0)  # in ginocchio, sulla punta
+    p.gun = _gun(READY, (0, 0, 0.004 * b))
+    return p
+
+
+def crouch_walk(t):
+    p = Pose()
+    ph = 2 * math.pi * t
+    p.loc['hips'] = (0.01 * math.sin(ph), 0.03, -0.34 + 0.015 * math.cos(2 * ph))
+    p.rot['hips'] = (14, 3 * math.sin(ph), 7 * math.sin(ph))
+    p.rot['spine'] = (14, 0, -5 * math.sin(ph))
+    p.rot['chest'] = (4, 0, 0)
+    p.rot['head'] = (-16, 0, 0)
+    _gait(p, t, stride=0.42, lift=0.12, stance=0.55, width=0.13)
+    p.gun = _gun(READY, (0, 0, 0.006 * math.cos(2 * ph)))
     return p
 
 
 def jump(t):
+    """Stacco (piccolo piegamento), raccolta delle gambe in aria."""
     p = Pose()
-    k = seg(t, 0.0, 0.55)
-    _stance(p, 3, 4)
-    p.rot['thigh.L'] = (-60 * k, -3, 0)
-    p.rot['shin.L'] = (5 + 95 * k, 0, 0)
-    p.rot['thigh.R'] = (-20 * k, 3, 0)
-    p.rot['shin.R'] = (5 + 75 * k, 0, 0)
-    p.rot['foot.L'] = (20 * k, 0, 0)
-    p.rot['foot.R'] = (25 * k, 0, 0)
-    p.rot['spine'] = (6 + 6 * k, 0, 0)
-    p.rot['head'] = (-6 * k, 0, 0)
-    p.gun = _gun(READY, (0, 0.0, 0.03 * k), (0, 0, 0.1 * k))
+    pre = seg(t, 0.0, 0.12) * (1 - seg(t, 0.12, 0.25))  # caricamento
+    tuck = seg(t, 0.2, 0.6)
+    p.loc['hips'] = (0, 0, -0.12 * pre)
+    p.rot['hips'] = (6 * pre + 4 * tuck, 0, 0)
+    p.rot['spine'] = (8 * pre + 8 * tuck, 0, 0)
+    p.rot['head'] = (-6 * tuck, 0, 0)
+    up = 0.28 * tuck
+    p.feet['L'] = ((0.11, -0.12 * tuck, ANKLE_Z + up + 0.12 * tuck), lerp(0, 20, tuck))
+    p.feet['R'] = ((-0.11, 0.18 * tuck, ANKLE_Z + up * 0.8 + 0.2 * tuck), lerp(0, -30, tuck))
+    p.gun = _gun(READY, (0, 0, 0.04 * tuck - 0.02 * pre), (0, 0, 0.1 * tuck))
     return p
 
 
@@ -286,41 +411,52 @@ def reload(t):
 
 
 def death(t):
+    """Colpito: scatto all'indietro, le ginocchia cedono, caduta sulla schiena, piccolo rimbalzo."""
     p = Pose()
-    fall = seg(t, 0.12, 0.7)
-    buckle = seg(t, 0.0, 0.3)
-    p.rot['root'] = (-86 * fall, 0, 6 * fall)
-    p.loc['root'] = (0, 0.05 * fall, 0.14 * fall)
-    p.loc['hips'] = (0, 0, -0.22 * buckle * (1 - fall))
-    p.rot['hips'] = (0, 0, -10 * buckle)
-    p.rot['spine'] = (12 * buckle - 20 * fall, 0, 0)
-    p.rot['chest'] = (-8 * fall, 0, 0)
-    p.rot['head'] = (8 * buckle - 30 * fall, 0, 12 * fall)
-    p.rot['thigh.L'] = (-45 * buckle + 15 * fall, -8 * fall, 0)
-    p.rot['shin.L'] = (70 * buckle - 30 * fall, 0, 0)
-    p.rot['thigh.R'] = (-25 * buckle + 20 * fall, 12 * fall, 0)
-    p.rot['shin.R'] = (40 * buckle, 0, 0)
-    p.rot['upper_arm.L'] = (-40 * buckle + 30 * fall, -55 * fall, 0)
-    p.rot['forearm.L'] = (-40 * buckle, 0, 0)
-    p.rot['upper_arm.R'] = (-30 * buckle + 20 * fall, 70 * fall, 0)
-    p.rot['forearm.R'] = (-50 * buckle + 20 * fall, 0, 0)
+    jolt = seg(t, 0.0, 0.08) * (1 - seg(t, 0.15, 0.35))
+    buckle = seg(t, 0.1, 0.42)
+    fall = seg(t, 0.32, 0.72)
+    bounce = math.sin(seg(t, 0.72, 0.86) * math.pi) * 0.25
+    p.rot['root'] = (-88 * fall + 6 * bounce, 0, 10 * fall)
+    p.loc['root'] = (0, 0.12 * fall, 0.16 * fall + 0.03 * bounce)
+    p.loc['hips'] = (0, 0, -0.3 * buckle * (1 - fall))
+    p.rot['hips'] = (10 * buckle * (1 - fall), 0, -14 * buckle)
+    p.rot['spine'] = (-14 * jolt + 16 * buckle * (1 - fall) - 18 * fall, 0, 8 * jolt)
+    p.rot['chest'] = (-12 * jolt - 6 * fall, 0, 0)
+    p.rot['neck'] = (-10 * jolt, 0, 0)
+    p.rot['head'] = (-25 * jolt + 10 * buckle - 30 * fall, 0, 14 * fall)
+    p.rot['thigh.L'] = (-55 * buckle + 30 * fall, -6 * fall, 0)
+    p.rot['shin.L'] = (85 * buckle - 50 * fall, 0, 0)
+    p.rot['thigh.R'] = (-20 * buckle + 22 * fall, 14 * fall, 0)
+    p.rot['shin.R'] = (50 * buckle - 20 * fall, 0, 0)
+    p.rot['foot.L'] = (-20 * buckle, 0, 0)
+    p.rot['upper_arm.L'] = (-60 * jolt - 20 * buckle + 40 * fall, -40 * jolt - 60 * fall, 0)
+    p.rot['forearm.L'] = (-50 * jolt - 20 * fall, 0, 0)
+    p.rot['upper_arm.R'] = (-40 * jolt - 30 * buckle + 30 * fall, 30 * jolt + 75 * fall, 0)
+    p.rot['forearm.R'] = (-60 * buckle + 30 * fall, 0, 0)
     p.rot['hand.R'] = (0, 0, 40 * fall)
     return p
 
 
 # nome, funzione, fotogrammi, ciclica
 ANIMS = [
-    ('idle', idle, 60, True),
+    ('idle', idle, 90, True),
+    ('walk', walk, 32, True),
     ('run', run, 20, True),
-    ('jump', jump, 16, False),
+    ('strafe_l', strafe_l, 24, True),
+    ('strafe_r', strafe_r, 24, True),
+    ('crouch_idle', crouch_idle, 60, True),
+    ('crouch_walk', crouch_walk, 36, True),
+    ('jump', jump, 22, False),
     ('slide', slide, 16, True),
     ('shoot', shoot, 8, False),
     ('reload', reload, 66, False),
-    ('death', death, 40, False),
+    ('death', death, 48, False),
 ]
 
-PREVIEW_FRAMES = [('idle', 1), ('run', 4), ('run', 14), ('jump', 14), ('slide', 6), ('shoot', 1),
-                  ('reload', 18), ('reload', 34), ('death', 40)]
+PREVIEW_FRAMES = [('idle', 1), ('walk', 6), ('run', 3), ('run', 8), ('run', 13), ('strafe_l', 6), ('crouch_idle', 1),
+                  ('crouch_walk', 8), ('jump', 3), ('jump', 14), ('slide', 6), ('shoot', 1), ('reload', 20), ('death', 10),
+                  ('death', 49)]
 
 
 def create_all(arm):
