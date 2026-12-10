@@ -41,12 +41,16 @@ export interface BotSkill {
   strafeSpeed: number;
   /** probabilità di restare fermo a sparare invece di spostarsi */
   standStill: number;
+  /** ritardo (s) con cui insegue un bersaglio che si muove: chi si sposta viene mancato */
+  trackLag: number;
+  /** moltiplicatore del danno dei suoi colpi sui giocatori umani (livelli facili) */
+  damageMul: number;
 }
 
 export const SKILLS: Record<Difficulty, BotSkill> = {
-  recluta: { reaction: 0.75, turnSpeed: 170, aimError: 7, aimSettle: 0.9, aimFloor: 1.6, recoilControl: 0.25, viewRange: 60, fov: 55, headshot: 0.05, spotSpeed: 0.6, strafeSpeed: 0.3, standStill: 0.55 },
-  veterano: { reaction: 0.45, turnSpeed: 280, aimError: 4.5, aimSettle: 0.55, aimFloor: 0.8, recoilControl: 0.55, viewRange: 85, fov: 65, headshot: 0.15, spotSpeed: 0.9, strafeSpeed: 0.36, standStill: 0.4 },
-  eroe: { reaction: 0.28, turnSpeed: 420, aimError: 2.8, aimSettle: 0.35, aimFloor: 0.4, recoilControl: 0.8, viewRange: 110, fov: 75, headshot: 0.3, spotSpeed: 1.3, strafeSpeed: 0.45, standStill: 0.25 },
+  recluta: { reaction: 1.0, turnSpeed: 150, aimError: 11, aimSettle: 1.5, aimFloor: 2.6, recoilControl: 0.1, viewRange: 55, fov: 50, headshot: 0.02, spotSpeed: 0.45, strafeSpeed: 0.3, standStill: 0.55, trackLag: 0.28, damageMul: 0.55 },
+  veterano: { reaction: 0.7, turnSpeed: 220, aimError: 7.5, aimSettle: 1.05, aimFloor: 1.7, recoilControl: 0.3, viewRange: 75, fov: 60, headshot: 0.06, spotSpeed: 0.7, strafeSpeed: 0.36, standStill: 0.4, trackLag: 0.18, damageMul: 0.75 },
+  eroe: { reaction: 0.45, turnSpeed: 320, aimError: 5, aimSettle: 0.7, aimFloor: 1.0, recoilControl: 0.55, viewRange: 100, fov: 70, headshot: 0.14, spotSpeed: 1.0, strafeSpeed: 0.45, standStill: 0.25, trackLag: 0.1, damageMul: 1 },
 };
 
 const DEG = Math.PI / 180;
@@ -366,7 +370,9 @@ export class BotBrain {
 
   private aimPoint(o: { pos: Vec3; vel: Vec3; crouch: number }): Vec3 {
     const y = this.aimHead ? 1.62 - o.crouch * 0.58 : 1.2 - o.crouch * 0.45;
-    return { x: o.pos.x, y: o.pos.y + y, z: o.pos.z };
+    // mira dove il bersaglio era un attimo fa (nessun anticipo): muoversi fa sbagliare
+    const lag = this.skill.trackLag;
+    return { x: o.pos.x - o.vel.x * lag, y: o.pos.y + y, z: o.pos.z - o.vel.z * lag };
   }
 
   /** Raffiche per le armi automatiche, colpi ritmati per le altre. */
@@ -376,15 +382,15 @@ export class BotBrain {
         this.pause -= dt;
         return false;
       }
-      if (this.burst <= 0) this.burst = dist < 15 ? 0.5 + this.rng.next() * 0.5 : dist < 40 ? 0.18 + this.rng.next() * 0.25 : 0.1 + this.rng.next() * 0.12;
+      if (this.burst <= 0) this.burst = dist < 15 ? 0.3 + this.rng.next() * 0.35 : dist < 40 ? 0.14 + this.rng.next() * 0.18 : 0.08 + this.rng.next() * 0.1;
       this.burst -= dt;
-      if (this.burst <= 0) this.pause = dist < 15 ? 0.12 + this.rng.next() * 0.15 : 0.3 + this.rng.next() * 0.35;
+      if (this.burst <= 0) this.pause = dist < 15 ? 0.25 + this.rng.next() * 0.25 : 0.45 + this.rng.next() * 0.45;
       return true;
     }
     // semiautomatiche / otturatore: premere e rilasciare
     if (this.semiHeld) {
       this.semiHeld = false;
-      this.pause = 60 / s.weapon.rpm + 0.05 + this.rng.next() * (s.weapon.scope ? 0.6 : 0.25);
+      this.pause = 60 / s.weapon.rpm + 0.15 + this.rng.next() * (s.weapon.scope ? 0.9 : 0.4);
       return false;
     }
     if (this.pause > 0) {

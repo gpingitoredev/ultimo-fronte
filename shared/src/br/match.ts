@@ -287,7 +287,13 @@ export class Match {
       if (!res) continue;
       this.bullets.splice(i, 1);
       if (res.kind === 'world') this.events.push({ type: 'impact', point: res.hit.point, normal: res.hit.normal, surface: res.hit.surface, bullet: b });
-      else if (res.kind === 'target') this.damage(res.targetId, res.damage, b.owner, res.zone, res.point, b.def.name);
+      else if (res.kind === 'target') {
+        // i bot dei livelli facili fanno meno danno ai giocatori umani
+        const shooter = this.get(b.owner);
+        const victim = this.get(res.targetId);
+        const mul = shooter?.bot && victim && !victim.bot ? shooter.bot.skill.damageMul : 1;
+        this.damage(res.targetId, res.damage * mul, b.owner, res.zone, res.point, b.def.name);
+      }
     }
   }
 
