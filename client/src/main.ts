@@ -3,6 +3,8 @@
  *
  * Ciclo di gioco: la simulazione avanza a passo fisso (60 Hz, come farà il server),
  * il rendering va alla velocità dello schermo e interpola tra gli ultimi due passi.
+ *
+ * Mappe: il borgo (predefinita) oppure la mappa di prova con  ?map=test
  */
 import * as THREE from 'three';
 import {
@@ -10,44 +12,74 @@ import {
   PhysicsWorld,
   RapierMotor,
   TEST_MAP,
+  buildBorgo,
   createMoveState,
   eyeHeight,
   horizontalSpeed,
   initPhysics,
   stepMovement,
+  type MapDef,
   type MoveState,
 } from '@uf/shared';
 import { Music } from './audio/music';
 import { Input } from './input';
+import { buildBorgoMeshes } from './render/borgo';
+import { createEnvironment, type Environment } from './render/environment';
+import { Particles } from './render/particles';
+import { PostFX } from './render/post';
 import { buildMapMeshes, createRenderer, createScene } from './render/scene';
 import { Hud } from './ui/hud';
 import { createTuningPanel, loadSettings } from './ui/tuning';
 
 async function main(): Promise<void> {
   await initPhysics();
+  const useTestMap = new URLSearchParams(location.search).get('map') === 'test';
+  const map: MapDef = useTestMap ? TEST_MAP : buildBorgo();
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = createRenderer(canvas);
-  const scene = createScene();
-  scene.add(buildMapMeshes(TEST_MAP));
-
   const settings = loadSettings();
-  const camera = new THREE.PerspectiveCamera(settings.view.fov, window.innerWidth / window.innerHeight, 0.05, 600);
+  const camera = new THREE.PerspectiveCamera(settings.view.fov, window.innerWidth / window.innerHeight, 0.05, 3000);
   camera.rotation.order = 'YXZ';
 
-  const physics = new PhysicsWorld(TEST_MAP);
+  let scene: THREE.Scene;
+  let env: Environment | null = null;
+  let particles: Particles | null = null;
+  if (useTestMap) {
+    scene = createScene();
+    scene.add(buildMapMeshes(map));
+  } else {
+    scene = new THREE.Scene();
+    env = await createEnvironment(scene, renderer);
+    scene.add(await buildBorgoMeshes(map, renderer));
+    particles = new Particles(scene, map.smoke ?? []);
+  }
+
+  // effetti e preset grafici
+  const post = new PostFX(renderer, scene, camera);
+  const applyGraphics = () => {
+    const spec = post.apply(settings.graphics.preset);
+    env?.setShadowQuality(spec.shadowMap, spec.shadowExtent);
+    particles?.configure(spec.smoke, spec.dust);
+  };
+  applyGraphics();
+
+  const physics = new PhysicsWorld(map);
   const motor = new RapierMotor(physics, settings.movement);
   const input = new Input(canvas, settings.input);
   const hud = new Hud(document.getElementById('hud')!);
-  const gui = createTuningPanel(settings, () => motor.applyParams());
+  const gui = createTuningPanel(settings, () => motor.applyParams(), applyGraphics);
   const music = new Music(settings.audio);
 
-  let state: MoveState = createMoveState(TEST_MAP.spawn);
+  const spawns = map.spawns ?? [{ pos: map.spawn, yaw: map.spawnYaw }];
+  let spawnIndex = 0;
+  let state: MoveState = createMoveState(map.spawn);
   const prevPos = new THREE.Vector3();
   const curPos = new THREE.Vector3();
   const respawn = () => {
-    state = createMoveState(TEST_MAP.spawn);
-    input.yaw = TEST_MAP.spawnYaw;
+    const sp = spawns[spawnIndex++ % spawns.length]!;
+    state = createMoveState(sp.pos);
+    input.yaw = sp.yaw;
     input.pitch = 0;
     prevPos.set(state.pos.x, state.pos.y, state.pos.z);
     curPos.copy(prevPos);
@@ -59,13 +91,17 @@ async function main(): Promise<void> {
   let fov = settings.view.fov;
 
   window.addEventListener('resize', () => {
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    post.resize();
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
   });
 
   // Solo in sviluppo: accesso dalla console del browser per il debug.
-  if (import.meta.env.DEV) Object.assign(window, { __uf: { get state() { return state; }, input, settings, music } });
+  if (import.meta.env.DEV) {
+    Object.assign(window, {
+      __uf: { get state() { return state; }, input, settings, music, renderer, scene, camera, applyGraphics, map, respawn, post },
+    });
+  }
 
   let accumulator = 0;
   let last = performance.now();
@@ -112,7 +148,9 @@ async function main(): Promise<void> {
     camera.position.y += eye;
     camera.rotation.set(input.pitch, input.yaw, 0);
 
-    renderer.render(scene, camera);
+    env?.update(camera.position);
+    particles?.update(dt, camera.position);
+    post.render();
 
     const stato = state.sliding ? 'scivolata' : !state.grounded ? 'in aria' : state.crouching ? 'accovacciato' : 'a terra';
     hud.setLocked(input.locked);

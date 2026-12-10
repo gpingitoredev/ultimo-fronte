@@ -48,6 +48,12 @@ Le misure del kit (cella 3 m, piano 3 m, finestre, porte…) sono in `shared/src
 
 Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:5173/viewer.html
 
+## Mappe e grafica
+- Il gioco parte nel **borgo** (150 x 150 m). La mappa di prova del movimento è su http://localhost:5173/?map=test
+- Il borgo è generato da `shared/src/maps/borgo/` (sempre uguale, stesso seme): la stessa pianta serve a grafica e collisioni.
+- Qualità grafica nel pannello (F1 / P → Grafica): **basso** (niente occlusione ambientale e bloom),
+  **medio** (consigliato), **alto** (ombre e occlusione a piena risoluzione, per schede video potenti).
+
 ## Comandi di gioco
 W A S D muoversi · Spazio salto (tenuto: bunny hop) · Shift o C accovacciarsi / scivolata ·
 scivolata + Spazio slide-hop · tasto destro mirare · F1 o P pannello parametri · R ricomincia · Esc libera il mouse.

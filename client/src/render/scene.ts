@@ -11,7 +11,7 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 0.9;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // in Three r18x le ombre PCF sono già morbide
   return renderer;
@@ -140,6 +140,7 @@ export function buildMapMeshes(map: MapDef): THREE.Group {
     return m;
   };
   for (const b of map.boxes) {
+    if (b.invisible) continue;
     const mesh = new THREE.Mesh(boxGeometryWorldUV(b), mat(b.color));
     mesh.position.set(b.pos.x, b.pos.y, b.pos.z);
     if (b.rot) mesh.rotation.set(b.rot.x, b.rot.y, b.rot.z, 'XYZ');

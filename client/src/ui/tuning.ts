@@ -13,6 +13,12 @@ export interface ViewSettings {
   speedFovKick: number;
 }
 
+export interface GraphicsSettings {
+  preset: 'basso' | 'medio' | 'alto';
+}
+
+export const DEFAULT_GRAPHICS: GraphicsSettings = { preset: 'medio' };
+
 export interface AudioSettings {
   musicVolume: number;
 }
@@ -25,6 +31,7 @@ const KEY_MOVE = 'uf.movement';
 const KEY_VIEW = 'uf.view';
 const KEY_INPUT = 'uf.input';
 const KEY_AUDIO = 'uf.audio';
+const KEY_GRAPHICS = 'uf.graphics';
 
 function load<T extends object>(key: string, defaults: T): T {
   try {
@@ -44,12 +51,14 @@ export function loadSettings() {
     view: load(KEY_VIEW, DEFAULT_VIEW),
     input: load(KEY_INPUT, DEFAULT_INPUT),
     audio: load(KEY_AUDIO, DEFAULT_AUDIO),
+    graphics: load(KEY_GRAPHICS, DEFAULT_GRAPHICS),
   };
 }
 
 export function createTuningPanel(
   s: ReturnType<typeof loadSettings>,
   onMovementChange: () => void,
+  onGraphicsChange?: () => void,
 ): GUI {
   const gui = new GUI({ title: 'Parametri (F1 / P)', width: 320 });
   const save = () => {
@@ -57,6 +66,7 @@ export function createTuningPanel(
     localStorage.setItem(KEY_VIEW, JSON.stringify(s.view));
     localStorage.setItem(KEY_INPUT, JSON.stringify(s.input));
     localStorage.setItem(KEY_AUDIO, JSON.stringify(s.audio));
+    localStorage.setItem(KEY_GRAPHICS, JSON.stringify(s.graphics));
   };
   gui.onChange(() => {
     save();
@@ -105,6 +115,9 @@ export function createTuningPanel(
   view.add(s.input, 'aimSensitivityMul', 0.2, 1.5, 0.05).name('molt. sensibilità mirando');
   view.add(s.input, 'invertY').name('inverti asse Y');
 
+  const gfx = gui.addFolder('Grafica');
+  gfx.add(s.graphics, 'preset', ['basso', 'medio', 'alto']).name('qualità').onChange(() => onGraphicsChange?.());
+
   const audio = gui.addFolder('Audio');
   audio.add(s.audio, 'musicVolume', 0, 1, 0.01).name('volume musica');
 
@@ -115,6 +128,8 @@ export function createTuningPanel(
         Object.assign(s.view, DEFAULT_VIEW);
         Object.assign(s.input, DEFAULT_INPUT);
         Object.assign(s.audio, DEFAULT_AUDIO);
+        Object.assign(s.graphics, DEFAULT_GRAPHICS);
+        onGraphicsChange?.();
         gui.controllersRecursive().forEach((c) => c.updateDisplay());
         save();
         onMovementChange();

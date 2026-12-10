@@ -16,7 +16,7 @@ export class Hud {
       <div class="overlay">
         <div class="panel">
           <h1>Ultimo Fronte</h1>
-          <p class="sub">Tappa 1 · prova del movimento</p>
+          <p class="sub">Tappa 3 · il borgo</p>
           <table>
             <tr><td>W A S D</td><td>muoversi</td></tr>
             <tr><td>Mouse</td><td>guardarsi intorno</td></tr>
