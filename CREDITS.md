@@ -15,3 +15,4 @@
 | Kit modulare del borgo (muri, tetti, solai, scale, oggetti, veicoli, alberi) | `tools/blender/build_borgo_modules.py` | originali del progetto |
 | Texture (intonaco, pietra, coppi, legno, ciottolato…) | generate proceduralmente da `tools/blender/borgo/textures.py` | originali del progetto |
 | Cielo HDRI | renderizzato con il cielo fisico di Blender (`tools/blender/build_sky.py`) | originale del progetto |
+| 40 armi (pistole, revolver, mitra, fucili, fucili a pompa, fucili di precisione) | [Quaternius – Ultimate Gun Pack](https://quaternius.com/packs/ultimategun.html), convertite con `tools/blender/build_weapons.py` | CC0 1.0 |

@@ -5,3 +5,8 @@ export * from './maps/mapDef.js';
 export * from './maps/testMap.js';
 export * from './physics/world.js';
 export * from './maps/borgo/index.js';
+export * from './config/weapons.js';
+export * from './weapons/weaponState.js';
+export * from './weapons/hitbox.js';
+export * from './weapons/ballistics.js';
+export { Rng } from './maps/borgo/rng.js';

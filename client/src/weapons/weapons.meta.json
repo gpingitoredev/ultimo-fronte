@@ -1,0 +1,1406 @@
+{
+ "assaultrifle2_1": {
+  "source": "AssaultRifle2_1.blend",
+  "family": "AssaultRifle2",
+  "length": 0.9845,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.06677,
+   -0.30675
+  ],
+  "muzzle": [
+   0.0,
+   0.08976,
+   -0.68168
+  ],
+  "sight": [
+   0.0,
+   0.17541,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.11337,
+   -0.11814
+  ],
+  "mag": [
+   0.0,
+   -0.00413,
+   -0.06019
+  ],
+  "scope": false
+ },
+ "assaultrifle2_2": {
+  "source": "AssaultRifle2_2.blend",
+  "family": "AssaultRifle2",
+  "length": 0.9193,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.06807,
+   -0.27741
+  ],
+  "muzzle": [
+   0.0,
+   0.09093,
+   -0.61646
+  ],
+  "sight": [
+   0.0,
+   0.17658,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.11454,
+   -0.11032
+  ],
+  "mag": [
+   0.0,
+   -0.00297,
+   -0.05912
+  ],
+  "scope": false
+ },
+ "assaultrifle2_3": {
+  "source": "AssaultRifle2_3.blend",
+  "family": "AssaultRifle2",
+  "length": 0.7148,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.07799,
+   -0.28947
+  ],
+  "muzzle": [
+   0.0,
+   0.10099,
+   -0.64327
+  ],
+  "sight": [
+   0.0,
+   0.18664,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.1246,
+   -0.08577
+  ],
+  "mag": [
+   0.0,
+   -0.09401,
+   -0.07591
+  ],
+  "scope": false
+ },
+ "assaultrifle2_4": {
+  "source": "AssaultRifle2_4.blend",
+  "family": "AssaultRifle2",
+  "length": 0.5633,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.11704,
+   -0.16724
+  ],
+  "muzzle": [
+   0.0,
+   0.08919,
+   -0.37165
+  ],
+  "sight": [
+   0.0,
+   0.16794,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.01442,
+   -0.0676
+  ],
+  "mag": [
+   0.0,
+   -0.00903,
+   -0.05127
+  ],
+  "scope": false
+ },
+ "assaultrifle_1": {
+  "source": "AssaultRifle_1.blend",
+  "family": "AssaultRifle",
+  "length": 0.5728,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01323,
+   -0.21428
+  ],
+  "muzzle": [
+   0.0,
+   0.0059,
+   -0.47617
+  ],
+  "sight": [
+   0.0,
+   0.06084,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.04734,
+   -0.06874
+  ],
+  "mag": [
+   0.0,
+   -0.074,
+   -0.04296
+  ],
+  "scope": false
+ },
+ "assaultrifle_2": {
+  "source": "AssaultRifle_2.blend",
+  "family": "AssaultRifle",
+  "length": 1.0003,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.08489,
+   -0.42482
+  ],
+  "muzzle": [
+   0.0,
+   0.06728,
+   -0.94404
+  ],
+  "sight": [
+   0.0,
+   0.12223,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   -0.00288,
+   -0.12004
+  ],
+  "mag": [
+   0.0,
+   -0.01272,
+   -0.10003
+  ],
+  "scope": false
+ },
+ "assaultrifle_3": {
+  "source": "AssaultRifle_3.blend",
+  "family": "AssaultRifle",
+  "length": 0.6331,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.18031,
+   -0.1907
+  ],
+  "muzzle": [
+   0.0,
+   0.15408,
+   -0.42377
+  ],
+  "sight": [
+   0.0,
+   0.20903,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   -0.00905,
+   -0.07597
+  ],
+  "mag": [
+   0.0,
+   -0.08943,
+   -0.07955
+  ],
+  "scope": false
+ },
+ "assaultrifle_4": {
+  "source": "AssaultRifle_4.blend",
+  "family": "AssaultRifle",
+  "length": 1.0136,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.07432,
+   -0.32213
+  ],
+  "muzzle": [
+   0.0,
+   0.10422,
+   -0.71585
+  ],
+  "sight": [
+   0.0,
+   0.15917,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.05435,
+   -0.12163
+  ],
+  "mag": [
+   0.0,
+   -0.06138,
+   -0.19005
+  ],
+  "scope": false
+ },
+ "assaultrifle_5": {
+  "source": "AssaultRifle_5.blend",
+  "family": "AssaultRifle",
+  "length": 1.0003,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.08489,
+   -0.42482
+  ],
+  "muzzle": [
+   0.0,
+   0.06728,
+   -0.94404
+  ],
+  "sight": [
+   0.0,
+   0.12223,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   -0.00288,
+   -0.12004
+  ],
+  "mag": [
+   0.0,
+   -0.01272,
+   -0.10003
+  ],
+  "scope": false
+ },
+ "bullpup_1": {
+  "source": "Bullpup_1.blend",
+  "family": "Bullpup",
+  "length": 0.9011,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.03383,
+   -0.16895
+  ],
+  "muzzle": [
+   0.0,
+   0.11818,
+   -0.63637
+  ],
+  "sight": [
+   0.0,
+   0.17373,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.16073,
+   -0.10813
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "bullpup_2": {
+  "source": "Bullpup_2.blend",
+  "family": "Bullpup",
+  "length": 0.645,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.02359,
+   -0.11287
+  ],
+  "muzzle": [
+   0.0,
+   0.12446,
+   -0.57646
+  ],
+  "sight": [
+   0.0,
+   0.18,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.05478,
+   -0.0774
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "bullpup_3": {
+  "source": "Bullpup_3.blend",
+  "family": "Bullpup",
+  "length": 0.7392,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.0028,
+   -0.14575
+  ],
+  "muzzle": [
+   0.0,
+   0.15228,
+   -0.61237
+  ],
+  "sight": [
+   0.0,
+   0.20782,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.19482,
+   -0.08871
+  ],
+  "mag": [
+   0.0,
+   -0.06914,
+   0.06678
+  ],
+  "scope": false
+ },
+ "pistol_1": {
+  "source": "Pistol_1.blend",
+  "family": "Pistol",
+  "length": 0.2138,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.03421,
+   -0.16531
+  ],
+  "sight": [
+   0.0,
+   0.05759,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   0.03822,
+   -0.02565
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "pistol_2": {
+  "source": "Pistol_2.blend",
+  "family": "Pistol",
+  "length": 0.2138,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.03421,
+   -0.16531
+  ],
+  "sight": [
+   0.0,
+   0.05759,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   0.03822,
+   -0.02565
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "pistol_3": {
+  "source": "Pistol_3.blend",
+  "family": "Pistol",
+  "length": 0.2168,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.04039,
+   -0.16862
+  ],
+  "sight": [
+   0.0,
+   0.06377,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   0.04909,
+   -0.02601
+  ],
+  "mag": [
+   0.0,
+   -0.03382,
+   -0.02637
+  ],
+  "scope": false
+ },
+ "pistol_4": {
+  "source": "Pistol_4.blend",
+  "family": "Pistol",
+  "length": 0.2321,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.05855,
+   -0.19237
+  ],
+  "sight": [
+   0.0,
+   0.07952,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   0.05983,
+   -0.02785
+  ],
+  "mag": [
+   0.0,
+   -0.02228,
+   -0.03716
+  ],
+  "scope": false
+ },
+ "pistol_5": {
+  "source": "Pistol_5.blend",
+  "family": "Pistol",
+  "length": 0.2137,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.03595,
+   -0.11789
+  ],
+  "sight": [
+   0.0,
+   0.05933,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   -0.01708,
+   -0.02565
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "pistol_6": {
+  "source": "Pistol_6.blend",
+  "family": "Pistol",
+  "length": 0.2875,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.03913,
+   -0.20787
+  ],
+  "sight": [
+   0.0,
+   0.06251,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   0.02909,
+   -0.0345
+  ],
+  "mag": [
+   0.0,
+   -0.01802,
+   -0.02997
+  ],
+  "scope": false
+ },
+ "revolver_1": {
+  "source": "Revolver_1.blend",
+  "family": "Revolver",
+  "length": 0.2853,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.04009,
+   -0.20853
+  ],
+  "sight": [
+   0.0,
+   0.06055,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   -0.02161,
+   -0.03423
+  ],
+  "mag": [
+   0.0,
+   -0.04285,
+   -0.02846
+  ],
+  "scope": false
+ },
+ "revolver_2": {
+  "source": "Revolver_2.blend",
+  "family": "Revolver",
+  "length": 0.2853,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.04078,
+   -0.21521
+  ],
+  "sight": [
+   0.0,
+   0.06366,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   -0.04576,
+   -0.03423
+  ],
+  "mag": [
+   0.0,
+   -0.03937,
+   -0.0173
+  ],
+  "scope": false
+ },
+ "revolver_3": {
+  "source": "Revolver_3.blend",
+  "family": "Revolver",
+  "length": 0.2857,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.02493,
+   -0.21435
+  ],
+  "sight": [
+   0.0,
+   0.05957,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   0.02329,
+   -0.03429
+  ],
+  "mag": [
+   0.0,
+   -0.04854,
+   -0.03399
+  ],
+  "scope": false
+ },
+ "revolver_4": {
+  "source": "Revolver_4.blend",
+  "family": "Revolver",
+  "length": 0.212,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.0331,
+   -0.13991
+  ],
+  "sight": [
+   0.0,
+   0.05569,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   0.02649,
+   -0.02544
+  ],
+  "mag": [
+   0.0,
+   -0.04809,
+   -0.0167
+  ],
+  "scope": false
+ },
+ "revolver_5": {
+  "source": "Revolver_5.blend",
+  "family": "Revolver",
+  "length": 0.2736,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.01,
+   0.01
+  ],
+  "muzzle": [
+   0.0,
+   0.04539,
+   -0.19845
+  ],
+  "sight": [
+   0.0,
+   0.06251,
+   0.25
+  ],
+  "eject": [
+   0.0,
+   -0.01223,
+   -0.03284
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "shotgun_1": {
+  "source": "Shotgun_1.blend",
+  "family": "Shotgun",
+  "length": 1.0047,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.02526,
+   -0.29395
+  ],
+  "muzzle": [
+   0.0,
+   0.06996,
+   -0.65322
+  ],
+  "sight": [
+   0.0,
+   0.11334,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.06941,
+   -0.12057
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "shotgun_2": {
+  "source": "Shotgun_2.blend",
+  "family": "Shotgun",
+  "length": 1.1145,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.0403,
+   -0.33518
+  ],
+  "muzzle": [
+   0.0,
+   0.09523,
+   -0.74484
+  ],
+  "sight": [
+   0.0,
+   0.12544,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.02472,
+   -0.13374
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "shotgun_3": {
+  "source": "Shotgun_3.blend",
+  "family": "Shotgun",
+  "length": 1.1145,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.04634,
+   -0.44198
+  ],
+  "muzzle": [
+   0.0,
+   0.10465,
+   -0.98217
+  ],
+  "sight": [
+   0.0,
+   0.13929,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.072,
+   -0.13374
+  ],
+  "mag": [
+   0.0,
+   0.00559,
+   -0.13932
+  ],
+  "scope": false
+ },
+ "shotgun_4": {
+  "source": "Shotgun_4.blend",
+  "family": "Shotgun",
+  "length": 1.0498,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.02718,
+   -0.3164
+  ],
+  "muzzle": [
+   0.0,
+   0.069,
+   -0.7031
+  ],
+  "sight": [
+   0.0,
+   0.09601,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.08301,
+   -0.12597
+  ],
+  "mag": null,
+  "scope": false
+ },
+ "shotgun_sawedoff": {
+  "source": "Shotgun_SawedOff.blend",
+  "family": "Shotgun",
+  "length": 0.7106,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.0681,
+   -0.28749
+  ],
+  "muzzle": [
+   0.0,
+   0.12582,
+   -0.63887
+  ],
+  "sight": [
+   0.0,
+   0.15985,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.12109,
+   -0.08527
+  ],
+  "mag": [
+   0.0,
+   0.0199,
+   -0.07486
+  ],
+  "scope": false
+ },
+ "shotgun_shortstock": {
+  "source": "Shotgun_ShortStock.blend",
+  "family": "Shotgun",
+  "length": 0.8614,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.05969,
+   -0.35759
+  ],
+  "muzzle": [
+   0.0,
+   0.10483,
+   -0.79465
+  ],
+  "sight": [
+   0.0,
+   0.14821,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.1229,
+   -0.10337
+  ],
+  "mag": [
+   0.0,
+   0.04544,
+   -0.07858
+  ],
+  "scope": false
+ },
+ "sniperrifle_1": {
+  "source": "SniperRifle_1.blend",
+  "family": "SniperRifle",
+  "length": 1.1889,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.04072,
+   -0.39162
+  ],
+  "muzzle": [
+   0.0,
+   0.07303,
+   -0.87028
+  ],
+  "sight": [
+   0.0,
+   0.11677,
+   0.07029
+  ],
+  "eject": [
+   0.0,
+   0.08101,
+   -0.14267
+  ],
+  "mag": [
+   0.0,
+   -0.01409,
+   -0.0752
+  ],
+  "scope": true
+ },
+ "sniperrifle_2": {
+  "source": "SniperRifle_2.blend",
+  "family": "SniperRifle",
+  "length": 1.2083,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.03575,
+   -0.43704
+  ],
+  "muzzle": [
+   0.0,
+   0.0633,
+   -0.9712
+  ],
+  "sight": [
+   0.0,
+   0.10819,
+   0.01079
+  ],
+  "eject": [
+   0.0,
+   0.1117,
+   -0.145
+  ],
+  "mag": [
+   0.0,
+   -0.03004,
+   -0.16312
+  ],
+  "scope": true
+ },
+ "sniperrifle_3": {
+  "source": "SniperRifle_3.blend",
+  "family": "SniperRifle",
+  "length": 1.1808,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.12131,
+   -0.49488
+  ],
+  "muzzle": [
+   0.0,
+   0.10839,
+   -1.09973
+  ],
+  "sight": [
+   0.0,
+   0.1529,
+   -0.18732
+  ],
+  "eject": [
+   0.0,
+   0.03641,
+   -0.14169
+  ],
+  "mag": [
+   0.0,
+   -0.00975,
+   -0.14774
+  ],
+  "scope": true
+ },
+ "sniperrifle_4": {
+  "source": "SniperRifle_4.blend",
+  "family": "SniperRifle",
+  "length": 1.0326,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.16111,
+   -0.43853
+  ],
+  "muzzle": [
+   0.0,
+   0.11692,
+   -0.97452
+  ],
+  "sight": [
+   0.0,
+   0.16143,
+   -0.10628
+  ],
+  "eject": [
+   0.0,
+   0.0952,
+   -0.12391
+  ],
+  "mag": [
+   0.0,
+   0.06686,
+   -0.1807
+  ],
+  "scope": true
+ },
+ "sniperrifle_5": {
+  "source": "SniperRifle_5.blend",
+  "family": "SniperRifle",
+  "length": 1.0326,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.16111,
+   -0.43853
+  ],
+  "muzzle": [
+   0.0,
+   0.11692,
+   -0.97452
+  ],
+  "sight": [
+   0.0,
+   0.16143,
+   -0.10628
+  ],
+  "eject": [
+   0.0,
+   0.0952,
+   -0.12391
+  ],
+  "mag": [
+   0.0,
+   -0.01152,
+   -0.14198
+  ],
+  "scope": true
+ },
+ "sniperrifle_6": {
+  "source": "SniperRifle_6.blend",
+  "family": "SniperRifle",
+  "length": 1.1745,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.03694,
+   -0.39239
+  ],
+  "muzzle": [
+   0.0,
+   0.06848,
+   -0.87198
+  ],
+  "sight": [
+   0.0,
+   0.11299,
+   0.03404
+  ],
+  "eject": [
+   0.0,
+   0.07723,
+   -0.14094
+  ],
+  "mag": [
+   0.0,
+   -0.01787,
+   -0.07188
+  ],
+  "scope": true
+ },
+ "submachinegun_1": {
+  "source": "SubmachineGun_1.blend",
+  "family": "SubmachineGun",
+  "length": 0.5404,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.10161,
+   -0.21381
+  ],
+  "muzzle": [
+   0.0,
+   0.04777,
+   -0.47514
+  ],
+  "sight": [
+   0.0,
+   0.11643,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.10343,
+   -0.06485
+  ],
+  "mag": [
+   0.0,
+   -0.1576,
+   -0.04617
+  ],
+  "scope": false
+ },
+ "submachinegun_2": {
+  "source": "SubmachineGun_2.blend",
+  "family": "SubmachineGun",
+  "length": 0.7886,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.1744,
+   -0.21199
+  ],
+  "muzzle": [
+   0.0,
+   0.12056,
+   -0.47109
+  ],
+  "sight": [
+   0.0,
+   0.20534,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.17622,
+   -0.09463
+  ],
+  "mag": [
+   0.0,
+   0.02038,
+   -0.1113
+  ],
+  "scope": false
+ },
+ "submachinegun_3": {
+  "source": "SubmachineGun_3.blend",
+  "family": "SubmachineGun",
+  "length": 0.7795,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.20903,
+   -0.21431
+  ],
+  "muzzle": [
+   0.0,
+   0.01974,
+   -0.47625
+  ],
+  "sight": [
+   0.0,
+   0.08089,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   -0.0104,
+   -0.09354
+  ],
+  "mag": [
+   0.0,
+   -0.16331,
+   -0.1011
+  ],
+  "scope": false
+ },
+ "submachinegun_4": {
+  "source": "SubmachineGun_4.blend",
+  "family": "SubmachineGun",
+  "length": 0.4971,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   -0.1544,
+   -0.20554
+  ],
+  "muzzle": [
+   0.0,
+   0.08989,
+   -0.45675
+  ],
+  "sight": [
+   0.0,
+   0.15801,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.02243,
+   -0.05966
+  ],
+  "mag": [
+   0.0,
+   -0.08615,
+   -0.05593
+  ],
+  "scope": false
+ },
+ "submachinegun_5": {
+  "source": "SubmachineGun_5.blend",
+  "family": "SubmachineGun",
+  "length": 0.9807,
+  "grip": [
+   0,
+   0,
+   0
+  ],
+  "support": [
+   0.0,
+   0.10341,
+   -0.29843
+  ],
+  "muzzle": [
+   0.0,
+   0.12141,
+   -0.66318
+  ],
+  "sight": [
+   0.0,
+   0.20619,
+   0.12
+  ],
+  "eject": [
+   0.0,
+   0.17707,
+   -0.11768
+  ],
+  "mag": [
+   0.0,
+   -0.13426,
+   -0.16672
+  ],
+  "scope": false
+ }
+}

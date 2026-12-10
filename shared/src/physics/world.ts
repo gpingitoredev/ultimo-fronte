@@ -16,9 +16,30 @@ export function initPhysics(): Promise<void> {
   return ready;
 }
 
+/** Tipo di superficie di un modulo (per particelle e suoni degli impatti). */
+export function surfaceOf(module: string, category?: string): string {
+  if (/truck|barrel/.test(module)) return 'metal';
+  if (/sandbag/.test(module)) return 'sand';
+  if (/crate|cart|beam|stairs|railing|floor|cypress|olive/.test(module)) return 'wood';
+  if (/roof|chimney/.test(module)) return 'tile';
+  if (category === 'macerie') return 'stone';
+  return 'stone';
+}
+
+export interface RayHit {
+  point: Vec3;
+  normal: Vec3;
+  surface: string;
+  t: number;
+}
+
 /** Il mondo fisico statico di una mappa. */
 export class PhysicsWorld {
   readonly world: RAPIER.World;
+  /** superficie di ogni collider (per handle) */
+  private readonly surfaces = new Map<number, string>();
+  /** collider dei personaggi: i proiettili li ignorano (usano le hitbox) */
+  readonly characterColliders = new Set<number>();
 
   constructor(map: MapDef) {
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
@@ -29,7 +50,8 @@ export class PhysicsWorld {
         .setTranslation(b.pos.x, b.pos.y, b.pos.z)
         .setFriction(0);
       if (b.rot) desc.setRotation(quatFromEulerXYZ(b.rot));
-      this.world.createCollider(desc);
+      const col = this.world.createCollider(desc);
+      this.surfaces.set(col.handle, b.invisible ? 'none' : 'stone');
     }
     // Aggiorna le strutture per le interrogazioni (raggi, forme).
     this.world.step();
@@ -63,7 +85,8 @@ export class PhysicsWorld {
         k += 6;
       }
     }
-    this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, idx).setFriction(0));
+    const col = this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, idx).setFriction(0));
+    this.surfaces.set(col.handle, 'dirt');
   }
 
   /** Collisioni dei moduli piazzati (muri, tetti, oggetti…). */
@@ -71,6 +94,7 @@ export class PhysicsWorld {
     for (const p of map.placements!) {
       const info = map.modules![p.m];
       if (!info) continue;
+      const surface = surfaceOf(p.m, info.category);
       const cy = Math.cos(p.ry);
       const sy = Math.sin(p.ry);
       // rotazione attorno a Y come quaternione
@@ -89,9 +113,26 @@ export class PhysicsWorld {
           .setTranslation(p.x + lx * cy + lz * sy, p.y + ly, p.z - lx * sy + lz * cy)
           .setRotation(q)
           .setFriction(0);
-        this.world.createCollider(desc);
+        this.surfaces.set(this.world.createCollider(desc).handle, surface);
       }
     }
+  }
+
+  /** Primo impatto lungo il raggio o + d*t (d normalizzato), entro maxT. Ignora i personaggi e i confini. */
+  raycast(o: Vec3, d: Vec3, maxT: number): RayHit | null {
+    const ray = new RAPIER.Ray(o, d);
+    const hit = this.world.castRayAndGetNormal(ray, maxT, true, undefined, undefined, undefined, undefined, (c) => {
+      if (this.characterColliders.has(c.handle)) return false;
+      return this.surfaces.get(c.handle) !== 'none';
+    });
+    if (!hit) return null;
+    const t = hit.timeOfImpact;
+    return {
+      t,
+      point: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t },
+      normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
+      surface: this.surfaces.get(hit.collider.handle) ?? 'stone',
+    };
   }
 
   dispose(): void {
@@ -117,6 +158,7 @@ export class RapierMotor implements CharacterMotor {
     this.collider = phys.world.createCollider(
       RAPIER.ColliderDesc.capsule((p.standHeight - 2 * p.radius) / 2, p.radius),
     );
+    phys.characterColliders.add(this.collider.handle);
     this.currentHeight = p.standHeight;
     this.controller = phys.world.createCharacterController(SKIN);
     this.controller.setUp({ x: 0, y: 1, z: 0 });
@@ -184,6 +226,7 @@ export class RapierMotor implements CharacterMotor {
   }
 
   dispose(): void {
+    this.phys.characterColliders.delete(this.collider.handle);
     this.phys.world.removeCharacterController(this.controller);
     this.phys.world.removeCollider(this.collider, false);
   }
