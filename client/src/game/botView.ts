@@ -154,10 +154,53 @@ export class BotView {
     if (v) v.reloadTime = 2;
   }
 
+  /** Nome sopra la testa (compagni di squadra): visibile anche attraverso i muri. */
+  label(id: number, text: string): void {
+    const v = this.visuals.get(id);
+    if (!v || v.root.getObjectByName('label')) return;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext('2d')!;
+    g.font = '600 30px -apple-system, "Segoe UI", Arial, sans-serif';
+    const w = Math.min(240, g.measureText(text).width + 34);
+    g.fillStyle = 'rgba(10, 14, 20, 0.72)';
+    g.fillRect((256 - w) / 2, 8, w, 42);
+    g.fillStyle = '#6fb4f0';
+    g.fillRect((256 - w) / 2, 8, 5, 42);
+    g.fillStyle = '#e8f2ff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 128 + 2, 30);
+    // freccia verso il basso
+    g.fillStyle = '#6fb4f0';
+    g.beginPath();
+    g.moveTo(120, 52);
+    g.lineTo(136, 52);
+    g.lineTo(128, 62);
+    g.fill();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }));
+    sprite.name = 'label';
+    sprite.renderOrder = 10;
+    sprite.position.y = 2.15;
+    sprite.scale.set(1.1, 0.275, 1);
+    // dimensione costante sullo schermo (circa): si ingrandisce con la distanza
+    sprite.onBeforeRender = (_r, _s, cam) => {
+      const d = cam.position.distanceTo(sprite.getWorldPosition(new THREE.Vector3()));
+      const k = Math.max(1, d / 12);
+      sprite.scale.set(1.1 * k, 0.275 * k, 1);
+    };
+    v.root.add(sprite);
+  }
+
   die(id: number): void {
     const v = this.visuals.get(id);
     if (!v || v.dead) return;
     v.dead = true;
+    const lbl = v.root.getObjectByName('label');
+    if (lbl) lbl.visible = false;
     this.play(v, 'death', 0.12);
   }
 

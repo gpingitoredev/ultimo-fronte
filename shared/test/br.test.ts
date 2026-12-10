@@ -144,3 +144,43 @@ describe('partita di soli bot', () => {
     expect(places).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
   }, 240000);
 });
+
+describe('partita a squadre', () => {
+  it('niente fuoco amico, vince una squadra, la classifica è per squadra', async () => {
+    const { Match, squadSpawns, randomLoadout } = await import('../src/br/match.js');
+    const { RapierMotor } = await import('../src/physics/world.js');
+    const { createMovementParams } = await import('../src/config/movement.js');
+    const { Rng } = await import('../src/maps/borgo/rng.js');
+    const map = buildNormandy();
+    const phys = new PhysicsWorld(map);
+    const probe = phys.navProbe(map.terrain!.seaLevel);
+    const nav = new NavGrid(map.terrain!.half, 2, probe);
+    const movement = createMovementParams();
+    const rng = new Rng(21);
+    const teams = Array.from({ length: 12 }, (_, i) => Math.floor(i / 3));
+    const spawns = squadSpawns(nav, teams, rng, { x: 0, z: 0, r: 71 }, (a, b) => phys.segmentClear(a, b));
+    // i compagni partono vicini
+    for (let i = 0; i < 12; i += 3) expect(Math.hypot(spawns[i]!.x - spawns[i + 1]!.x, spawns[i]!.z - spawns[i + 1]!.z)).toBeLessThan(10);
+    const match = new Match(
+      { raycast: (o, d, t) => phys.raycast(o, d, t), clear: probe.clear, nav, makeMotor: () => new RapierMotor(phys, movement), movement },
+      spawns.map((p, i) => ({ id: 10 + i, name: `B${i}`, faction: 'us', bot: 'veterano' as const, loadout: randomLoadout(rng, 'veterano'), pos: p, yaw: 0, team: teams[i] })),
+      { x: 0, z: -5, r: 78 },
+      21,
+    );
+    // un compagno non può ferire l'altro
+    expect(match.damage(11, 50, 10, 'torso', spawns[1]!)).toBeNull();
+    let friendly = 0;
+    while (match.winner === null && match.time < match.zone.totalTime + 30) {
+      match.step(1 / 60);
+      for (const e of match.events) if (e.type === 'hit' && e.zone !== 'zona' && match.get(e.attacker)?.team === match.get(e.victim)?.team) friendly++;
+      match.events.length = 0;
+    }
+    expect(friendly).toBe(0);
+    expect(match.winnerTeam).not.toBeNull();
+    const places = new Map<number, Set<number>>();
+    for (const s of match.soldiers) places.set(s.team, (places.get(s.team) ?? new Set()).add(s.place));
+    // tutti i membri di una squadra hanno la stessa posizione, e le posizioni sono 1..4
+    for (const set of places.values()) expect(set.size).toBe(1);
+    expect([...places.values()].map((s) => [...s][0]).sort()).toEqual([1, 2, 3, 4]);
+  }, 240000);
+});

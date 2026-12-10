@@ -37,6 +37,8 @@ export class GameHud {
   private readonly zoneEl: HTMLDivElement;
   private readonly hurtEl: HTMLDivElement;
   private readonly vignette: HTMLDivElement;
+  private readonly spec: HTMLDivElement;
+  private readonly prompt: HTMLDivElement;
   private zone: HudZone | null = null;
   private hurtFlash = 0;
   private readonly arcs: { el: HTMLDivElement; angle: number; life: number }[] = [];
@@ -63,6 +65,8 @@ export class GameHud {
         </div>
         <div class="g-zone"><b></b><span></span></div>
         <div class="g-hurt"></div>
+        <div class="g-spec"></div>
+        <div class="g-prompt">Clicca per entrare in battaglia</div>
         <div class="g-vignette"></div>
         <div class="g-fps"></div>
       </div>`,
@@ -83,6 +87,8 @@ export class GameHud {
     this.zoneEl = q('.g-zone');
     this.hurtEl = q('.g-hurt');
     this.vignette = q('.g-vignette');
+    this.spec = q('.g-spec');
+    this.prompt = q('.g-prompt');
     this.base = this.drawBase();
     this.buildCompass();
   }
@@ -165,6 +171,11 @@ export class GameHud {
     this.feed.innerHTML = '';
   }
 
+  /** Invito a cliccare (la partita è iniziata ma il mouse non è ancora "catturato"). */
+  setPrompt(show: boolean): void {
+    this.prompt.style.display = show ? '' : 'none';
+  }
+
   setZone(z: HudZone | null): void {
     this.zone = z;
   }
@@ -179,7 +190,7 @@ export class GameHud {
     this.arcs.push({ el, angle, life: 1.2 });
   }
 
-  update(dt: number, s: { x: number; z: number; yaw: number; health: number; shield: number; kills: number; alive: number | null; time: number; showFps: boolean }): void {
+  update(dt: number, s: { spectating?: string | null; mates?: { x: number; z: number; name: string }[]; x: number; z: number; yaw: number; health: number; shield: number; kills: number; alive: number | null; time: number; showFps: boolean }): void {
     // vita e scudo
     this.hpBar.style.width = `${Math.max(0, s.health)}%`;
     this.hpText.textContent = String(Math.ceil(s.health));
@@ -258,6 +269,21 @@ export class GameHud {
       }
       g.restore();
     }
+    // compagni di squadra: punti azzurri
+    for (const m of s.mates ?? []) {
+      const kk = (W / (span * 2)) * scale;
+      const mx = W / 2 + (m.x - s.x) * kk, mz = W / 2 + (m.z - s.z) * kk;
+      g.fillStyle = '#6fb4f0';
+      g.strokeStyle = '#0b1420';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(Math.max(5, Math.min(W - 5, mx)), Math.max(5, Math.min(W - 5, mz)), 5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    // chi si sta seguendo dopo essere stati eliminati
+    this.spec.style.display = s.spectating ? '' : 'none';
+    if (s.spectating) this.spec.innerHTML = `Sei stato eliminato · segui <b>${s.spectating.replace(/[<>&]/g, '')}</b>`;
     // freccia del giocatore
     g.save();
     g.translate(W / 2, W / 2);

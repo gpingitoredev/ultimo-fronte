@@ -13,6 +13,25 @@ interface ModulePart {
   material: THREE.Material;
 }
 
+/** Materiali del kit con texture (stesso nome del file in /textures) e quali hanno la mappa delle normali. */
+const KIT_TEXTURES = new Set(['wood', 'foliage', 'paint', 'burnt', 'concrete', 'sand', 'plaster', 'stone', 'brick', 'dirt', 'plaster_in', 'roof', 'rubble', 'burlap', 'shutter']);
+const KIT_NORMALS = new Set([...KIT_TEXTURES].filter((n) => n !== 'paint' && n !== 'plaster_in'));
+const kitCache = new Map<string, THREE.Texture>();
+
+/** Texture del kit con le stesse regole del formato glTF (nessun ribaltamento verticale, ripetuta). */
+function kitTexture(url: string, srgb: boolean, anisotropy: number): THREE.Texture {
+  let t = kitCache.get(url);
+  if (!t) {
+    t = new THREE.TextureLoader().load(url);
+    t.flipY = false;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = anisotropy;
+    kitCache.set(url, t);
+  }
+  return t;
+}
+
 /** Carica modules.glb e restituisce, per ogni modulo, le sue parti (una per materiale). */
 async function loadKit(url: string, anisotropy: number): Promise<Map<string, ModulePart[]>> {
   const gltf = await new GLTFLoader().loadAsync(url);
@@ -27,7 +46,12 @@ async function loadKit(url: string, anisotropy: number): Promise<Map<string, Mod
       const geometry = mesh.geometry.clone();
       geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
       const material = mesh.material as THREE.MeshStandardMaterial;
-      for (const tex of [material.map, material.normalMap]) if (tex) tex.anisotropy = anisotropy;
+      // le immagini non stanno nel .glb: si prendono da /textures (scaricate una volta, condivise)
+      if (KIT_TEXTURES.has(material.name) && !material.map) {
+        material.map = kitTexture(`/textures/${material.name}.png`, true, anisotropy);
+        if (KIT_NORMALS.has(material.name)) material.normalMap = kitTexture(`/textures/${material.name}_n.png`, false, anisotropy);
+        material.needsUpdate = true;
+      }
       parts.push({ geometry, material });
     });
     kit.set(node.name, parts);

@@ -246,3 +246,39 @@
 .g-feed b.me {
   color: var(--c-accent-2);
 }
+
+.g-feed b.mate {
+  color: var(--c-shield);
+}
+.g-spec {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  background: var(--c-panel);
+  border-left: 3px solid var(--c-shield);
+  font: 600 14px var(--font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.g-spec b {
+  color: var(--c-shield);
+}
+
+.g-prompt {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  padding: 12px 26px;
+  background: var(--c-accent);
+  color: #0b0d10;
+  font: 600 15px var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  animation: g-zone-pulse 0.9s ease-in-out infinite alternate;
+  pointer-events: none;
+}

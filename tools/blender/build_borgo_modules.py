@@ -53,7 +53,8 @@ def export(objs, info):
     bpy.ops.export_scene.gltf(
         filepath=str(OUT_GLB), use_selection=True, export_format='GLB', export_yup=True,
         export_apply=True, export_materials='EXPORT', export_animations=False,
-        export_image_format='AUTO',
+        # niente immagini dentro il .glb: il gioco le carica da /textures (una volta sola, condivise)
+        export_image_format='NONE',
     )
     OUT_COLL.write_text(json.dumps(info, indent=1))
     print(f'[export] {OUT_GLB} ({OUT_GLB.stat().st_size // 1024} KB), {len(info)} moduli')

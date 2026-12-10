@@ -22,8 +22,9 @@ import {
   Rng,
   SNAPSHOT_HZ,
   createMovementParams,
+  SQUAD_SIZE,
   randomLoadout,
-  spreadSpawns,
+  squadSpawns,
   v3,
   type ClientMsg,
   type Difficulty,
@@ -37,6 +38,7 @@ import {
   type RoomState,
   type ServerMsg,
   type SoldierInit,
+  type TeamMode,
 } from '@uf/shared';
 
 interface Client {
@@ -70,6 +72,7 @@ export class Room {
   state: RoomState = 'lobby';
   private countdown = 0;
   private difficulty: Difficulty = 'veterano';
+  private mode: TeamMode = 'solo';
   private match: Match | null = null;
   private nav: NavGrid | null = null;
   private resultsLeft = 0;
@@ -132,6 +135,7 @@ export class Room {
       case 'start':
         if (this.state !== 'lobby') return;
         this.difficulty = m.difficulty === 'recluta' || m.difficulty === 'eroe' ? m.difficulty : 'veterano';
+        this.mode = m.mode in SQUAD_SIZE ? m.mode : 'solo';
         this.state = 'countdown';
         this.countdown = COUNTDOWN;
         this.ensureLoop();
@@ -156,18 +160,21 @@ export class Room {
     this.nav ??= new NavGrid(this.map.terrain?.half ?? 40, 2, probe);
     const half = this.map.terrain?.half ?? 40;
     const humans = [...this.clients.values()];
-    const spawns = spreadSpawns(this.nav, MAX_PLAYERS, rng, { x: 0, z: 0, r: half - 4 }, 32, (a, b) => this.physics.segmentClear(a, b));
+    // squadre: gli umani per primi (stanno insieme), poi i bot; il posto i va nella squadra i / dimensione
+    const size = SQUAD_SIZE[this.mode];
+    const teams = Array.from({ length: MAX_PLAYERS }, (_, i) => Math.floor(i / size));
+    const spawns = squadSpawns(this.nav, teams, rng, { x: 0, z: 0, r: half - 4 }, (a, b) => this.physics.segmentClear(a, b));
     const used = new Set(humans.map((h) => h.name));
     const inits: SoldierInit[] = spawns.map((pos, i) => {
       const yaw = rng.next() * Math.PI * 2;
       const h = humans[i];
-      if (h) return { id: h.id, name: h.name, faction: h.faction, bot: null, remote: true, loadout: h.loadout, pos, yaw };
+      if (h) return { id: h.id, name: h.name, faction: h.faction, bot: null, remote: true, loadout: h.loadout, pos, yaw, team: teams[i] };
       const faction = rng.pick(FACTIONS);
       let name: string;
       do name = rng.pick(BOT_NAMES[faction]!);
       while (used.has(name));
       used.add(name);
-      return { id: 1000 + i, name, faction, bot: this.difficulty, loadout: randomLoadout(rng, this.difficulty), pos, yaw };
+      return { id: 1000 + i, name, faction, bot: this.difficulty, loadout: randomLoadout(rng, this.difficulty), pos, yaw, team: teams[i] };
     });
     const sea = this.map.terrain?.seaLevel;
     this.match = new Match(
@@ -183,7 +190,7 @@ export class Room {
       seed,
       (x, z) => (this.map.terrain ? this.map.terrain.height(x, z) > (sea ?? -99) + 0.5 : true) && this.nav!.nearestWalkable(x, z, 3) >= 0,
     );
-    const roster = inits.map((i) => ({ id: i.id, name: i.name, faction: i.faction, bot: !!i.bot }));
+    const roster = inits.map((i) => ({ id: i.id, name: i.name, faction: i.faction, bot: !!i.bot, team: i.team ?? i.id }));
     for (const h of humans) {
       h.inMatch = true;
       h.queue = [];
@@ -192,7 +199,7 @@ export class Room {
     }
     this.state = 'playing';
     this.tick = 0;
-    console.log(`[partita] ${humans.length} giocatori + ${inits.length - humans.length} bot (${this.difficulty})`);
+    console.log(`[partita] ${humans.length} giocatori + ${inits.length - humans.length} bot (${this.difficulty}, ${this.mode})`);
     this.broadcastLobby();
   }
 
@@ -320,7 +327,7 @@ export class Room {
   }
 
   private broadcastLobby(): void {
-    this.broadcast({ t: 'lobby', state: this.state, players: this.lobbyPlayers(), countdown: Math.max(0, Math.ceil(this.countdown)), difficulty: this.difficulty });
+    this.broadcast({ t: 'lobby', state: this.state, players: this.lobbyPlayers(), countdown: Math.max(0, Math.ceil(this.countdown)), difficulty: this.difficulty, mode: this.mode });
   }
 
   private send(c: Client, m: ServerMsg): void {
@@ -346,7 +353,7 @@ function toNet(e: MatchEvent): NetEvent | null {
     case 'reload':
       return { e: 'reload', s: e.soldier };
     case 'end':
-      return { e: 'end', w: e.winner };
+      return { e: 'end', w: e.winner, tm: e.team };
   }
 }
 

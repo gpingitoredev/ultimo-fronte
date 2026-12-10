@@ -42,11 +42,15 @@ export interface LobbyPlayer {
 
 export type RoomState = 'lobby' | 'countdown' | 'playing' | 'results';
 
+/** Modalità: tutti contro tutti o squadre (gli umani stanno nella stessa squadra, i bot formano le altre). */
+export type TeamMode = 'solo' | 'squad2' | 'squad3' | 'squad4';
+export const SQUAD_SIZE: Record<TeamMode, number> = { solo: 1, squad2: 2, squad3: 3, squad4: 4 };
+
 // ------------------------------------------------------------------ client → server
 
 export type ClientMsg =
   | { t: 'hello'; name: string; faction: string; loadout: string[] }
-  | { t: 'start'; difficulty: Difficulty }
+  | { t: 'start'; difficulty: Difficulty; mode: TeamMode }
   | { t: 'cmd'; list: NetCmd[] }
   | { t: 'loadout'; loadout: string[] };
 
@@ -84,18 +88,19 @@ export type NetEvent =
   | { e: 'hit'; v: number; a: number; dmg: number; z: HitZone | 'zona'; p: [number, number, number]; k: boolean; f: [number, number, number] }
   | { e: 'kill'; v: number; a: number; w: string; h: boolean; pl: number }
   | { e: 'reload'; s: number }
-  | { e: 'end'; w: number };
+  | { e: 'end'; w: number; tm: number };
 
 export interface RosterEntry {
   id: number;
   name: string;
   faction: string;
   bot: boolean;
+  team: number;
 }
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; address: string }
-  | { t: 'lobby'; state: RoomState; players: LobbyPlayer[]; countdown: number; difficulty: Difficulty }
+  | { t: 'lobby'; state: RoomState; players: LobbyPlayer[]; countdown: number; difficulty: Difficulty; mode: TeamMode }
   | { t: 'start'; seed: number; roster: RosterEntry[]; spawn: { pos: [number, number, number]; yaw: number }; loadout: string[] }
   | { t: 'snap'; time: number; ack: number; me: NetMe | null; sol: NetSoldier[]; zone: NetZone; alive: number }
   | { t: 'ev'; list: NetEvent[] }

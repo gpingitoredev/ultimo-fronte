@@ -40,6 +40,7 @@ import {
   type PhysicsWorld,
   type RoomState,
   type ServerMsg,
+  type TeamMode,
   type Soldier,
   type Vec3,
 } from '@uf/shared';
@@ -50,7 +51,7 @@ import type { ShootTargets } from '../weapons/controller';
 const INTERP_DELAY = 0.1;
 
 export interface NetCallbacks {
-  lobby(state: RoomState, players: LobbyPlayer[], countdown: number, difficulty: Difficulty): void;
+  lobby(state: RoomState, players: LobbyPlayer[], countdown: number, difficulty: Difficulty, mode: TeamMode): void;
   start(spawn: { pos: Vec3; yaw: number }, loadout: string[]): void;
   /** un mio colpo è andato a segno (deciso dal server) */
   myHit(zone: HitZone | 'zona', damage: number, killed: boolean, point: Vec3): void;
@@ -138,8 +139,8 @@ export class NetGame implements ShootTargets, Arena {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
-  requestStart(difficulty: Difficulty): void {
-    this.send({ t: 'start', difficulty });
+  requestStart(difficulty: Difficulty, mode: TeamMode): void {
+    this.send({ t: 'start', difficulty, mode });
   }
 
   setLoadout(loadout: string[]): void {
@@ -159,7 +160,7 @@ export class NetGame implements ShootTargets, Arena {
         this.address = m.address;
         break;
       case 'lobby':
-        this.cb.lobby(m.state, m.players, m.countdown, m.difficulty);
+        this.cb.lobby(m.state, m.players, m.countdown, m.difficulty, m.mode);
         break;
       case 'start':
         this.beginMatch(m.roster, m.loadout);
@@ -176,7 +177,7 @@ export class NetGame implements ShootTargets, Arena {
     }
   }
 
-  private beginMatch(roster: { id: number; name: string; faction: string; bot: boolean }[], loadout: string[]): void {
+  private beginMatch(roster: { id: number; name: string; faction: string; bot: boolean; team: number }[], loadout: string[]): void {
     this.leaveMatch();
     this.inMatch = true;
     this.seq = 0;
@@ -204,6 +205,7 @@ export class NetGame implements ShootTargets, Arena {
         alive: true,
         kills: 0,
         place: 0,
+        team: r.team,
         lastHit: null,
         heard: [],
         firedAt: -1,
@@ -401,7 +403,8 @@ export class NetGame implements ShootTargets, Arena {
             const me = this.byId.get(this.me);
             if (me) me.kills = this.kills;
           }
-          this.events.push({ type: 'end', winner: e.w });
+          for (const s of this.soldiers) if (s.team === e.tm) s.place = 1;
+          this.events.push({ type: 'end', winner: e.w, team: e.tm });
           break;
         }
       }

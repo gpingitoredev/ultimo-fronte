@@ -4,14 +4,15 @@
  */
 import './theme.css';
 import './lanLobby.css';
-import type { Difficulty, LobbyPlayer, RoomState } from '@uf/shared';
+import type { Difficulty, LobbyPlayer, RoomState, TeamMode } from '@uf/shared';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const FACTION: Record<string, string> = { us: 'Stati Uniti', de: 'Germania', ru: 'Unione Sovietica' };
 const DIFFS: [Difficulty, string][] = [['recluta', 'Recluta'], ['veterano', 'Veterano'], ['eroe', 'Eroe']];
+const MODES: [TeamMode, string][] = [['solo', 'Tutti contro tutti'], ['squad2', 'Squadre da 2'], ['squad3', 'Squadre da 3'], ['squad4', 'Squadre da 4']];
 
 export interface LanLobbyActions {
-  start(difficulty: Difficulty): void;
+  start(difficulty: Difficulty, mode: TeamMode): void;
   arsenal(): void;
   leave(): void;
   retry(): void;
@@ -20,6 +21,7 @@ export interface LanLobbyActions {
 export class LanLobby {
   private readonly el: HTMLDivElement;
   private difficulty: Difficulty = 'veterano';
+  private mode: TeamMode = 'solo';
   me = 0;
 
   constructor(
@@ -57,8 +59,9 @@ export class LanLobby {
       <div class="lan-actions"><button data-l="retry" class="primary">Riprova</button><button data-l="leave">Indietro</button></div>`);
   }
 
-  update(state: RoomState, players: LobbyPlayer[], countdown: number, difficulty: Difficulty, address: string): void {
+  update(state: RoomState, players: LobbyPlayer[], countdown: number, difficulty: Difficulty, mode: TeamMode, address: string): void {
     this.difficulty = difficulty;
+    this.mode = mode;
     const status =
       state === 'countdown' ? `La partita inizia tra <b>${countdown}</b>…`
       : state === 'playing' ? 'Partita in corso: entrerai nella prossima.'
@@ -75,6 +78,8 @@ export class LanLobby {
         ${players.map((p) => `<li class="${p.id === this.me ? 'me' : ''}"><i class="f-${esc(p.faction)}"></i><b>${esc(p.name)}</b><small>${FACTION[p.faction] ?? ''}${p.playing ? ' · in partita' : ''}</small></li>`).join('')}
         ${bots ? `<li class="bots"><i></i><b>${bots} bot</b><small>riempiono i posti liberi</small></li>` : ''}
       </ul>
+      <div class="lan-diff lan-mode"><small>Modalità</small>${MODES.map(([m, n]) => `<button data-m="${m}" class="${m === this.mode ? 'on' : ''}" ${state !== 'lobby' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
+      <p class="lan-note">${this.mode === 'solo' ? 'Ognuno per sé: anche i giocatori umani si affrontano.' : 'I giocatori umani sono nella stessa squadra; i bot formano le altre. Niente fuoco amico.'}</p>
       <div class="lan-diff"><small>Bot</small>${DIFFS.map(([d, n]) => `<button data-d="${d}" class="${d === this.difficulty ? 'on' : ''}" ${state !== 'lobby' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
       <div class="lan-actions">
         <button data-l="start" class="primary" ${state !== 'lobby' ? 'disabled' : ''}>Avvia partita</button>
@@ -93,10 +98,18 @@ export class LanLobby {
         this.el.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b));
       };
     });
+    this.el.querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => {
+      b.onclick = () => {
+        this.mode = b.dataset.m as TeamMode;
+        this.el.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b));
+        const note = this.el.querySelector('.lan-note');
+        if (note) note.textContent = this.mode === 'solo' ? 'Ognuno per sé: anche i giocatori umani si affrontano.' : 'I giocatori umani sono nella stessa squadra; i bot formano le altre. Niente fuoco amico.';
+      };
+    });
     this.el.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => {
       b.onclick = () => {
         const a = b.dataset.l;
-        if (a === 'start') this.act.start(this.difficulty);
+        if (a === 'start') this.act.start(this.difficulty, this.mode);
         else if (a === 'arsenal') this.act.arsenal();
         else if (a === 'leave') this.act.leave();
         else if (a === 'retry') this.act.retry();

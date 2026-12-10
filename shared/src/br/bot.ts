@@ -71,6 +71,8 @@ export interface BotSenses {
   hurtBy: { id: number; from: Vec3 } | null;
   /** spari sentiti (posizione del tiratore) */
   heard: Vec3[];
+  /** posizioni dei compagni di squadra vivi */
+  mates?: Vec3[];
 }
 
 /** Comandi prodotti dal bot per questo passo. */
@@ -427,9 +429,15 @@ export class BotBrain {
     const z = s.zone;
     const me = s.self.pos;
     const inNext = Math.hypot(me.x - z.next.x, me.z - z.next.z) < z.next.r * 0.85;
+    // in squadra: se il compagno più vicino è lontano, si va verso di lui
+    const mate = (s.mates ?? []).slice().sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
     for (let i = 0; i < 25; i++) {
       let x: number, zz: number;
-      if (inNext) {
+      if (inNext && mate && Math.hypot(mate.x - me.x, mate.z - me.z) > 14) {
+        const a = this.rng.next() * Math.PI * 2;
+        x = mate.x + Math.cos(a) * (4 + this.rng.next() * 6);
+        zz = mate.z + Math.sin(a) * (4 + this.rng.next() * 6);
+      } else if (inNext) {
         // già al sicuro: si perlustra la zona attorno (20-35 m), senza correre tutti al centro
         const a = this.rng.next() * Math.PI * 2;
         const r = 12 + this.rng.next() * 23;

@@ -22,7 +22,8 @@ class Channel {
   private index = 0;
 
   constructor(private readonly list: string[], loop: boolean) {
-    this.el.preload = 'auto';
+    // niente download all'avvio: il brano si scarica (a flusso) solo quando deve suonare
+    this.el.preload = 'none';
     this.el.loop = loop && list.length === 1;
     this.el.volume = 0;
     this.el.addEventListener('error', () => {
@@ -30,7 +31,6 @@ class Channel {
     });
     // con più brani, a fine traccia passa alla successiva
     this.el.addEventListener('ended', () => this.next());
-    this.el.src = list[0] ?? '';
   }
 
   private next(): void {
@@ -41,6 +41,7 @@ class Channel {
 
   play(): void {
     if (this.failed || !this.el.paused) return;
+    if (!this.el.getAttribute('src')) this.el.src = this.list[this.index] ?? '';
     void this.el.play().catch(() => undefined);
   }
 }

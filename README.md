@@ -108,6 +108,12 @@ Il comando prepara il gioco e avvia il server, che stampa gli indirizzi, ad esem
 `http://192.168.1.55:8080`. Chi è collegato alla stessa rete (stesso Wi-Fi o cavo) apre quell'indirizzo
 nel browser, sceglie **Multiplayer LAN** e arriva nella sala d'attesa; chiunque può avviare la partita.
 Fino a 12 soldati: i posti liberi vanno ai bot, con la difficoltà scelta in sala.
+In sala si sceglie anche la modalità: **tutti contro tutti** oppure **squadre da 2, 3 o 4** (i giocatori umani
+stanno nella stessa squadra, i bot formano le altre; niente fuoco amico, i compagni hanno il nome sopra la
+testa e sono sulla minimappa, e chi viene eliminato segue un compagno).
+
+Il server comprime i file (circa 9 MB da scaricare invece di 28) e dice al browser di tenerli: dalla seconda
+volta il gioco si apre quasi subito.
 
 > Il traffico in rete locale non è cifrato: non usare mai password vere.
 

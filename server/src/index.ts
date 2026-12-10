@@ -10,10 +10,11 @@
  *
  * ATTENZIONE: il traffico in rete locale non è cifrato. Non usare mai password vere.
  */
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { NET_PORT, PhysicsWorld, buildNormandy, initPhysics } from '@uf/shared';
 import { Room } from './room.js';
@@ -37,6 +38,23 @@ const MIME: Record<string, string> = {
   '.wav': 'audio/wav',
 };
 
+/** File che conviene comprimere (testo, modelli, cielo HDR); immagini e audio sono già compressi. */
+const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg', '.glb', '.hdr', '.wasm']);
+/** Versioni compresse, preparate una volta sola all'avvio. */
+const gzipped = new Map<string, Buffer>();
+
+function precompress(dir: string): void {
+  for (const name of readdirSync(dir)) {
+    const f = join(dir, name);
+    if (statSync(f).isDirectory()) precompress(f);
+    else if (COMPRESS.has(extname(f))) {
+      const raw = readFileSync(f);
+      const gz = gzipSync(raw, { level: 9 });
+      if (gz.length < raw.length * 0.9) gzipped.set(f, gz);
+    }
+  }
+}
+
 /** Indirizzi IPv4 di questo PC nella rete locale. */
 function lanAddresses(): string[] {
   const out: string[] = [];
@@ -51,6 +69,10 @@ async function main(): Promise<void> {
     console.error('Manca la build del gioco (client/dist). Avvia con "pnpm lan", che la prepara da solo.');
     process.exit(1);
   }
+  const t0 = performance.now();
+  precompress(DIST);
+  const saved = [...gzipped.entries()].reduce((s, [f, g]) => s + statSync(f).size - g.length, 0);
+  console.log(`  File compressi: ${gzipped.size} (${(saved / 1048576).toFixed(1)} MB in meno da scaricare, ${Math.round(performance.now() - t0)} ms)`);
   await initPhysics();
   const map = buildNormandy();
   const physics = new PhysicsWorld(map);
@@ -75,8 +97,26 @@ async function main(): Promise<void> {
       }
       file = join(DIST, 'index.html');
     }
+    const st = statSync(file);
+    const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
     res.setHeader('Content-Type', MIME[extname(file)] ?? 'application/octet-stream');
-    res.setHeader('Content-Length', statSync(file).size);
+    res.setHeader('ETag', etag);
+    // i file della build con l'impronta nel nome non cambiano mai; gli altri si ricontrollano (304 se uguali)
+    res.setHeader('Cache-Control', path.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+    if (req.headers['if-none-match'] === etag) {
+      res.statusCode = 304;
+      res.end();
+      return;
+    }
+    const gz = gzipped.get(file);
+    if (gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', gz.length);
+      res.end(gz);
+      return;
+    }
+    res.setHeader('Content-Length', st.size);
     createReadStream(file).pipe(res);
   });
 

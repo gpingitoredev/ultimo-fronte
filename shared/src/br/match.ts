@@ -37,6 +37,8 @@ export interface SoldierInit {
   bot: Difficulty | null;
   /** giocatore umano collegato in rete: il server lo muove con i suoi comandi */
   remote?: boolean;
+  /** squadra (chi è nella stessa squadra non si colpisce); se manca, ognuno fa squadra da solo */
+  team?: number;
   loadout: string[];
   pos: Vec3;
   yaw: number;
@@ -60,6 +62,8 @@ export interface Soldier {
   kills: number;
   /** posizione in classifica (1 = vincitore), 0 finché è in gioco */
   place: number;
+  /** squadra */
+  team: number;
   /** ultimo che lo ha colpito e quando (secondi di partita) */
   lastHit: { by: number; at: number; from: Vec3 } | null;
   /** spari sentiti in questo passo (posizioni dei tiratori) */
@@ -90,7 +94,7 @@ export type MatchEvent =
   | { type: 'hit'; victim: number; attacker: number; damage: number; zone: HitZone | 'zona'; point: Vec3; killed: boolean; from: Vec3 }
   | { type: 'kill'; victim: number; attacker: number; weapon: string; head: boolean; place: number }
   | { type: 'reload'; soldier: number; def: WeaponDef }
-  | { type: 'end'; winner: number };
+  | { type: 'end'; winner: number; team: number };
 
 const ZONE_ATTACKER = -1;
 
@@ -102,6 +106,8 @@ export class Match {
   readonly events: MatchEvent[] = [];
   time = 0;
   winner: number | null = null;
+  /** squadra vincitrice */
+  winnerTeam: number | null = null;
   private readonly rng: Rng;
 
   constructor(
@@ -132,6 +138,7 @@ export class Match {
         alive: true,
         kills: 0,
         place: 0,
+        team: it.team ?? it.id,
         lastHit: null,
         heard: [],
         firedAt: -1,
@@ -158,8 +165,15 @@ export class Match {
   }
 
   /** Bersagli per i proiettili (soldati vivi). */
-  bulletTargets(): BulletTarget[] {
-    return this.alive.map((s) => ({ id: s.id, pose: { pos: s.move.pos, yaw: s.yaw, crouch: s.move.crouching ? 1 : 0 } }));
+  bulletTargets(exceptTeam?: number): BulletTarget[] {
+    return this.alive
+      .filter((s) => exceptTeam === undefined || s.team !== exceptTeam)
+      .map((s) => ({ id: s.id, pose: { pos: s.move.pos, yaw: s.yaw, crouch: s.move.crouching ? 1 : 0 } }));
+  }
+
+  /** Squadre con almeno un soldato in piedi. */
+  aliveTeams(): Set<number> {
+    return new Set(this.alive.map((s) => s.team));
   }
 
   eye(s: Soldier): Vec3 {
@@ -170,8 +184,10 @@ export class Match {
   damage(victimId: number, amount: number, attackerId: number, zone: HitZone | 'zona', point: Vec3, weapon = ''): { killed: boolean } | null {
     const v = this.get(victimId);
     if (!v || !v.alive || this.winner !== null) return null;
-    v.health -= amount;
     const a = this.get(attackerId);
+    // niente fuoco amico
+    if (a && a !== v && a.team === v.team) return null;
+    v.health -= amount;
     const from = a ? { ...a.move.pos } : { ...point };
     if (a) v.lastHit = { by: attackerId, at: this.time, from };
     const killed = v.health <= 0;
@@ -183,7 +199,12 @@ export class Match {
   private kill(v: Soldier, attackerId: number, weapon: string, head: boolean): void {
     v.health = 0;
     v.alive = false;
-    v.place = this.alive.length + 1;
+    // la posizione in classifica è della squadra: si decide quando cade l'ultimo dei suoi
+    const teams = this.aliveTeams();
+    if (!teams.has(v.team)) {
+      const place = teams.size + 1;
+      for (const m of this.soldiers) if (m.team === v.team) m.place = place;
+    }
     v.motor?.dispose?.();
     v.motor = null;
     // chi muore per la zona o cadendo: il merito va all'ultimo che l'ha colpito (se recente)
@@ -193,10 +214,11 @@ export class Match {
     if (k && k !== v) k.kills++;
     this.events.push({ type: 'kill', victim: v.id, attacker: killer, weapon, head, place: v.place });
     const left = this.alive;
-    if (left.length === 1 && this.winner === null) {
+    if (this.winner === null && left.length > 0 && this.aliveTeams().size === 1) {
       this.winner = left[0]!.id;
-      left[0]!.place = 1;
-      this.events.push({ type: 'end', winner: this.winner });
+      this.winnerTeam = left[0]!.team;
+      for (const m of this.soldiers) if (m.team === this.winnerTeam) m.place = 1;
+      this.events.push({ type: 'end', winner: this.winner, team: this.winnerTeam });
     }
   }
 
@@ -229,9 +251,11 @@ export class Match {
   private stepBot(s: Soldier, dt: number): void {
     const brain = s.bot!;
     const w = s.weapons[s.active]!;
+    // i compagni di squadra non sono bersagli: il bot cerca di restare vicino a loro
     const others = this.soldiers
-      .filter((o) => o.alive && o.id !== s.id)
+      .filter((o) => o.alive && o.id !== s.id && o.team !== s.team)
       .map((o) => ({ id: o.id, pos: o.move.pos, vel: o.move.vel, crouch: o.move.crouching ? 1 : 0 }));
+    const mates = this.soldiers.filter((o) => o.alive && o.id !== s.id && o.team === s.team).map((o) => o.move.pos);
     const eye = this.eye(s);
     const cmd = brain.think(
       {
@@ -255,6 +279,7 @@ export class Match {
         },
         hurtBy: s.lastHit ? { id: s.lastHit.by, from: s.lastHit.from } : null,
         heard: s.heard,
+        mates,
       },
       dt,
     );
@@ -318,10 +343,17 @@ export class Match {
   }
 
   private stepBullets(dt: number): void {
-    const targets = this.bulletTargets();
+    // i proiettili attraversano i compagni di squadra di chi ha sparato
+    const byTeam = new Map<number, BulletTarget[]>();
+    const targetsFor = (team: number) => {
+      let t = byTeam.get(team);
+      if (!t) byTeam.set(team, (t = this.bulletTargets(team)));
+      return t;
+    };
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i]!;
-      const res = stepBullet(b, dt, (o, d, maxT) => this.world.raycast(o, d, maxT), targets);
+      const team = this.get(b.owner)?.team ?? -999;
+      const res = stepBullet(b, dt, (o, d, maxT) => this.world.raycast(o, d, maxT), targetsFor(team));
       if (!res) continue;
       this.bullets.splice(i, 1);
       if (res.kind === 'world') this.events.push({ type: 'impact', point: res.hit.point, normal: res.hit.normal, surface: res.hit.surface, bullet: b });
@@ -383,4 +415,26 @@ export function spreadSpawns(nav: NavGrid, n: number, rng: Rng, circle: Circle, 
     }
   }
   return out;
+}
+
+/**
+ * Partenze per squadre: un punto (lontano e nascosto dagli altri) per ogni squadra, e i
+ * compagni attorno a 3-6 m. `teams[i]` = squadra del soldato i; ritorna una posizione per soldato.
+ */
+export function squadSpawns(nav: NavGrid, teams: number[], rng: Rng, circle: Circle, visible?: (a: Vec3, b: Vec3) => boolean): Vec3[] {
+  const ids = [...new Set(teams)];
+  const bases = spreadSpawns(nav, ids.length, rng, circle, ids.length <= 6 ? 45 : 32, visible);
+  const count = new Map<number, number>();
+  return teams.map((t) => {
+    const base = bases[ids.indexOf(t)]!;
+    const k = count.get(t) ?? 0;
+    count.set(t, k + 1);
+    if (k === 0) return base;
+    const a = (k / 4) * Math.PI * 2 + rng.next() * 0.6;
+    const r = 3 + rng.next() * 3;
+    const cell = nav.nearestWalkable(base.x + Math.cos(a) * r, base.z + Math.sin(a) * r, 3);
+    if (cell < 0) return { ...base, x: base.x + 1.2 * k, z: base.z };
+    const p = nav.point(cell);
+    return { x: p.x, y: p.y + 0.1, z: p.z };
+  });
 }

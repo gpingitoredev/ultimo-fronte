@@ -203,6 +203,10 @@ async function main(): Promise<void> {
       }, r.won ? 1500 : 2600);
     },
     zoneShrinking: () => sfx.zoneAlarm(),
+    playerDown: () => {
+      deadTime = 0;
+      spectating = '';
+    },
   });
   const leaveBattle = () => {
     battle.stop();
@@ -248,8 +252,8 @@ async function main(): Promise<void> {
   // --- multiplayer in rete locale
   let lastLobby: Parameters<LanLobby['update']> | null = null;
   const net = new NetGame(physics, {
-    lobby: (st, players, countdown, difficulty) => {
-      lastLobby = [st, players, countdown, difficulty, net.address];
+    lobby: (st, players, countdown, difficulty, teamMode) => {
+      lastLobby = [st, players, countdown, difficulty, teamMode, net.address];
       lanLobby.me = net.me;
       // il server è tornato in sala d'attesa: la partita è finita per tutti
       if (st === 'lobby' && net.inMatch && mode === 'lan') {
@@ -268,6 +272,8 @@ async function main(): Promise<void> {
       void (async () => {
         weapons.refill();
         await battle.beginExternal(net.soldiers, net.me);
+        battle.labelMates(net);
+        spectating = null;
         state = createMoveState(spawn.pos);
         input.yaw = spawn.yaw;
         input.pitch = 0;
@@ -304,6 +310,8 @@ async function main(): Promise<void> {
       lanLobby.offline();
     },
   });
+  /** compagno seguito dalla visuale dopo essere stati eliminati (squadre) */
+  let spectating: string | null = null;
   const showLan = async () => {
     results.hide();
     menu.hide();
@@ -331,7 +339,7 @@ async function main(): Promise<void> {
     if (mode === 'lan' && !net.inMatch) net.setLoadout(ids);
   };
   const lanLobby = new LanLobby(document.body, {
-    start: (d) => net.requestStart(d),
+    start: (d, teamMode) => net.requestStart(d, teamMode),
     arsenal: () => void arsenal.open(),
     leave: () => {
       leaveBattle();
@@ -635,6 +643,17 @@ async function main(): Promise<void> {
       const shRoll = n(23, 4.2) * 0.035 * sh;
       const recoil = weapons.recoil;
       camera.rotation.set(input.pitch + recoil.pitch + feel.landY * 0.04 * cm + shPitch, input.yaw + recoil.yaw + shYaw, feel.roll * cm + shRoll);
+      // squadre: eliminati, si segue un compagno ancora in piedi (visuale alle sue spalle)
+      if (spectating !== null && mode === 'lan' && net.inMatch && deadTime > 1.5) {
+        const mate = battle.mateToFollow(net);
+        spectating = mate?.name ?? null;
+        if (mate) {
+          const p = mate.move.pos;
+          const back = new THREE.Vector3(Math.sin(mate.yaw), 0, Math.cos(mate.yaw)).multiplyScalar(3.4);
+          camera.position.set(p.x + back.x, p.y + 2.3, p.z + back.z);
+          camera.lookAt(p.x, p.y + 1.5, p.z);
+        }
+      }
     }
     camera.updateMatrixWorld();
     // chi ascolta è la telecamera: i suoni arrivano dalla loro direzione
@@ -676,7 +695,8 @@ async function main(): Promise<void> {
     sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, (state.pos.z - 10) / 45)) : 0;
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
     gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
-    gameHud.update(dt, { x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: mode === 'br' ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: playTime, showFps: settings.graphics.showFps });
+    gameHud.setPrompt(gameState === 'playing' && !input.locked && !arsenal.isOpen && alive);
+    gameHud.update(dt, { spectating, mates: mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: mode === 'br' ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: playTime, showFps: settings.graphics.showFps });
 
     requestAnimationFrame(frame);
   };

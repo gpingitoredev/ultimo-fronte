@@ -63,6 +63,8 @@ export interface BattleCallbacks {
   /** fine per il giocatore: eliminato (killer) o vincitore */
   playerOut(result: { place: number; total: number; kills: number; killer: string | null; weapon: string; won: boolean; time: number }): void;
   zoneShrinking(): void;
+  /** eliminato, ma la squadra è ancora in gioco: si segue un compagno */
+  playerDown?(killer: string | null): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -253,19 +255,24 @@ export class Battle implements ShootTargets {
           const v = m.get(e.victim)!;
           const a = m.get(e.attacker);
           this.view.die(e.victim);
-          const who = (s: { id: number; name: string }) => `<b class="${s.id === me ? 'me' : ''}">${esc(s.name)}</b>`;
+          const myTeam = m.get(me)?.team;
+          const who = (s: { id: number; name: string; team: number }) => `<b class="${s.id === me ? 'me' : s.team === myTeam ? 'mate' : ''}">${esc(s.name)}</b>`;
           if (!a || a === v) this.cb.feed(`${who(v)} è caduto ${e.weapon === 'zona' ? 'nella zona' : ''}`);
           else this.cb.feed(`${who(a)} ha eliminato ${who(v)} · ${esc(e.weapon === 'zona' ? 'zona' : e.weapon)}${e.head ? ' · alla testa' : ''}`);
           if (a?.id === me && v.id !== me) this.cb.playerKill(e.head, e.weapon);
-          if (e.victim === me && !this.ended) {
+          // la squadra è fuori quando cade l'ultimo: allora finisce anche per me
+          const mine = m.get(me);
+          const teamAlive = mine ? m.soldiers.some((s) => s.alive && s.team === mine.team) : false;
+          if (e.victim === me && teamAlive) this.cb.playerDown?.(a && a !== v ? a.name : null);
+          if (mine && v.team === mine.team && !teamAlive && !this.ended) {
             this.ended = true;
-            this.cb.playerOut({ place: v.place, total: m.soldiers.length, kills: v.kills, killer: a && a !== v ? a.name : null, weapon: e.weapon, won: false, time: m.time });
+            this.cb.playerOut({ place: mine.place || v.place, total: m.soldiers.length, kills: mine.kills, killer: e.victim === me && a && a !== v ? a.name : null, weapon: e.victim === me ? e.weapon : '', won: false, time: m.time });
           }
           break;
         }
         case 'end': {
           const p = m.get(me)!;
-          if (e.winner === me && !this.ended) {
+          if (e.team === p.team && !this.ended) {
             this.ended = true;
             this.cb.playerOut({ place: 1, total: m.soldiers.length, kills: p.kills, killer: null, weapon: '', won: true, time: m.time });
           }
@@ -359,6 +366,20 @@ export class Battle implements ShootTargets {
   externalFrame(dt: number, alpha: number, soldiers: readonly Soldier[], zone: Circle | null): void {
     this.view.frame(dt, alpha, soldiers);
     this.zone.update(dt, zone);
+  }
+
+  /** Compagno vivo da seguire con la visuale dopo essere stati eliminati. */
+  mateToFollow(m: Arena): Soldier | null {
+    const mine = m.get(m.me);
+    if (!mine) return null;
+    return m.soldiers.find((s) => s.alive && s.id !== m.me && s.team === mine.team) ?? null;
+  }
+
+  /** Mostra il nome sopra la testa dei compagni di squadra. */
+  labelMates(m: Arena): void {
+    const mine = m.get(m.me);
+    if (!mine) return;
+    for (const s of m.soldiers) if (s.id !== m.me && s.team === mine.team) this.view.label(s.id, s.name);
   }
 
   endExternal(): void {
