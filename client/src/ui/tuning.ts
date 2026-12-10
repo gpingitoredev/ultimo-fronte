@@ -15,16 +15,24 @@ export interface ViewSettings {
 
 export interface GraphicsSettings {
   preset: 'basso' | 'medio' | 'alto';
+  showFps: boolean;
 }
 
-export const DEFAULT_GRAPHICS: GraphicsSettings = { preset: 'medio' };
+export const DEFAULT_GRAPHICS: GraphicsSettings = { preset: 'medio', showFps: false };
+
+export interface ProfileSettings {
+  name: string;
+  faction: 'us' | 'de' | 'ru';
+}
+export const DEFAULT_PROFILE: ProfileSettings = { name: 'Soldato', faction: 'us' };
 
 export interface AudioSettings {
   musicVolume: number;
   sfxVolume: number;
+  ambienceVolume: number;
 }
 
-export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5, sfxVolume: 0.8 };
+export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5, sfxVolume: 0.8, ambienceVolume: 0.6 };
 export const DEFAULT_VIEW: ViewSettings = { fov: 90, aimFov: 55, speedFovKick: 8 };
 export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0022, aimSensitivityMul: 1, invertY: false };
 
@@ -33,6 +41,7 @@ const KEY_VIEW = 'uf.view';
 const KEY_INPUT = 'uf.input';
 const KEY_AUDIO = 'uf.audio';
 const KEY_GRAPHICS = 'uf.graphics';
+const KEY_PROFILE = 'uf.profile';
 
 function load<T extends object>(key: string, defaults: T): T {
   try {
@@ -53,7 +62,18 @@ export function loadSettings() {
     input: load(KEY_INPUT, DEFAULT_INPUT),
     audio: load(KEY_AUDIO, DEFAULT_AUDIO),
     graphics: load(KEY_GRAPHICS, DEFAULT_GRAPHICS),
+    profile: load(KEY_PROFILE, DEFAULT_PROFILE),
   };
+}
+
+/** Salva tutte le impostazioni nel browser. */
+export function saveSettings(s: ReturnType<typeof loadSettings>): void {
+  localStorage.setItem(KEY_MOVE, JSON.stringify(s.movement));
+  localStorage.setItem(KEY_VIEW, JSON.stringify(s.view));
+  localStorage.setItem(KEY_INPUT, JSON.stringify(s.input));
+  localStorage.setItem(KEY_AUDIO, JSON.stringify(s.audio));
+  localStorage.setItem(KEY_GRAPHICS, JSON.stringify(s.graphics));
+  localStorage.setItem(KEY_PROFILE, JSON.stringify(s.profile));
 }
 
 export function createTuningPanel(
@@ -61,14 +81,8 @@ export function createTuningPanel(
   onMovementChange: () => void,
   onGraphicsChange?: () => void,
 ): GUI {
-  const gui = new GUI({ title: 'Parametri (F1 / P)', width: 320 });
-  const save = () => {
-    localStorage.setItem(KEY_MOVE, JSON.stringify(s.movement));
-    localStorage.setItem(KEY_VIEW, JSON.stringify(s.view));
-    localStorage.setItem(KEY_INPUT, JSON.stringify(s.input));
-    localStorage.setItem(KEY_AUDIO, JSON.stringify(s.audio));
-    localStorage.setItem(KEY_GRAPHICS, JSON.stringify(s.graphics));
-  };
+  const gui = new GUI({ title: 'Parametri sviluppatore (F1)', width: 320 });
+  const save = () => saveSettings(s);
   gui.onChange(() => {
     save();
     onMovementChange();
@@ -121,6 +135,7 @@ export function createTuningPanel(
   const audio = gui.addFolder('Audio');
   audio.add(s.audio, 'musicVolume', 0, 1, 0.01).name('volume musica');
   audio.add(s.audio, 'sfxVolume', 0, 1, 0.01).name('volume effetti');
+  audio.add(s.audio, 'ambienceVolume', 0, 1, 0.01).name('battaglia in sottofondo');
 
   gui.add(
     {

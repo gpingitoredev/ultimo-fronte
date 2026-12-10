@@ -26,6 +26,7 @@ import {
 } from '@uf/shared';
 import { Music } from './audio/music';
 import { Sfx } from './audio/sfx';
+import { Footsteps } from './game/footsteps';
 import { Targets } from './game/targets';
 import { Input } from './input';
 import { buildBorgoMeshes } from './render/borgo';
@@ -34,8 +35,10 @@ import { Particles } from './render/particles';
 import { PostFX } from './render/post';
 import { buildMapMeshes, createRenderer, createScene } from './render/scene';
 import { Arsenal } from './ui/arsenal';
-import { Hud } from './ui/hud';
-import { createTuningPanel, loadSettings } from './ui/tuning';
+import { GameHud } from './ui/gameHud';
+import { Lobby, type Faction } from './ui/lobby';
+import { Menu } from './ui/menu';
+import { createTuningPanel, loadSettings, saveSettings } from './ui/tuning';
 import { WeaponHud } from './ui/weaponHud';
 import { WeaponController } from './weapons/controller';
 import { Effects } from './weapons/effects';
@@ -103,7 +106,7 @@ async function main(): Promise<void> {
   const motor = new RapierMotor(physics, settings.movement);
   const input = new Input(canvas, settings.input);
   const hudRoot = document.getElementById('hud')!;
-  const hud = new Hud(hudRoot);
+  const gameHud = new GameHud(hudRoot, map);
   const gui = createTuningPanel(settings, () => motor.applyParams(), applyGraphics);
   const music = new Music(settings.audio);
   const sfx = new Sfx(settings.audio);
@@ -114,7 +117,73 @@ async function main(): Promise<void> {
   const weapons = new WeaponController(camera, viewmodel, effects, sfx, weaponHud, targets, physics);
   await weapons.init();
   effects.onShellLand = () => sfx.shellDrop();
+  const footsteps = new Footsteps();
   const arsenal = new Arsenal(hudRoot, (id) => weapons.equip(id), () => weapons.ids);
+
+  // --- colore delle maniche e soldato della lobby secondo la fazione
+  const SLEEVES: Record<Faction, number> = { us: 0x5f5a3d, de: 0x4d5345, ru: 0x7b7049 };
+  const lobby = new Lobby();
+  lobby.setEnvironment(scene.environment);
+  const setFaction = (f: Faction) => {
+    viewmodel.setSleeveColor(SLEEVES[f]);
+    void lobby.show(f);
+  };
+  setFaction(settings.profile.faction);
+
+  // --- stati: menu → partita ⇄ pausa
+  type GameState = 'menu' | 'playing' | 'paused';
+  let gameState: GameState = 'menu';
+  let kills = 0;
+  let playTime = 0;
+  const menu = new Menu(document.body, settings, {
+    play: () => {
+      gameState = 'playing';
+      menu.show('none');
+      kills = 0;
+      playTime = 0;
+      respawn();
+      input.allowLock = true;
+      input.lock();
+    },
+    resume: () => {
+      gameState = 'playing';
+      menu.show('none');
+      input.allowLock = true;
+      input.lock();
+    },
+    quitToMenu: () => {
+      gameState = 'menu';
+      input.allowLock = false;
+      document.exitPointerLock();
+      menu.show('home');
+    },
+    openArsenal: () => {
+      menu.show('none');
+      void arsenal.open();
+    },
+    faction: (f) => setFaction(f),
+    changed: (kind) => {
+      saveSettings(settings);
+      if (kind === 'graphics') applyGraphics();
+    },
+  });
+  input.allowLock = false;
+  weapons.onKill = (head, weaponName) => {
+    kills++;
+    gameHud.killFeed(`<b>${settings.profile.name}</b> ha abbattuto un bersaglio · ${weaponName}${head ? ' · colpo alla testa' : ''}`);
+  };
+  // uscendo dal gioco con Esc si va in pausa (ma non se si apre l'arsenale)
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && gameState === 'playing' && !arsenal.isOpen) {
+      gameState = 'paused';
+      menu.show('pause');
+    }
+  });
+  // trascinando nel menu, il soldato della lobby ruota
+  window.addEventListener('mousemove', (e) => {
+    if (gameState === 'menu' && menu.screen === 'home' && e.buttons === 1) lobby.rotateBy(e.movementX);
+  });
+  let menuAngle = 0;
 
   const spawns = map.spawns ?? [{ pos: map.spawn, yaw: map.spawnYaw }];
   let spawnIndex = 0;
@@ -147,7 +216,7 @@ async function main(): Promise<void> {
   // Solo in sviluppo: accesso dalla console del browser per il debug.
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __uf: { get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel },
+      __uf: { get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, get gameState() { return gameState; } },
     });
   }
 
@@ -166,13 +235,21 @@ async function main(): Promise<void> {
         document.exitPointerLock();
       } else gui.hide();
     }
-    if (input.consumePressed('KeyB')) arsenal.toggle();
-    if (input.consumePressed('Escape') && arsenal.isOpen) arsenal.close();
+    if (input.consumePressed('KeyB') && gameState !== 'menu') {
+      arsenal.toggle();
+      if (!arsenal.isOpen && gameState === 'playing') input.lock();
+    }
+    if (input.consumePressed('Escape') && arsenal.isOpen) {
+      arsenal.close();
+      if (gameState === 'menu') menu.show('home');
+      else if (gameState === 'playing') input.lock();
+    }
     if (input.consumePressed('KeyK')) respawn();
     weapons.handleKeys(input);
 
     const w = weapons.current.def;
-    const playing = input.locked && !arsenal.isOpen;
+    const playing = gameState === 'playing' && input.locked && !arsenal.isOpen;
+    if (playing) playTime += dt;
 
     // --- Simulazione a passo fisso ---
     accumulator += dt;
@@ -183,6 +260,7 @@ async function main(): Promise<void> {
         ? { ...raw, aim: weapons.ads > 0.5, speedMul: w.moveMul }
         : { ...raw, forward: 0, right: 0, jump: false, speedMul: w.moveMul };
       stepMovement(state, cmd, FIXED_DT, settings.movement, motor);
+      footsteps.update(state, map, sfx, settings.movement.runSpeed);
       if (state.pos.y < -30) respawn();
       curPos.set(state.pos.x, state.pos.y, state.pos.z);
 
@@ -219,10 +297,24 @@ async function main(): Promise<void> {
     }
     // sensibilità proporzionale allo zoom: mirando il bersaglio "scorre" sullo schermo alla stessa velocità
     input.sensScale = (Math.tan((fov * DEG) / 2) / Math.tan((v.fov * DEG) / 2)) * (weapons.ads > 0.01 ? settings.input.aimSensitivityMul : 1);
-    camera.position.lerpVectors(prevPos, curPos, alpha);
-    camera.position.y += eye;
-    const recoil = weapons.recoil;
-    camera.rotation.set(input.pitch + recoil.pitch, input.yaw + recoil.yaw, 0);
+    if (gameState === 'menu') {
+      // menu: lenta ripresa aerea della mappa, il soldato della lobby in primo piano
+      menuAngle += dt * 0.035;
+      const r = 62;
+      camera.position.set(Math.sin(menuAngle) * r, 26, Math.cos(menuAngle) * r * 0.8 + 10);
+      camera.lookAt(0, 4, -10);
+      camera.fov = 55;
+      camera.updateProjectionMatrix();
+      fov = 55;
+      post.setOverlay(lobby.scene, lobby.camera);
+      lobby.update(dt, camera.aspect);
+    } else {
+      post.setOverlay(viewmodel.scene, viewmodel.camera);
+      camera.position.lerpVectors(prevPos, curPos, alpha);
+      camera.position.y += eye;
+      const recoil = weapons.recoil;
+      camera.rotation.set(input.pitch + recoil.pitch, input.yaw + recoil.yaw, 0);
+    }
     camera.updateMatrixWorld();
 
     env?.update(camera.position);
@@ -235,17 +327,19 @@ async function main(): Promise<void> {
       sliding: state.sliding,
       lookDX: look.dx,
       lookDY: look.dy,
-      visible: !arsenal.isOpen,
+      visible: gameState === 'playing' && !arsenal.isOpen,
       sunDir,
     });
     effects.update(dt, camera);
     post.render();
 
-    const stato = state.sliding ? 'scivolata' : !state.grounded ? 'in aria' : state.crouching ? 'accovacciato' : 'a terra';
-    hud.setLocked(input.locked || arsenal.isOpen);
-    music.setMood(input.locked ? 'battle' : 'lobby');
+    music.setMood(gameState === 'menu' ? 'lobby' : 'battle');
     music.update(dt);
-    hud.update(dt, { speed, state: stato, pos: state.pos, aiming: input.aiming });
+    // la risacca si sente vicino alla spiaggia
+    sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, (state.pos.z - 10) / 45)) : 0;
+    sfx.updateAmbience(dt, gameState === 'playing');
+    gameHud.setVisible(gameState === 'playing' && !arsenal.isOpen);
+    gameHud.update(dt, { x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: 100, shield: 0, kills, alive: null, time: playTime, showFps: settings.graphics.showFps });
 
     requestAnimationFrame(frame);
   };

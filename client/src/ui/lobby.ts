@@ -1,0 +1,79 @@
+/**
+ * Lobby 3D: il soldato della fazione scelta, in posa, disegnato sopra lo sfondo del menu.
+ * Usa la stessa tecnica della "scena sovrapposta" dell'arma in prima persona.
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+export type Faction = 'us' | 'de' | 'ru';
+
+export class Lobby {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  private readonly holder = new THREE.Group();
+  private mixer: THREE.AnimationMixer | null = null;
+  private readonly cache = new Map<Faction, Promise<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] }>>();
+  private turn = 0;
+  private targetTurn = 0.45;
+
+  constructor() {
+    this.scene.add(this.holder);
+    this.scene.add(new THREE.HemisphereLight(0xe8ecf0, 0x5a4a38, 0.9));
+    const key = new THREE.DirectionalLight(0xffd2a0, 2.6);
+    key.position.set(-3, 4, 4);
+    const rim = new THREE.DirectionalLight(0x9ab8ff, 1.6);
+    rim.position.set(3, 2, -4);
+    this.scene.add(key, rim);
+    // ombra finta sotto i piedi
+    const g = document.createElement('canvas');
+    g.width = g.height = 128;
+    const c = g.getContext('2d')!;
+    const grad = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(0,0,0,0.55)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 128, 128);
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(g), transparent: true, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.01;
+    this.scene.add(shadow);
+  }
+
+  setEnvironment(env: THREE.Texture | null): void {
+    this.scene.environment = env;
+    this.scene.environmentIntensity = 0.35;
+  }
+
+  async show(f: Faction): Promise<void> {
+    let p = this.cache.get(f);
+    if (!p) {
+      p = new GLTFLoader().loadAsync(`/models/soldiers/${f}.glb`).then((g) => ({ scene: g.scene, clips: g.animations }));
+      this.cache.set(f, p);
+    }
+    const { scene, clips } = await p;
+    this.holder.clear();
+    this.holder.add(scene);
+    this.mixer = new THREE.AnimationMixer(scene);
+    const idle = clips.find((c) => c.name === 'idle');
+    if (idle) this.mixer.clipAction(idle).play();
+    this.targetTurn = 0.45;
+  }
+
+  /** Trascinando col mouse il soldato ruota. */
+  rotateBy(dx: number): void {
+    this.targetTurn += dx * 0.01;
+  }
+
+  update(dt: number, aspect: number): void {
+    this.mixer?.update(dt);
+    this.turn += (this.targetTurn - this.turn) * (1 - Math.exp(-dt * 6));
+    this.holder.rotation.y = this.turn;
+    // il soldato sta nella parte destra dello schermo
+    // camera spostata a sinistra: il soldato (nell'origine) appare sulla destra dello schermo
+    const off = -1.0 * Math.min(1.8, aspect);
+    this.camera.aspect = aspect;
+    this.camera.position.set(off, 0.75, 7.2);
+    this.camera.lookAt(off, 0.55, 0);
+    this.camera.updateProjectionMatrix();
+  }
+}

@@ -74,8 +74,18 @@ export class PostFX {
   ao?: GTAOPass;
   spec!: PresetSpec;
 
-  /** scena disegnata sopra il mondo (arma in prima persona) */
+  /** scena disegnata sopra il mondo (arma in prima persona, oppure soldato della lobby) */
   overlay: { scene: THREE.Scene; camera: THREE.Camera } | null = null;
+  private overlayPass: RenderPass | null = null;
+
+  /** Cambia la scena sovrapposta senza ricreare gli effetti. */
+  setOverlay(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.overlay = { scene, camera };
+    if (this.overlayPass) {
+      this.overlayPass.scene = scene;
+      this.overlayPass.camera = camera;
+    }
+  }
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -115,6 +125,7 @@ export class PostFX {
       vm.clear = false;
       vm.clearDepth = true;
       composer.addPass(vm);
+      this.overlayPass = vm;
     }
     if (spec.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.5, 0.92));
     composer.addPass(new OutputPass());

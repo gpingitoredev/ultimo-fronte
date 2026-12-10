@@ -18,6 +18,8 @@ export class Input {
   aiming = false;
   firing = false;
   locked = false;
+  /** false nel menu: cliccando sulla mappa non si cattura il mouse */
+  allowLock = true;
   /** moltiplicatore di sensibilità deciso dal gioco (es. mirando con lo zoom) */
   sensScale = 1;
   /** movimento del mouse accumulato dall'ultimo `consumeLook` (pixel) */
@@ -52,7 +54,9 @@ export class Input {
       { passive: true },
     );
 
-    canvas.addEventListener('click', () => this.lock());
+    canvas.addEventListener('click', () => {
+      if (this.allowLock) this.lock();
+    });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousedown', (e) => {
       if (!this.locked) return;

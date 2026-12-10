@@ -64,6 +64,8 @@ export class WeaponController {
   private readonly muzzleWorld = new THREE.Vector3();
   private readonly timers: { t: number; fn: () => void }[] = [];
   private loading = 0;
+  /** chiamato quando un bersaglio cade (per il registro e il contatore) */
+  onKill: ((head: boolean, weaponName: string) => void) | null = null;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -209,6 +211,7 @@ export class WeaponController {
           this.hud.hit(r.killed ? 'kill' : head ? 'head' : 'body');
           this.hud.damageNumber(p, res.damage, head);
           this.sfx.hit(head, r.killed);
+          if (r.killed) this.onKill?.(head, d.name);
         }
       }
     }
