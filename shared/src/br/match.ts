@@ -15,7 +15,8 @@ import type { Vec3 } from '../math.js';
 import { createMoveState, eyeHeight, stepMovement, type CharacterMotor, type MoveInput, type MoveState } from '../movement.js';
 import { fireBullet, stepBullet, type Bullet, type BulletTarget, type WorldHit } from '../weapons/ballistics.js';
 import type { HitZone } from '../weapons/hitbox.js';
-import { createWeaponState, tickWeapon, type WeaponState } from '../weapons/weaponState.js';
+import { createWeaponState, damageAt, tickWeapon, type WeaponState } from '../weapons/weaponState.js';
+import { zoneMultiplier } from '../weapons/hitbox.js';
 import { BotBrain, SKILLS, type Difficulty } from './bot.js';
 import type { NavGrid } from './navgrid.js';
 import { Zone, type Circle } from './zone.js';
@@ -108,6 +109,13 @@ export class Match {
   winner: number | null = null;
   /** squadra vincitrice */
   winnerTeam: number | null = null;
+  /**
+   * Giocatori in rete: i loro proiettili qui servono solo per gli impatti; il danno arriva dai
+   * colpi segnalati (claimHit), perché ognuno vede gli altri con un piccolo ritardo.
+   */
+  hitsByClaim = false;
+  /** pallini sparati e non ancora "spesi" in colpi segnalati, per giocatore */
+  private readonly hitCredit = new Map<number, number>();
   private readonly rng: Rng;
 
   constructor(
@@ -330,6 +338,7 @@ export class Match {
   /** Registra uno sparo (anche del giocatore, per far sentire il rumore ai bot). */
   fire(s: Soldier, def: WeaponDef, origin: Vec3, dirs: Vec3[], tracer: boolean): void {
     const bullets = dirs.map((d) => fireBullet(def, s.id, origin, d, tracer));
+    if (this.hitsByClaim && !s.bot) this.hitCredit.set(s.id, Math.min(40, (this.hitCredit.get(s.id) ?? 0) + dirs.length));
     // i proiettili si simulano qui solo per i soldati mossi da questa partita (bot e giocatori in rete)
     if (s.motor) this.bullets.push(...bullets);
     s.firedAt = this.time;
@@ -352,8 +361,10 @@ export class Match {
     };
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i]!;
-      const team = this.get(b.owner)?.team ?? -999;
-      const res = stepBullet(b, dt, (o, d, maxT) => this.world.raycast(o, d, maxT), targetsFor(team));
+      const owner = this.get(b.owner);
+      const team = owner?.team ?? -999;
+      const claimed = this.hitsByClaim && owner && !owner.bot;
+      const res = stepBullet(b, dt, (o, d, maxT) => this.world.raycast(o, d, maxT), claimed ? [] : targetsFor(team));
       if (!res) continue;
       this.bullets.splice(i, 1);
       if (res.kind === 'world') this.events.push({ type: 'impact', point: res.hit.point, normal: res.hit.normal, surface: res.hit.surface, bullet: b });
@@ -365,6 +376,30 @@ export class Match {
         this.damage(res.targetId, res.damage * mul, b.owner, res.zone, res.point, b.def.name);
       }
     }
+  }
+
+  /**
+   * Colpo segnalato da un giocatore in rete. Si applica solo se è plausibile: chi spara e il
+   * bersaglio sono vivi e nemici, c'è un proiettile sparato da "spendere", la distanza è quella
+   * dichiarata (con margine) ed entro la gittata, e il bersaglio è a vista.
+   */
+  claimHit(shooterId: number, targetId: number, zone: HitZone, dist: number): boolean {
+    const s = this.get(shooterId), t = this.get(targetId);
+    if (!s || !t || !s.alive || !t.alive || s.team === t.team || this.winner !== null) return false;
+    const credit = this.hitCredit.get(shooterId) ?? 0;
+    if (credit <= 0) return false;
+    const def = s.weapons[s.active]!.def;
+    const real = Math.hypot(t.move.pos.x - s.move.pos.x, t.move.pos.z - s.move.pos.z);
+    if (!Number.isFinite(dist) || dist > def.range.zero * 2.2 + 20 || Math.abs(real - dist) > 4 + real * 0.15) return false;
+    const eye = this.eye(s);
+    const tp = t.move.pos;
+    const visible = [0.5, 1.2, 1.6].some((h) => this.lineOfSight(eye, { x: tp.x, y: tp.y + h, z: tp.z }));
+    if (!visible) return false;
+    this.hitCredit.set(shooterId, credit - 1);
+    const z: HitZone = zone === 'head' || zone === 'torso' || zone === 'pelvis' || zone === 'legs' ? zone : 'torso';
+    const dmg = damageAt(def, dist) * zoneMultiplier(z, def.headMul, def.limbMul);
+    this.damage(targetId, dmg, shooterId, z, { x: tp.x, y: tp.y + 1.2, z: tp.z }, def.name);
+    return true;
   }
 
   lineOfSight(a: Vec3, b: Vec3): boolean {

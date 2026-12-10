@@ -40,7 +40,7 @@ const smooth = (t: number) => {
 /** Chi può essere colpito dai proiettili del giocatore (bersagli di prova o soldati della partita). */
 export interface ShootTargets {
   bulletTargets(): BulletTarget[];
-  damage(id: number, amount: number, hit: { zone: HitZone; point: Vec3; weapon: string }): { killed: boolean } | null;
+  damage(id: number, amount: number, hit: { zone: HitZone; point: Vec3; weapon: string; distance: number }): { killed: boolean } | null;
 }
 
 export interface TickContext {
@@ -239,7 +239,7 @@ export class WeaponController {
         this.fx.impact(p, new THREE.Vector3(res.hit.normal.x, res.hit.normal.y, res.hit.normal.z), res.hit.surface);
         this.sfx.impact(res.hit.surface, p.distanceTo(c.eye));
       } else if (res.kind === 'target' && this.targets) {
-        const r = this.targets.damage(res.targetId, res.damage, { zone: res.zone, point: res.point, weapon: d.name });
+        const r = this.targets.damage(res.targetId, res.damage, { zone: res.zone, point: res.point, weapon: d.name, distance: res.distance });
         const p = new THREE.Vector3(res.point.x, res.point.y, res.point.z);
         const back = new THREE.Vector3(lb.b.vel.x, lb.b.vel.y, lb.b.vel.z).normalize().negate();
         this.fx.impact(p, back, 'flesh');

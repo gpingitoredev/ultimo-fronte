@@ -177,7 +177,7 @@ export class Battle implements ShootTargets {
     return this.match ? this.match.bulletTargets().filter((t) => t.id !== PLAYER_ID) : [];
   }
 
-  damage(id: number, amount: number, hit: { zone: HitZone; point: Vec3; weapon: string }): { killed: boolean } | null {
+  damage(id: number, amount: number, hit: { zone: HitZone; point: Vec3; weapon: string; distance: number }): { killed: boolean } | null {
     return this.match?.damage(id, amount, PLAYER_ID, hit.zone, hit.point, hit.weapon) ?? null;
   }
 

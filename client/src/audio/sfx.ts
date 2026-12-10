@@ -756,18 +756,21 @@ export class Sfx {
    */
   hit(head: boolean, kill: boolean): void {
     if (!this.ready) return;
+    // forte e acuto: deve sentirsi sopra la raffica dei propri spari
     const c = this.samples?.cock ?? [];
-    if (c.length) this.playSample(c[0]!, head ? 2.9 : 2.4, head ? 0.32 : 0.26);
+    if (c.length) this.playSample(c[0]!, head ? 2.9 : 2.4, head ? 0.85 : 0.7);
     const f = head ? 3300 : 2500;
     // parziali di una piastra metallica (rapporti non interi)
-    this.tone(f, head ? 0.14 : 0.07, 0.11, 0, 'triangle');
-    this.tone(f * 1.48, head ? 0.11 : 0.05, 0.07, 0, 'sine');
-    this.tone(f * 2.76, 0.04, 0.05, 0, 'sine');
-    this.tick(6500, 0.02, 0.22, 0, 3);
+    this.tone(f, head ? 0.16 : 0.09, 0.34, 0, 'triangle');
+    this.tone(f * 1.48, head ? 0.12 : 0.06, 0.2, 0, 'sine');
+    this.tone(f * 2.76, 0.05, 0.14, 0, 'sine');
+    this.tick(6500, 0.025, 0.55, 0, 3);
+    // colpo "secco" sul corpo
+    this.tick(900, 0.05, 0.4, 0, 1.2, 'lowpass');
     if (kill) {
-      this.tone(f * 1.25, 0.22, 0.12, 0.07, 'triangle');
-      this.tone(f * 1.25 * 1.48, 0.16, 0.06, 0.07, 'sine');
-      this.tone(110, 0.16, 0.18, 0.02, 'sine', 60);
+      this.tone(f * 1.25, 0.26, 0.32, 0.07, 'triangle');
+      this.tone(f * 1.25 * 1.48, 0.18, 0.16, 0.07, 'sine');
+      this.tone(110, 0.18, 0.4, 0.02, 'sine', 60);
     }
   }
 

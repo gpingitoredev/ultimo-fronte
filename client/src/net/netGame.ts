@@ -427,7 +427,13 @@ export class NetGame implements ShootTargets, Arena {
       .map((s) => ({ id: s.id, pose: { pos: s.move.pos, yaw: s.yaw, crouch: s.move.crouching ? 1 : 0 } }));
   }
 
-  damage(): { killed: boolean } | null {
+  /**
+   * Colpo "a favore di chi spara": vediamo gli altri con 100 ms di ritardo, quindi è il nostro
+   * proiettile a decidere se li abbiamo presi. Lo diciamo al server, che controlla e applica
+   * il danno; la conferma (segnale e suono) arriva con l'evento del server.
+   */
+  damage(id: number, _amount: number, hit: { zone: HitZone; distance: number }): { killed: boolean } | null {
+    this.send({ t: 'hit', target: id, zone: hit.zone, dist: Math.round(hit.distance * 100) / 100 });
     return null;
   }
 }

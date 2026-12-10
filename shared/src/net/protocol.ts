@@ -52,7 +52,9 @@ export type ClientMsg =
   | { t: 'hello'; name: string; faction: string; loadout: string[] }
   | { t: 'start'; difficulty: Difficulty; mode: TeamMode }
   | { t: 'cmd'; list: NetCmd[] }
-  | { t: 'loadout'; loadout: string[] };
+  | { t: 'loadout'; loadout: string[] }
+  /** "ho colpito": il colpo lo vede chi spara, il server controlla che sia possibile e lo applica */
+  | { t: 'hit'; target: number; zone: HitZone; dist: number };
 
 // ------------------------------------------------------------------ server → client
 

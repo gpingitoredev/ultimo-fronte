@@ -49,6 +49,8 @@ interface Client {
   loadout: string[];
   /** comandi ricevuti e non ancora applicati */
   queue: NetCmd[];
+  /** colpi segnalati, applicati dopo i comandi dello stesso passo */
+  claims: { target: number; zone: string; dist: number }[];
   inMatch: boolean;
 }
 
@@ -94,7 +96,7 @@ export class Room {
       ws.close(4000, 'Server pieno');
       return;
     }
-    const c: Client = { id: this.nextId++, ws, name: 'Soldato', faction: 'us', loadout: ['assaultrifle_2', 'pistol_1'], queue: [], inMatch: false };
+    const c: Client = { id: this.nextId++, ws, name: 'Soldato', faction: 'us', loadout: ['assaultrifle_2', 'pistol_1'], queue: [], claims: [], inMatch: false };
     this.clients.set(c.id, c);
     ws.on('message', (data) => {
       try {
@@ -140,6 +142,10 @@ export class Room {
         this.countdown = COUNTDOWN;
         this.ensureLoop();
         this.broadcastLobby();
+        break;
+      case 'hit':
+        if (!c.inMatch || c.claims.length > 30) return;
+        c.claims.push({ target: Number(m.target), zone: String(m.zone), dist: Number(m.dist) });
         break;
       case 'cmd':
         if (!c.inMatch || !Array.isArray(m.list)) return;
@@ -190,10 +196,12 @@ export class Room {
       seed,
       (x, z) => (this.map.terrain ? this.map.terrain.height(x, z) > (sea ?? -99) + 0.5 : true) && this.nav!.nearestWalkable(x, z, 3) >= 0,
     );
+    this.match.hitsByClaim = true;
     const roster = inits.map((i) => ({ id: i.id, name: i.name, faction: i.faction, bot: !!i.bot, team: i.team ?? i.id }));
     for (const h of humans) {
       h.inMatch = true;
       h.queue = [];
+      h.claims = [];
       const init = inits.find((i) => i.id === h.id)!;
       this.send(h, { t: 'start', seed, roster, spawn: { pos: v3(init.pos), yaw: init.yaw }, loadout: init.loadout });
     }
@@ -268,6 +276,12 @@ export class Room {
           slot: cmd.w === 1 ? 1 : 0,
         }, dt);
       }
+    }
+    // 1b) colpi segnalati (dopo i comandi: lo sparo corrispondente è già stato registrato)
+    for (const c of this.clients.values()) {
+      // se i suoi comandi sono ancora in coda, lo sparo non è stato registrato: si aspetta
+      if (!c.inMatch || !c.claims.length || c.queue.length > 2) continue;
+      for (const h of c.claims.splice(0)) m.claimHit(c.id, h.target, h.zone as never, h.dist);
     }
     // 2) bot, proiettili, zona
     m.step(dt);
