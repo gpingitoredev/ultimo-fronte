@@ -249,15 +249,23 @@ def process(path, preview_shots, ads_shots, meta, do_preview):
         pts[k] = Vector(v)
     grip = pts['grip'].copy()
 
-    for m in obj.data.materials:
+    # materiali "puliti": i file originali hanno due uscite (Principled + Diffuse) e
+    # l'esportatore glTF prenderebbe quella senza colore; ricreiamo un Principled semplice
+    for i, m in enumerate(obj.data.materials):
         if not m:
             continue
         key = m.name.lower().rstrip('.0123456789')
-        rough, metal = MAT_TUNING.get(key, (0.6, 0.1))
         bsdf = next((nd for nd in m.node_tree.nodes if nd.type == 'BSDF_PRINCIPLED'), None) if m.use_nodes else None
-        if bsdf:
-            bsdf.inputs['Roughness'].default_value = rough
-            bsdf.inputs['Metallic'].default_value = metal
+        col = tuple(bsdf.inputs['Base Color'].default_value) if bsdf else tuple(m.diffuse_color)
+        rough, metal = MAT_TUNING.get(key, (0.6, 0.1))
+        nm = bpy.data.materials.new(f'{key}')
+        nm.use_nodes = True
+        nb = next(nd for nd in nm.node_tree.nodes if nd.type == 'BSDF_PRINCIPLED')
+        nb.inputs['Base Color'].default_value = col
+        nb.inputs['Roughness'].default_value = rough
+        nb.inputs['Metallic'].default_value = metal
+        nm.diffuse_color = col
+        obj.data.materials[i] = nm
 
     if do_preview:
         markers = []
