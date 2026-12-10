@@ -69,7 +69,9 @@ K torna al punto di partenza · Esc libera il mouse.
   `Blender -b --factory-startup -P tools/blender/build_weapons.py` (cerca i .blend in `~/Downloads/Blends`).
 - Mirando, il mirino dell'arma cade esattamente al centro dello schermo; lo zoom è quello
   dell'arma e la sensibilità del mouse si riduce in proporzione (impostazione "sensibilità mirando").
-- I suoni sono sintetizzati in tempo reale (`client/src/audio/sfx.ts`): nessun file audio necessario.
+- Suoni: i campioni in `assets/audio/sfx/` (spari, armamento, passi) vengono uniti a strati sintetizzati
+  (botto, eco) per ogni tipo d'arma; se mancano, il gioco usa solo la sintesi. In sottofondo: spari e
+  mitragliatrici lontane, artiglieria, vento e risacca. Vedi `assets/audio/README.md`.
 
 I parametri modificati dal pannello restano salvati nel browser; il pulsante
 "copia parametri movimento" li copia come JSON da incollare in `shared/src/config/movement.ts`.

@@ -7,6 +7,7 @@
  * I suoni degli spari vengono "pre-registrati" all'avvio (3 varianti per tipo) per non pesare durante il gioco.
  */
 import type { SoundKind } from '@uf/shared';
+import { loadSamples, type SampleSet } from './samples';
 
 interface ShotProfile {
   crack: number; // volume dello schiocco
@@ -127,14 +128,39 @@ async function renderShot(p: ShotProfile, seed: number): Promise<AudioBuffer> {
   return ctx.startRendering();
 }
 
+/**
+ * Come si costruisce lo sparo di ogni tipo con i campioni reali:
+ * quale campione, a che velocità (pitch: più basso = arma più grossa) e quanto strato sintetico aggiungere.
+ */
+const HYBRID: Record<SoundKind, { sample: 'pistol' | 'smg'; rate: number; sampleVol: number; synthVol: number }> = {
+  pistol: { sample: 'pistol', rate: 1.0, sampleVol: 1.0, synthVol: 0.35 },
+  revolver: { sample: 'pistol', rate: 0.82, sampleVol: 1.0, synthVol: 0.6 },
+  smg: { sample: 'smg', rate: 1.0, sampleVol: 1.0, synthVol: 0.35 },
+  rifle: { sample: 'smg', rate: 0.78, sampleVol: 0.9, synthVol: 0.7 },
+  dmr: { sample: 'pistol', rate: 0.7, sampleVol: 0.85, synthVol: 0.8 },
+  shotgun: { sample: 'pistol', rate: 0.56, sampleVol: 0.9, synthVol: 1.0 },
+  sniper: { sample: 'pistol', rate: 0.5, sampleVol: 0.85, synthVol: 1.0 },
+};
+
+export type StepSurface = 'concrete' | 'sand' | 'dirt' | 'wood';
+
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private ambBus!: GainNode;
+  private reverb!: ConvolverNode;
   private shots = new Map<SoundKind, AudioBuffer[]>();
+  private samples: SampleSet | null = null;
   private noise!: AudioBuffer;
-  private ready = false;
+  ready = false;
+  private scrape: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private wind: GainNode | null = null;
+  private surf: GainNode | null = null;
+  private nextBattle = 2;
+  /** 0..1: quanto è vicino il mare (per la risacca) */
+  seaNear = 0;
 
-  constructor(private readonly settings: { sfxVolume: number }) {
+  constructor(private readonly settings: { sfxVolume: number; ambienceVolume?: number }) {
     const unlock = () => {
       void this.init();
       window.removeEventListener('pointerdown', unlock);
@@ -153,7 +179,22 @@ export class Sfx {
     comp.ratio.value = 4;
     this.master = ctx.createGain();
     this.master.connect(comp).connect(ctx.destination);
-    this.noise = noiseBuffer(ctx, 1, 99);
+    this.noise = noiseBuffer(ctx, 2, 99);
+    // riverbero "all'aperto" per i suoni lontani (risposta all'impulso generata)
+    this.reverb = ctx.createConvolver();
+    const ir = ctx.createBuffer(2, ctx.sampleRate * 2.6, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2) * (i < 300 ? i / 300 : 1);
+    }
+    this.reverb.buffer = ir;
+    const revGain = ctx.createGain();
+    revGain.gain.value = 0.5;
+    this.reverb.connect(revGain).connect(this.master);
+    this.ambBus = ctx.createGain();
+    this.ambBus.connect(this.master);
+    this.samples = await loadSamples(ctx);
+    this.startAmbience();
     const kinds = Object.keys(PROFILES) as SoundKind[];
     await Promise.all(
       kinds.map(async (k, i) => {
@@ -186,19 +227,205 @@ export class Sfx {
     const att = 1 / (1 + distance / 25);
     const out = this.out(volume * 0.55 * att, pan);
     if (!out) return;
-    const src = this.ctx.createBufferSource();
-    src.buffer = list[Math.floor(Math.random() * list.length)]!;
-    src.playbackRate.value = pitch * (0.96 + Math.random() * 0.08) * (distance > 60 ? 0.85 : 1);
-    if (distance > 30) {
-      // da lontano si sentono soprattutto i bassi
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = Math.max(600, 6000 - distance * 40);
-      src.connect(lp).connect(out);
-    } else {
-      src.connect(out);
+    const ctx = this.ctx;
+    const far = distance > 30;
+    const dest = (node: AudioNode) => {
+      if (far) {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = Math.max(500, 6000 - distance * 40);
+        node.connect(lp).connect(out);
+        lp.connect(this.reverb);
+      } else node.connect(out);
+    };
+    const h = HYBRID[kind];
+    const samplePool = this.samples?.[h.sample] ?? [];
+    const vary = pitch * (0.96 + Math.random() * 0.08) * (distance > 60 ? 0.9 : 1);
+    // strato 1: il campione reale
+    if (samplePool.length) {
+      const src = ctx.createBufferSource();
+      src.buffer = samplePool[Math.floor(Math.random() * samplePool.length)]!;
+      src.playbackRate.value = h.rate * vary;
+      const g = ctx.createGain();
+      g.gain.value = h.sampleVol * 1.4;
+      src.connect(g);
+      dest(g);
+      src.start();
     }
+    // strato 2: botto ed eco sintetizzati (danno corpo alle armi grosse)
+    const src = ctx.createBufferSource();
+    src.buffer = list[Math.floor(Math.random() * list.length)]!;
+    src.playbackRate.value = vary;
+    const g = ctx.createGain();
+    g.gain.value = samplePool.length ? h.synthVol : 1;
+    src.connect(g);
+    dest(g);
     src.start();
+  }
+
+  /** Passo. */
+  step(surface: StepSurface, volume: number): void {
+    if (!this.ctx || !this.samples) return;
+    const s = this.samples;
+    const pool = surface === 'sand' ? s.stepSand : surface === 'dirt' ? (s.stepDirt.length ? s.stepDirt : s.stepSand) : s.stepConcrete;
+    const out = this.out(volume * 0.8);
+    if (!out || !pool.length) {
+      this.tick(surface === 'sand' ? 400 : 900, 0.06, volume * 0.4, 0, 1, 'lowpass');
+      return;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = pool[Math.floor(Math.random() * pool.length)]!;
+    src.playbackRate.value = (surface === 'wood' ? 0.85 : 1) * (0.92 + Math.random() * 0.16);
+    src.connect(out);
+    src.start();
+  }
+
+  /** Atterraggio dopo un salto. */
+  land(surface: StepSurface, strength: number): void {
+    this.step(surface, Math.min(1.2, 0.6 + strength * 0.08));
+    this.tone(90, 0.12, Math.min(0.5, 0.1 + strength * 0.03), 0, 'sine', 45);
+  }
+
+  /** Strusciata della scivolata (si accende e si spegne). */
+  setSliding(on: boolean, speed: number, surface: StepSurface): void {
+    if (!this.ctx || !this.ready) return;
+    const ctx = this.ctx;
+    if (on && !this.scrape) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = surface === 'sand' ? 700 : 1500;
+      f.Q.value = 0.8;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(f).connect(gain).connect(this.master);
+      src.start();
+      this.scrape = { src, gain };
+    }
+    if (this.scrape) {
+      const target = on ? Math.min(0.35, speed * 0.025) : 0;
+      this.scrape.gain.gain.setTargetAtTime(target, ctx.currentTime, 0.05);
+      if (!on) {
+        const sc = this.scrape;
+        this.scrape = null;
+        sc.src.stop(ctx.currentTime + 0.3);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ battaglia in sottofondo
+
+  private startAmbience(): void {
+    const ctx = this.ctx!;
+    const loopNoise = (freq: number, q: number, type: BiquadFilterType): GainNode => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      src.playbackRate.value = 0.5;
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(f).connect(g).connect(this.ambBus);
+      src.start();
+      return g;
+    };
+    this.wind = loopNoise(500, 0.4, 'bandpass');
+    this.surf = loopNoise(350, 0.3, 'lowpass');
+  }
+
+  /** Da chiamare a ogni fotogramma: vento, mare, spari e cannonate lontane a caso. */
+  updateAmbience(dt: number, active: boolean): void {
+    if (!this.ctx || !this.ready || !this.wind || !this.surf) return;
+    const t = this.ctx.currentTime;
+    const vol = (this.settings.ambienceVolume ?? 0.6) * (active ? 1 : 0.4);
+    this.ambBus.gain.setTargetAtTime(vol, t, 0.5);
+    this.wind.gain.setTargetAtTime(0.05 + 0.04 * Math.sin(t * 0.13) + 0.02 * Math.sin(t * 0.71), t, 0.3);
+    // la risacca "respira": onde ogni 6-7 secondi
+    const swell = 0.5 + 0.5 * Math.sin(t * 0.95);
+    this.surf.gain.setTargetAtTime(this.seaNear * (0.06 + 0.12 * swell * swell), t, 0.4);
+    if (!active) return;
+    this.nextBattle -= dt;
+    if (this.nextBattle > 0) return;
+    this.nextBattle = 0.8 + Math.random() * 3.5;
+    const r = Math.random();
+    const pan = Math.random() * 2 - 1;
+    const dist = 250 + Math.random() * 900;
+    if (r < 0.45) {
+      // colpi di fucile lontani, a volte due o tre
+      const n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) this.later(i * (0.25 + Math.random() * 0.5), () => this.distant(Math.random() < 0.5 ? 'rifle' : 'dmr', dist, pan));
+    } else if (r < 0.8) {
+      // raffica di mitragliatrice
+      const n = 6 + Math.floor(Math.random() * 12);
+      const rate = 0.06 + Math.random() * 0.03;
+      for (let i = 0; i < n; i++) this.later(i * rate, () => this.distant('smg', dist * 0.8, pan, 0.75));
+    } else {
+      this.artillery(dist * 1.5, pan);
+    }
+  }
+
+  private later(sec: number, fn: () => void): void {
+    setTimeout(fn, sec * 1000);
+  }
+
+  private distant(kind: SoundKind, dist: number, pan: number, rate = 1): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const h = HYBRID[kind];
+    const pool = this.samples?.[h.sample] ?? [];
+    const buf = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : this.shots.get(kind)?.[0];
+    if (!buf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = h.rate * rate * (0.85 + Math.random() * 0.1);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = Math.max(350, 2500 - dist * 1.5);
+    const g = ctx.createGain();
+    g.gain.value = Math.min(0.35, 60 / dist);
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    src.connect(lp).connect(g).connect(p);
+    p.connect(this.ambBus);
+    p.connect(this.reverb);
+    src.start();
+  }
+
+  private artillery(dist: number, pan: number): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 0.25;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 180;
+    const g = ctx.createGain();
+    const v = Math.min(0.6, 400 / dist);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 2.8);
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(55, t);
+    o.frequency.exponentialRampToValueAtTime(28, t + 1.5);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(v * 0.8, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    src.connect(lp).connect(g).connect(p);
+    o.connect(og).connect(p);
+    p.connect(this.ambBus);
+    p.connect(this.reverb);
+    src.start(t, Math.random(), 3);
+    o.start(t);
+    o.stop(t + 2);
   }
 
   /** Rumore breve filtrato: la base di tutti i rumori meccanici. */
@@ -251,12 +478,34 @@ export class Sfx {
     this.tick(1200, 0.06, 0.9);
     this.tick(2600, 0.03, 0.5, 0.02);
   }
+  private playSample(buf: AudioBuffer, rate: number, vol: number, delay = 0): void {
+    if (!this.ctx) return;
+    const out = this.out(vol);
+    if (!out) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    src.connect(out);
+    src.start(this.ctx.currentTime + delay);
+  }
   /** Arma armata (carrello / leva). */
   charge(): void {
+    const c = this.samples?.cock ?? [];
+    if (c.length) {
+      this.playSample(c[0]!, 1.05, 0.8);
+      if (c[1]) this.playSample(c[1], 1.05, 0.8, 0.14);
+      return;
+    }
     this.tick(1500, 0.06, 0.7);
     this.tick(2200, 0.05, 0.7, 0.12);
   }
   bolt(): void {
+    const c = this.samples?.cock ?? [];
+    if (c.length) {
+      this.playSample(c[0]!, 0.78, 0.9);
+      this.playSample(c[Math.min(1, c.length - 1)]!, 0.75, 0.9, 0.3);
+      return;
+    }
     this.tick(1300, 0.07, 0.6);
     this.tick(900, 0.06, 0.5, 0.15);
     this.tick(1800, 0.05, 0.7, 0.32);
