@@ -4,6 +4,7 @@
  *  - minimappa in alto a destra, sotto: rimasti, uccisioni, tempo
  *  - bussola in alto al centro, registro delle uccisioni in alto a sinistra
  */
+import './theme.css';
 import './gameHud.css';
 import type { MapDef } from '@uf/shared';
 
@@ -35,9 +36,9 @@ export class GameHud {
         <div class="g-compass"><div class="g-compass-strip"></div><i></i></div>
         <div class="g-map"><canvas width="180" height="180"></canvas>
           <div class="g-info">
-            <span title="Soldati rimasti"><b>👤</b><em class="g-alive">—</em></span>
-            <span title="Uccisioni"><b>✕</b><em class="g-kills">0</em></span>
-            <span title="Tempo"><b>⏱</b><em class="g-clock">0:00</em></span>
+            <span><b>RIMASTI</b><em class="g-alive">—</em></span>
+            <span><b>UCCISIONI</b><em class="g-kills">0</em></span>
+            <span><b>TEMPO</b><em class="g-clock">0:00</em></span>
           </div>
         </div>
         <div class="g-feed"></div>
@@ -142,6 +143,7 @@ export class GameHud {
     // vita e scudo
     this.hpBar.style.width = `${Math.max(0, s.health)}%`;
     this.hpText.textContent = String(Math.ceil(s.health));
+    (this.hpBar.parentElement!.parentElement as HTMLElement).dataset.hp = String(Math.ceil(s.health));
     this.hpBar.parentElement!.classList.toggle('low', s.health < 30);
     this.shBar.style.width = `${Math.max(0, s.shield)}%`;
     this.shText.textContent = String(Math.ceil(s.shield));

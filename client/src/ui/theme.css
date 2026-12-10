@@ -1,0 +1,84 @@
+/*
+ * Tema grafico di Ultimo Fronte: sparatutto militare moderno, pulito e affilato.
+ * Scuri freddi trasparenti, testo bianco, un solo colore d'accento (ambra), linee sottili.
+ */
+:root {
+  --font-title: 'DIN Condensed', 'Bahnschrift', 'Oswald', 'Arial Narrow', sans-serif;
+  --font-ui: -apple-system, 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-num: 'DIN Condensed', 'Bahnschrift', -apple-system, sans-serif;
+
+  --c-text: #eef1f3;
+  --c-dim: #9aa3ab;
+  --c-faint: rgba(238, 241, 243, 0.45);
+  --c-accent: #f0a830;
+  --c-accent-2: #ffcb6b;
+  --c-danger: #e8503a;
+  --c-good: #8bd06a;
+  --c-shield: #6fb4f0;
+  --c-line: rgba(255, 255, 255, 0.14);
+  --c-panel: rgba(10, 12, 15, 0.72);
+  --c-panel-2: rgba(18, 21, 26, 0.86);
+
+  /* compatibilità con i nomi usati prima */
+  --gold: var(--c-accent);
+  --paper: var(--c-text);
+  --ink: #0b0d10;
+}
+
+/* angoli a "staffa": un dettaglio ricorrente nei pannelli */
+.brackets {
+  position: relative;
+}
+.brackets::before,
+.brackets::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--c-accent);
+  pointer-events: none;
+}
+.brackets::before {
+  left: -1px;
+  top: -1px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.brackets::after {
+  right: -1px;
+  bottom: -1px;
+  border-left: 0;
+  border-top: 0;
+}
+
+.kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 6px;
+  margin-right: 6px;
+  border: 1px solid var(--c-line);
+  border-bottom-width: 2px;
+  font: 600 12px/16px var(--font-ui);
+  text-align: center;
+  color: var(--c-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@keyframes uf-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes uf-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

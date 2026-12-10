@@ -1,72 +1,115 @@
 /**
- * Arsenale (tasto B): tutte le armi divise per famiglia, con anteprima 3D e statistiche.
- * Cliccando un'arma la si equipaggia nello slot attivo (primaria o secondaria).
+ * Armeria (tasto B o voce del menu):
+ *   sinistra: armi divise per categoria (con miniatura)
+ *   centro:   l'arma selezionata in 3D che ruota (trascinabile)
+ *   destra:   statistiche in numeri e barre, pulsante per equipaggiarla
+ *   in alto:  i due slot equipaggiati (primaria, secondaria)
  */
+import './arsenal.css';
 import * as THREE from 'three';
 import { WEAPONS, type WeaponDef } from '@uf/shared';
 import { loadWeaponModel } from '../weapons/models';
 
 const GROUPS: { title: string; families: string[] }[] = [
-  { title: 'Fucili d’assalto e carabine', families: ['fucile_assalto', 'carabina', 'bullpup'] },
+  { title: 'Fucili d’assalto', families: ['fucile_assalto', 'carabina', 'bullpup'] },
   { title: 'Semiautomatici', families: ['semiautomatico'] },
   { title: 'Mitra', families: ['mitra'] },
   { title: 'Fucili a pompa', families: ['fucile_pompa', 'doppietta'] },
-  { title: 'Fucili di precisione', families: ['precisione'] },
-  { title: 'Pistole e revolver', families: ['pistola', 'revolver'] },
+  { title: 'Precisione', families: ['precisione'] },
+  { title: 'Pistole', families: ['pistola', 'revolver'] },
 ];
 
-const maxOf = (f: (w: WeaponDef) => number) => Math.max(...WEAPONS.map(f));
-const STATS: { label: string; f: (w: WeaponDef) => number }[] = [
-  { label: 'Danno', f: (w) => Math.min(100, w.damage * w.pellets) },
-  { label: 'Cadenza', f: (w) => w.rpm },
-  { label: 'Gittata', f: (w) => w.range.full },
-  { label: 'Precisione', f: (w) => 1 / (0.4 + w.spread.ads + w.recoil.pitch * 0.3) },
-  { label: 'Mobilità', f: (w) => w.moveMul - 0.8 },
-];
-const MAX = STATS.map((s) => maxOf(s.f));
+const MODE: Record<string, string> = { auto: 'Automatica', semi: 'Semiautomatica', bolt: 'Otturatore', pump: 'A pompa', break: 'Doppia canna' };
+const FAMILY: Record<string, string> = {
+  pistola: 'Pistola', revolver: 'Revolver', mitra: 'Mitra', fucile_assalto: 'Fucile d’assalto', carabina: 'Carabina', bullpup: 'Bullpup',
+  semiautomatico: 'Semiautomatico', fucile_pompa: 'Fucile a pompa', doppietta: 'Doppietta', precisione: 'Fucile di precisione',
+};
 
-/** Disegna l'anteprima di un'arma in un'immagine (una volta sola). */
-async function renderThumbs(ids: string[]): Promise<Map<string, string>> {
-  const W = 300, H = 130;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setSize(W, H, false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xfff2dc, 0x3a3226, 2.2));
-  const key = new THREE.DirectionalLight(0xffe0b0, 2.5);
-  key.position.set(-1, 2, 2);
-  scene.add(key);
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
-  const out = new Map<string, string>();
-  for (const id of ids) {
+interface Stat {
+  label: string;
+  value: (w: WeaponDef) => number;
+  text: (w: WeaponDef) => string;
+}
+const STATS: Stat[] = [
+  { label: 'Danno', value: (w) => Math.min(100, w.damage * w.pellets), text: (w) => (w.pellets > 1 ? `${w.pellets} × ${w.damage}` : `${w.damage}`) },
+  { label: 'Cadenza', value: (w) => w.rpm, text: (w) => `${w.rpm} colpi/min` },
+  { label: 'Gittata', value: (w) => w.range.full, text: (w) => `${w.range.full} m` },
+  { label: 'Precisione', value: (w) => 1 / (0.35 + w.spread.ads + w.recoil.pitch * 0.25), text: (w) => `rinculo ${w.recoil.pitch.toFixed(1)}°` },
+  { label: 'Maneggevolezza', value: (w) => 1 / w.ads.time, text: (w) => `mira in ${Math.round(w.ads.time * 1000)} ms` },
+  { label: 'Mobilità', value: (w) => w.moveMul - 0.8, text: (w) => `${Math.round(w.moveMul * 100)}%` },
+];
+const MAX = STATS.map((s) => Math.max(...WEAPONS.map(s.value)));
+
+/** Anteprima 3D condivisa: un piccolo renderer con luci da studio. */
+class Preview {
+  readonly canvas: HTMLCanvasElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly cam = new THREE.PerspectiveCamera(28, 1, 0.01, 20);
+  private readonly holder = new THREE.Group();
+  private yaw = -0.6;
+  private spin = 0.25;
+  private dragging = false;
+
+  constructor() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    this.canvas = this.renderer.domElement;
+    this.scene.add(new THREE.HemisphereLight(0xeef2f6, 0x2a2622, 1.6));
+    const key = new THREE.DirectionalLight(0xffe2b8, 2.6);
+    key.position.set(-2, 3, 3);
+    const rim = new THREE.DirectionalLight(0x9fc4ff, 2.0);
+    rim.position.set(2, 1, -3);
+    this.scene.add(key, rim, this.holder);
+    this.canvas.addEventListener('pointerdown', () => (this.dragging = true));
+    window.addEventListener('pointerup', () => (this.dragging = false));
+    window.addEventListener('pointermove', (e) => {
+      if (this.dragging) this.yaw += e.movementX * 0.01;
+    });
+  }
+
+  async show(id: string): Promise<void> {
     const model = await loadWeaponModel(id);
-    // di lato, canna verso destra
-    model.rotation.y = -Math.PI / 2;
-    scene.add(model);
+    this.holder.clear();
+    // centra il modello
     const box = new THREE.Box3().setFromObject(model);
     const c = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    const half = Math.max(size.x / 2, (size.y / 2) * (W / H)) * 1.1;
-    cam.left = -half;
-    cam.right = half;
-    cam.top = half * (H / W);
-    cam.bottom = -half * (H / W);
-    cam.position.set(c.x, c.y, c.z + 3);
-    cam.lookAt(c);
-    cam.updateProjectionMatrix();
-    renderer.render(scene, cam);
-    out.set(id, renderer.domElement.toDataURL('image/png'));
-    scene.remove(model);
+    model.position.sub(c);
+    this.holder.add(model);
+    const size = box.getSize(new THREE.Vector3()).length();
+    this.cam.position.set(0, size * 0.2, size * 1.55);
+    this.cam.lookAt(0, 0, 0);
   }
-  renderer.dispose();
-  return out;
+
+  async thumb(id: string): Promise<string> {
+    await this.show(id);
+    this.holder.rotation.set(0, -Math.PI / 2, 0);
+    this.renderer.setSize(220, 90, false);
+    this.cam.aspect = 220 / 90;
+    this.cam.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.cam);
+    return this.canvas.toDataURL('image/png');
+  }
+
+  frame(dt: number, w: number, h: number): void {
+    if (!this.dragging) this.yaw += dt * this.spin;
+    this.holder.rotation.set(0.12, this.yaw, 0);
+    this.renderer.setSize(w, h, false);
+    this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.cam);
+  }
 }
 
 export class Arsenal {
   private readonly el: HTMLDivElement;
-  private thumbs: Map<string, string> | null = null;
+  private readonly preview = new Preview();
+  private thumbs = new Map<string, string>();
+  private selected: WeaponDef;
   isOpen = false;
+  private raf = 0;
 
   constructor(
     root: HTMLElement,
@@ -74,23 +117,43 @@ export class Arsenal {
     private readonly current: () => string[],
   ) {
     this.el = document.createElement('div');
-    this.el.className = 'arsenal';
-    root.appendChild(this.el);
+    this.el.className = 'armory';
+    document.body.appendChild(this.el);
+    void root;
+    this.selected = WEAPONS[0]!;
   }
 
   async open(): Promise<void> {
     this.isOpen = true;
     this.el.classList.add('open');
     document.exitPointerLock();
+    const eq = this.current();
+    this.selected = WEAPONS.find((w) => w.id === eq[0]) ?? WEAPONS[0]!;
     this.render();
-    if (!this.thumbs) {
-      this.thumbs = await renderThumbs(WEAPONS.map((w) => w.id));
+    void this.preview.show(this.selected.model);
+    let last = performance.now();
+    const loop = (t: number) => {
+      if (!this.isOpen) return;
+      const host = this.el.querySelector('.a-stage') as HTMLElement | null;
+      if (host) {
+        if (this.preview.canvas.parentElement !== host) host.appendChild(this.preview.canvas);
+        this.preview.frame((t - last) / 1000, host.clientWidth, host.clientHeight);
+      }
+      last = t;
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+    if (this.thumbs.size === 0) {
+      // miniature generate una volta sola, poi l'anteprima torna sull'arma scelta
+      for (const w of WEAPONS) this.thumbs.set(w.id, await this.preview.thumb(w.model));
+      await this.preview.show(this.selected.model);
       if (this.isOpen) this.render();
     }
   }
 
   close(): void {
     this.isOpen = false;
+    cancelAnimationFrame(this.raf);
     this.el.classList.remove('open');
   }
 
@@ -99,24 +162,55 @@ export class Arsenal {
     else void this.open();
   }
 
+  private select(id: string): void {
+    this.selected = WEAPONS.find((w) => w.id === id)!;
+    void this.preview.show(this.selected.model);
+    this.render();
+  }
+
   private render(): void {
-    const equipped = new Set(this.current());
-    const card = (w: WeaponDef) => `
-      <div class="wcard${equipped.has(w.id) ? ' on' : ''}" data-id="${w.id}">
-        ${this.thumbs?.get(w.id) ? `<img src="${this.thumbs.get(w.id)}" alt="">` : '<img alt="">'}
-        <div class="n">${w.name}</div>
-        <div class="m">${w.slot === 'primaria' ? 'Primaria' : 'Secondaria'} · ${w.magazine} colpi · ${Math.round(w.damage * w.pellets)} danno</div>
-        ${STATS.map((s, i) => `<div class="stat">${s.label}<span><i style="width:${Math.round((s.f(w) / MAX[i]!) * 100)}%"></i></span></div>`).join('')}
-      </div>`;
+    const eq = this.current();
+    const w = this.selected;
+    const slotCard = (i: number) => {
+      const def = WEAPONS.find((x) => x.id === eq[i]);
+      return `<div class="a-slot ${i === (w.slot === 'primaria' ? 0 : 1) ? 'target' : ''}">
+        <small>${i === 0 ? 'Primaria' : 'Secondaria'}</small><b>${def?.name ?? '—'}</b>
+        ${def && this.thumbs.get(def.id) ? `<img src="${this.thumbs.get(def.id)}" alt="">` : ''}</div>`;
+    };
+    const equipped = eq.includes(w.id);
     this.el.innerHTML = `
-      <h2>Arsenale</h2>
-      <p class="sub">Clicca un'arma per equipaggiarla · B o Esc per chiudere · 1 / 2 o rotellina per cambiare arma</p>
-      ${GROUPS.map((g) => `<h3>${g.title}</h3><div class="grid">${WEAPONS.filter((w) => g.families.includes(w.family)).map(card).join('')}</div>`).join('')}`;
-    this.el.querySelectorAll<HTMLDivElement>('.wcard').forEach((c) => {
-      c.onclick = () => {
-        this.onPick(c.dataset.id!);
-        this.render();
-      };
-    });
+      <header class="a-top">
+        <div class="a-title"><small>Equipaggiamento</small>Armeria</div>
+        <div class="a-slots">${slotCard(0)}${slotCard(1)}</div>
+        <button class="a-close"><i class="kbd">Esc</i>Chiudi</button>
+      </header>
+      <aside class="a-list">
+        ${GROUPS.map(
+          (g) => `<h4>${g.title}</h4>${WEAPONS.filter((x) => g.families.includes(x.family))
+            .map(
+              (x) => `<button class="a-item ${x.id === w.id ? 'sel' : ''} ${eq.includes(x.id) ? 'eq' : ''}" data-id="${x.id}">
+                ${this.thumbs.get(x.id) ? `<img src="${this.thumbs.get(x.id)}" alt="">` : '<span class="ph"></span>'}
+                <span>${x.name}</span></button>`,
+            )
+            .join('')}`,
+        ).join('')}
+      </aside>
+      <section class="a-stage"><div class="a-stage-hint">Trascina per ruotare</div></section>
+      <section class="a-info">
+        <small class="a-fam">${FAMILY[w.family]} · ${MODE[w.mode]} · ${w.slot}</small>
+        <h2>${w.name}</h2>
+        <div class="a-ammo"><b>${w.magazine}</b><span>colpi</span><b>${w.reserve}</b><span>di riserva</span><b>${(w.reloadPerShell || w.reloadTime).toFixed(1)}s</b><span>${w.reloadPerShell ? 'per colpo' : 'ricarica'}</span></div>
+        <div class="a-stats">
+          ${STATS.map((s, i) => `<div class="a-stat"><label>${s.label}</label><div class="bar"><i style="width:${Math.max(4, Math.round((s.value(w) / MAX[i]!) * 100))}%"></i></div><output>${s.text(w)}</output></div>`).join('')}
+        </div>
+        <div class="a-extra">Testa ×${w.headMul} · gambe ×${w.limbMul} · ingrandimento ${w.ads.zoom}× ${w.ads.scope ? '(cannocchiale)' : ''} · proiettile ${w.bulletSpeed} m/s</div>
+        <button class="a-equip ${equipped ? 'done' : ''}">${equipped ? 'Equipaggiata' : `Equipaggia come ${w.slot}`}</button>
+      </section>`;
+    this.el.querySelector<HTMLButtonElement>('.a-close')!.onclick = () => this.close();
+    this.el.querySelectorAll<HTMLButtonElement>('.a-item').forEach((b) => (b.onclick = () => this.select(b.dataset.id!)));
+    this.el.querySelector<HTMLButtonElement>('.a-equip')!.onclick = () => {
+      this.onPick(w.id);
+      this.render();
+    };
   }
 }

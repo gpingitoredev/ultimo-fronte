@@ -2,20 +2,22 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  font-family: var(--font-ui, system-ui);
-  color: #f2e6d0;
+  font-family: var(--font-ui);
+  color: var(--c-text);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 /* bussola */
 .g-compass {
   position: absolute;
-  top: 14px;
+  top: 16px;
   left: 50%;
   width: 400px;
-  height: 30px;
+  height: 34px;
   margin-left: -200px;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
 }
 .g-compass-strip {
   display: flex;
@@ -24,101 +26,116 @@
 .g-compass-strip span {
   flex: 0 0 40px;
   text-align: center;
-  font: 600 11px/30px var(--font-title, sans-serif);
-  color: rgba(242, 230, 208, 0.55);
-  text-shadow: 0 1px 2px #000;
+  font: 600 12px/30px var(--font-num);
+  color: var(--c-faint);
 }
 .g-compass-strip span.big {
-  font-size: 17px;
-  color: #f2e6d0;
+  font-size: 20px;
+  color: var(--c-text);
 }
 .g-compass i {
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: 2px;
-  height: 8px;
-  margin-left: -1px;
-  background: var(--gold, #e0b45c);
+  width: 0;
+  height: 0;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-bottom-color: var(--c-accent);
 }
 /* minimappa */
 .g-map {
   position: absolute;
-  top: 18px;
-  right: 22px;
-  width: 184px;
+  top: 22px;
+  right: 28px;
+  width: 196px;
 }
 .g-map canvas {
   display: block;
-  width: 184px;
-  height: 184px;
-  border: 2px solid rgba(224, 180, 92, 0.7);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  background: #222;
+  width: 196px;
+  height: 196px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.g-map::before,
+.g-map::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--c-accent);
+}
+.g-map::before {
+  left: -3px;
+  top: -3px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.g-map::after {
+  right: -3px;
+  top: 181px;
+  border-left: 0;
+  border-top: 0;
 }
 .g-info {
   display: flex;
-  justify-content: space-between;
-  margin-top: 6px;
-  padding: 5px 8px;
-  background: linear-gradient(90deg, rgba(22, 19, 14, 0.75), rgba(22, 19, 14, 0.55));
-  border-left: 3px solid var(--gold, #e0b45c);
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 8px;
 }
 .g-info span {
   display: flex;
-  align-items: center;
-  gap: 5px;
+  align-items: baseline;
+  gap: 6px;
 }
 .g-info b {
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: 11px;
+  color: var(--c-dim);
 }
 .g-info em {
-  font: 600 19px/1 var(--font-title, sans-serif);
+  font: 600 22px/1 var(--font-num);
   font-style: normal;
-  letter-spacing: 0.06em;
 }
 /* registro uccisioni */
 .g-feed {
   position: absolute;
-  top: 22px;
-  left: 22px;
+  top: 26px;
+  left: 28px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .g-kill {
-  padding: 5px 12px;
-  background: rgba(22, 19, 14, 0.7);
-  border-left: 3px solid #c84a32;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  animation: rise 0.25s ease-out both;
+  padding: 6px 14px 6px 12px;
+  background: linear-gradient(90deg, rgba(8, 10, 12, 0.7), rgba(8, 10, 12, 0.15));
+  border-left: 2px solid var(--c-danger);
+  font-size: 13px;
+  animation: uf-in 0.25s ease-out both;
   transition: opacity 0.6s;
 }
 .g-kill.out {
   opacity: 0;
 }
 .g-kill b {
-  color: var(--gold, #e0b45c);
+  color: var(--c-accent);
 }
-/* vita e scudo */
+/* vita (a segmenti) e scudo */
 .g-vitals {
   position: absolute;
-  left: 50%;
-  bottom: 24px;
-  width: 380px;
-  margin-left: -190px;
+  left: 34px;
+  bottom: 30px;
+  width: 340px;
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
 .g-bar {
   position: relative;
-  height: 20px;
-  background: rgba(14, 12, 9, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  height: 12px;
+  background: rgba(8, 10, 12, 0.55);
+  /* 10 segmenti */
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
+  mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
 }
 .g-bar > div {
   position: absolute;
@@ -126,45 +143,37 @@
   transition: width 0.25s;
 }
 .g-health > div {
-  background: linear-gradient(180deg, #8fc46a, #4f8a35);
+  background: var(--c-text);
 }
 .g-health.low > div {
-  background: linear-gradient(180deg, #e46a4a, #a3321f);
-  animation: pulse 0.8s infinite alternate;
+  background: var(--c-danger);
+  animation: pulse 0.7s infinite alternate;
 }
 .g-shield {
-  height: 12px;
+  height: 6px;
 }
 .g-shield > div {
-  background: linear-gradient(180deg, #7fb6e8, #3d78b3);
+  background: var(--c-shield);
 }
 .g-bar span {
-  position: absolute;
-  right: 14px;
-  top: 0;
-  font: 600 18px/20px var(--font-title, sans-serif);
-  text-shadow: 0 1px 2px #000;
+  display: none;
 }
-.g-shield span {
-  font-size: 12px;
-  line-height: 12px;
+.g-vitals::after {
+  content: attr(data-hp);
+  position: absolute;
+  left: 0;
+  top: -40px;
+  font: 600 38px/1 var(--font-num);
 }
 .g-fps {
   position: absolute;
-  left: 22px;
-  bottom: 18px;
-  font: 600 12px var(--font-ui, monospace);
-  color: rgba(242, 230, 208, 0.7);
+  left: 34px;
+  top: 50%;
+  font: 600 12px var(--font-ui);
+  color: var(--c-faint);
 }
 @keyframes pulse {
   to {
-    opacity: 0.6;
-  }
-}
-@media (max-width: 1100px) {
-  .g-vitals {
-    left: 22px;
-    margin-left: 0;
-    width: 300px;
+    opacity: 0.55;
   }
 }

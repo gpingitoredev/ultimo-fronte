@@ -330,8 +330,8 @@ export class Viewmodel {
     this.holder.updateWorldMatrix(true, true);
     const rW = new THREE.Vector3().setFromMatrixPosition(this.rHand.matrixWorld);
     const lW = new THREE.Vector3().setFromMatrixPosition(this.lHand.matrixWorld);
-    this.placeArm(this.rArm, rW.add(new THREE.Vector3(0.01, -0.03, 0.03)), new THREE.Vector3(0.2, -0.6, 0.12));
-    this.placeArm(this.lArm, lW.add(new THREE.Vector3(-0.01, -0.03, 0.02)), new THREE.Vector3(-0.1, -0.62, 0.0));
+    this.placeArm(this.rArm, rW.add(new THREE.Vector3(0.01, -0.03, 0.03)), new THREE.Vector3(0.22, -0.78, 0.22));
+    this.placeArm(this.lArm, lW.add(new THREE.Vector3(-0.01, -0.03, 0.02)), new THREE.Vector3(-0.14, -0.82, 0.12));
   }
 
   private placeArm(mesh: THREE.Mesh, wrist: THREE.Vector3, elbow: THREE.Vector3): void {

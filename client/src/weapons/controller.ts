@@ -139,8 +139,15 @@ export class WeaponController {
     return this.current.def.ads.zoom;
   }
 
+  /** 0..1: quanto si è "dentro" il cannocchiale (solo armi con cannocchiale) */
+  get scopeT(): number {
+    if (!this.current.def.ads.scope) return 0;
+    const t = Math.max(0, Math.min(1, (this.ads - 0.7) / 0.28));
+    return t * t * (3 - 2 * t);
+  }
+
   get scoped(): boolean {
-    return this.current.def.ads.scope && this.ads > 0.92;
+    return this.scopeT > 0.5;
   }
 
   fixedUpdate(dt: number, c: TickContext): void {
@@ -211,7 +218,11 @@ export class WeaponController {
           this.hud.hit(r.killed ? 'kill' : head ? 'head' : 'body');
           this.hud.damageNumber(p, res.damage, head);
           this.sfx.hit(head, r.killed);
-          if (r.killed) this.onKill?.(head, d.name);
+          if (r.killed) {
+            this.hud.medal('Eliminazione', 100, true);
+            if (head) this.hud.medal('Colpo alla testa', 50);
+            this.onKill?.(head, d.name);
+          }
         }
       }
     }
@@ -281,7 +292,7 @@ export class WeaponController {
       magazine: d.magazine,
       spreadPx,
       ads: this.ads,
-      scope: view.visible && this.scoped,
+      scope: view.visible ? this.scopeT : 0,
       reload: reload ?? (shellPhase !== null ? w.ammo / d.magazine : null),
       visible: view.visible,
     });

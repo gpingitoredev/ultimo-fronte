@@ -7,6 +7,7 @@
  *
  * Mappe: Normandia (predefinita), il borgo italiano con ?map=borgo, la mappa di prova con ?map=test
  */
+import './ui/theme.css';
 import * as THREE from 'three';
 import {
   FIXED_DT,
@@ -60,8 +61,33 @@ function dummyPoints(map: MapDef, id: MapId): { pos: Vec3; yaw: number }[] {
   return pts.map((p) => ({ pos: { x: p.x, y: ground(p.x, p.z), z: p.z }, yaw: p.yaw }));
 }
 
+const TIPS = [
+  'Mirando, la sensibilità del mouse si riduce in proporzione allo zoom: il bersaglio scorre sempre alla stessa velocità.',
+  'Scivolata + salto: lo slide-hop conserva la velocità.',
+  'I proiettili hanno una velocità e cadono: con il fucile di precisione, oltre i 200 m mira un po’ più in alto.',
+  'Colpire alla testa vale molto di più: la X dorata te lo conferma.',
+  'Le siepi del bocage fermano i proiettili, il filo spinato si salta solo con la rincorsa.',
+  'Dal campanile si vede tutta la spiaggia, ma si viene visti da lontano.',
+];
+
+/** Avanzamento della schermata di caricamento. */
+function loading(frac: number, step: string): void {
+  const el = document.getElementById('loading');
+  if (!el) return;
+  (el.querySelector('.ld-bar i') as HTMLElement).style.width = `${Math.round(frac * 100)}%`;
+  (el.querySelector('.ld-step') as HTMLElement).textContent = step;
+  const tip = el.querySelector('.ld-tip') as HTMLElement;
+  if (!tip.textContent) tip.textContent = TIPS[Math.floor(Math.random() * TIPS.length)]!;
+  if (frac >= 1) {
+    el.classList.add('done');
+    setTimeout(() => el.remove(), 700);
+  }
+}
+
 async function main(): Promise<void> {
+  loading(0.05, 'Motore fisico');
   await initPhysics();
+  loading(0.15, 'Generazione della mappa');
   const param = new URLSearchParams(location.search).get('map');
   const mapId: MapId = param === 'test' || param === 'borgo' ? param : 'normandia';
   const useTestMap = mapId === 'test';
@@ -82,7 +108,9 @@ async function main(): Promise<void> {
   } else {
     scene = new THREE.Scene();
     // in Normandia il sole del tardo pomeriggio sta a sud-ovest, alle spalle di chi sbarca
+    loading(0.3, 'Cielo e luce');
     env = await createEnvironment(scene, renderer, mapId === 'normandia' ? Math.PI / 2 : 0);
+    loading(0.45, 'Edifici, difese e terreno');
     scene.add(await buildBorgoMeshes(map, renderer));
     particles = new Particles(scene, map.smoke ?? []);
   }
@@ -115,6 +143,7 @@ async function main(): Promise<void> {
   void targets.spawn(dummyPoints(map, mapId));
   const weaponHud = new WeaponHud(hudRoot);
   const weapons = new WeaponController(camera, viewmodel, effects, sfx, weaponHud, targets, physics);
+  loading(0.8, 'Armi');
   await weapons.init();
   effects.onShellLand = () => sfx.shellDrop();
   const footsteps = new Footsteps();
@@ -138,7 +167,7 @@ async function main(): Promise<void> {
   const menu = new Menu(document.body, settings, {
     play: () => {
       gameState = 'playing';
-      menu.show('none');
+      menu.hide();
       kills = 0;
       playTime = 0;
       respawn();
@@ -147,7 +176,7 @@ async function main(): Promise<void> {
     },
     resume: () => {
       gameState = 'playing';
-      menu.show('none');
+      menu.hide();
       input.allowLock = true;
       input.lock();
     },
@@ -155,12 +184,9 @@ async function main(): Promise<void> {
       gameState = 'menu';
       input.allowLock = false;
       document.exitPointerLock();
-      menu.show('home');
+      menu.showMenu('gioca');
     },
-    openArsenal: () => {
-      menu.show('none');
-      void arsenal.open();
-    },
+    openArsenal: () => void arsenal.open(),
     faction: (f) => setFaction(f),
     changed: (kind) => {
       saveSettings(settings);
@@ -176,14 +202,40 @@ async function main(): Promise<void> {
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement && gameState === 'playing' && !arsenal.isOpen) {
       gameState = 'paused';
-      menu.show('pause');
+      menu.showPause();
     }
   });
   // trascinando nel menu, il soldato della lobby ruota
   window.addEventListener('mousemove', (e) => {
-    if (gameState === 'menu' && menu.screen === 'home' && e.buttons === 1) lobby.rotateBy(e.movementX);
+    if (gameState === 'menu' && menu.screen === 'menu' && !arsenal.isOpen && e.buttons === 1 && e.clientX > window.innerWidth * 0.55) lobby.rotateBy(e.movementX);
   });
   let menuAngle = 0;
+
+  // immagini delle schede delle modalità: tre inquadrature della mappa vera
+  const capture = (pos: [number, number, number], target: [number, number, number]): string => {
+    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 3000);
+    cam.position.set(...pos);
+    cam.lookAt(...target);
+    const w = renderer.domElement.width;
+    const h = Math.round(w * (9 / 16));
+    renderer.setViewport(0, 0, w / renderer.getPixelRatio(), h / renderer.getPixelRatio());
+    renderer.render(scene, cam);
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 270;
+    c.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, 480, 270);
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    return c.toDataURL('image/jpeg', 0.85);
+  };
+  if (mapId === 'normandia') {
+    setTimeout(() => {
+      menu.setTileImages({
+        poligono: capture([-14, 3.5, 60], [2, 7, 18]),
+        br: capture([48, 34, 4], [0, 6, -34]),
+        storia: capture([4, 2.5, 86], [-4, 2, 50]),
+      });
+    }, 1500);
+  }
 
   const spawns = map.spawns ?? [{ pos: map.spawn, yaw: map.spawnYaw }];
   let spawnIndex = 0;
@@ -222,6 +274,7 @@ async function main(): Promise<void> {
 
   let accumulator = 0;
   let last = performance.now();
+  loading(1, 'Pronto');
 
   const frame = (now: number) => {
     // limitato tra 0 e 0.25 s: il primo timestamp può essere prima di `last`, e dopo una pausa evitiamo la "spirale"
@@ -239,10 +292,15 @@ async function main(): Promise<void> {
       arsenal.toggle();
       if (!arsenal.isOpen && gameState === 'playing') input.lock();
     }
-    if (input.consumePressed('Escape') && arsenal.isOpen) {
-      arsenal.close();
-      if (gameState === 'menu') menu.show('home');
-      else if (gameState === 'playing') input.lock();
+    if (input.consumePressed('Escape')) {
+      if (arsenal.isOpen) {
+        arsenal.close();
+        if (gameState === 'playing') input.lock();
+      } else if (!menu.back() && gameState === 'paused') {
+        menu.hide();
+        gameState = 'playing';
+        input.lock();
+      }
     }
     if (input.consumePressed('KeyK')) respawn();
     weapons.handleKeys(input);
