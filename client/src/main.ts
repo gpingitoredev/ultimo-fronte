@@ -171,6 +171,7 @@ async function main(): Promise<void> {
   let deadTime = -1;
   const battle = new Battle(scene, physics, map, settings.movement, effects, sfx, {
     playerHit: (dmg, from, zone) => {
+      if (!zone) addShake(Math.min(0.6, 0.15 + dmg / 80));
       const yawTo = Math.atan2(-(from.x - state.pos.x), -(from.z - state.pos.z));
       let rel = (yawTo - input.yaw) % (Math.PI * 2);
       if (rel > Math.PI) rel -= Math.PI * 2;
@@ -199,9 +200,11 @@ async function main(): Promise<void> {
     targets.group.visible = true;
     weapons.targets = targets;
     gameHud.setZone(null);
+    gameHud.clearFeed();
   };
   const startBattle = async () => {
     results.hide();
+    gameHud.clearFeed();
     menu.hide();
     mode = 'br';
     targets.group.visible = false;
@@ -272,7 +275,10 @@ async function main(): Promise<void> {
   input.allowLock = false;
   weapons.onFire = (def, eye) => {
     if (mode === 'br') battle.playerFired(def, eye);
+    // ogni colpo dà una piccola scossa, più forte per le armi pesanti
+    addShake(Math.min(0.35, 0.03 + def.recoil.pitch * 0.025 + (def.pellets > 1 ? 0.12 : 0)));
   };
+  battle.onShake = (a) => addShake(a);
   weapons.onKill = (head, weaponName) => {
     if (mode === 'br') return; // nel battle royale il registro arriva dagli eventi della partita
     kills++;
@@ -292,6 +298,9 @@ async function main(): Promise<void> {
   let menuAngle = 0;
   // "sensazione" della telecamera: oscillazione del passo, inclinazioni, atterraggi
   const feel = { phase: 0, roll: 0, landY: 0, landV: 0, wasGrounded: true, fallV: 0, bobAmp: 0 };
+  // scossoni della visuale ("trauma" 0..1 che si spegne; l'ampiezza cresce col quadrato)
+  const shake = { trauma: 0, t: 0 };
+  const addShake = (a: number) => (shake.trauma = Math.min(1, shake.trauma + a));
 
   // immagini delle schede delle modalità: tre inquadrature della mappa vera
   const capture = (pos: [number, number, number], target: [number, number, number]): string => {
@@ -340,7 +349,6 @@ async function main(): Promise<void> {
   const sunDir = env?.sunDir ?? new THREE.Vector3(-0.6, 0.5, 0.4).normalize();
   const eyePos = new THREE.Vector3();
   const vel = new THREE.Vector3();
-  const camRight = new THREE.Vector3();
 
   window.addEventListener('resize', () => {
     post.resize();
@@ -409,8 +417,7 @@ async function main(): Promise<void> {
       curPos.set(state.pos.x, state.pos.y, state.pos.z);
       // battle royale: la partita va avanti solo mentre si gioca (in pausa si ferma tutto)
       if (mode === 'br' && battle.active && (gameState === 'playing' || gameState === 'over')) {
-        camRight.set(Math.cos(input.yaw), 0, -Math.sin(input.yaw));
-        battle.fixedStep(FIXED_DT, state, input.yaw, input.pitch, camera.position, camRight);
+        battle.fixedStep(FIXED_DT, state, input.yaw, input.pitch, camera.position);
       }
 
       eyePos.set(state.pos.x, state.pos.y + eye, state.pos.z);
@@ -471,7 +478,10 @@ async function main(): Promise<void> {
       const bobX = Math.cos(feel.phase) * 0.018 * feel.bobAmp;
       // atterraggio: la visuale "cede" e risale come una molla
       if (!state.grounded) feel.fallV = Math.max(feel.fallV, -state.vel.y);
-      if (state.grounded && !feel.wasGrounded && feel.fallV > 3) feel.landV -= Math.min(2.4, feel.fallV * 0.14);
+      if (state.grounded && !feel.wasGrounded && feel.fallV > 3) {
+        feel.landV -= Math.min(2.4, feel.fallV * 0.14);
+        if (feel.fallV > 9) addShake(Math.min(0.4, (feel.fallV - 9) * 0.05));
+      }
       if (state.grounded) feel.fallV = 0;
       feel.wasGrounded = state.grounded;
       const k1 = 180, c1 = 18;
@@ -489,10 +499,23 @@ async function main(): Promise<void> {
         const k = Math.min(1, deadTime / 3);
         camera.position.y += k * k * (3 - 2 * k) * 6;
       }
+      // scossa: rumore morbido (somma di sinusoidi), mirando molto più contenuta
+      shake.t += dt;
+      shake.trauma = Math.max(0, shake.trauma - dt * 1.4);
+      const sh = shake.trauma * shake.trauma * settings.view.cameraMotion * (1 - 0.6 * weapons.ads);
+      const n = (f: number, o: number) => Math.sin(shake.t * f + o) * 0.6 + Math.sin(shake.t * f * 2.3 + o * 1.7) * 0.4;
+      const shPitch = n(31, 0.3) * 0.022 * sh;
+      const shYaw = n(27, 2.1) * 0.022 * sh;
+      const shRoll = n(23, 4.2) * 0.035 * sh;
       const recoil = weapons.recoil;
-      camera.rotation.set(input.pitch + recoil.pitch + feel.landY * 0.04 * cm, input.yaw + recoil.yaw, feel.roll * cm);
+      camera.rotation.set(input.pitch + recoil.pitch + feel.landY * 0.04 * cm + shPitch, input.yaw + recoil.yaw + shYaw, feel.roll * cm + shRoll);
     }
     camera.updateMatrixWorld();
+    // chi ascolta è la telecamera: i suoni arrivano dalla loro direzione
+    {
+      const e = camera.matrixWorld.elements;
+      sfx.setListener(camera.position, { x: -e[8]!, y: -e[9]!, z: -e[10]! }, { x: e[4]!, y: e[5]!, z: e[6]! });
+    }
 
     env?.update(camera.position);
     particles?.update(dt, camera.position);

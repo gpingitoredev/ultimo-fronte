@@ -160,6 +160,11 @@ export class GameHud {
     while (this.feed.children.length > 5) this.feed.lastElementChild?.remove();
   }
 
+  /** Svuota il registro delle uccisioni (cambio di modalità). */
+  clearFeed(): void {
+    this.feed.innerHTML = '';
+  }
+
   setZone(z: HudZone | null): void {
     this.zone = z;
   }

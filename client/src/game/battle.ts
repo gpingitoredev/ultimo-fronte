@@ -25,6 +25,7 @@ import type { Sfx } from '../audio/sfx';
 import type { ShootTargets } from '../weapons/controller';
 import type { Effects } from '../weapons/effects';
 import { BotView } from './botView';
+import { surfaceAt } from './footsteps';
 import { ZoneView } from './zoneView';
 
 export const PLAYER_ID = 1;
@@ -59,6 +60,12 @@ export class Battle implements ShootTargets {
   private readonly tracers = new Map<number, { t: number; last: THREE.Vector3 }>();
   private lastStage = '';
   private ended = false;
+  /** metri percorsi da ogni soldato dall'ultimo passo (per i passi dei bot) */
+  private readonly strides = new Map<number, number>();
+  /** proiettili che ci sono già passati vicino */
+  private readonly whizzed = new Set<number>();
+  /** "scossa" da applicare alla visuale (colpi vicini, impatti) */
+  onShake: ((amount: number) => void) | null = null;
 
   constructor(
     scene: THREE.Scene,
@@ -163,7 +170,7 @@ export class Battle implements ShootTargets {
   }
 
   /** Un passo a 60 Hz. */
-  fixedStep(dt: number, playerMove: MoveState, yaw: number, pitch: number, listener: THREE.Vector3, camRight: THREE.Vector3): void {
+  fixedStep(dt: number, playerMove: MoveState, yaw: number, pitch: number, listener: THREE.Vector3): void {
     const m = this.match;
     if (!m) return;
     m.syncExternal(PLAYER_ID, playerMove, yaw, pitch);
@@ -181,8 +188,8 @@ export class Battle implements ShootTargets {
           const muzzle = this.view.shot(e.shooter);
           const at = new THREE.Vector3(e.origin.x, e.origin.y, e.origin.z);
           const dist = at.distanceTo(listener);
-          const pan = at.clone().sub(listener).normalize().dot(camRight);
-          this.sfx.shot(e.def.sound.kind, e.def.sound.pitch, e.def.sound.volume, dist, pan * 0.8);
+          this.sfx.shotAt(e.def.sound.kind, e.def.sound.pitch, e.def.sound.volume, muzzle ?? at);
+          if (dist < 6) this.onShake?.(0.15 * (1 - dist / 6));
           if (muzzle && dist < 90) this.fx.flashLight(muzzle, e.def.flash * 0.6);
           if (muzzle && dist < 150) {
             for (const b of e.bullets) {
@@ -196,7 +203,9 @@ export class Battle implements ShootTargets {
           const p = new THREE.Vector3(e.point.x, e.point.y, e.point.z);
           const d = p.distanceTo(listener);
           if (d < 70) this.fx.impact(p, new THREE.Vector3(e.normal.x, e.normal.y, e.normal.z), e.surface);
-          if (d < 40) this.sfx.impact(e.surface, d);
+          this.sfx.impactAt(e.surface, p);
+          // colpi che arrivano a un passo da noi: la visuale sobbalza
+          if (d < 3 && e.bullet.owner !== PLAYER_ID) this.onShake?.(0.25 * (1 - d / 3));
           break;
         }
         case 'hit': {
@@ -209,9 +218,12 @@ export class Battle implements ShootTargets {
           }
           break;
         }
-        case 'reload':
+        case 'reload': {
           this.view.reload(e.soldier);
+          const s = m.get(e.soldier);
+          if (s) this.sfx.reloadAt({ x: s.move.pos.x, y: s.move.pos.y + 1.2, z: s.move.pos.z });
           break;
+        }
         case 'kill': {
           const v = m.get(e.victim)!;
           const a = m.get(e.attacker);
@@ -237,6 +249,43 @@ export class Battle implements ShootTargets {
       }
     }
     m.events.length = 0;
+
+    // proiettili che passano vicino alla testa: schiocco
+    const me = m.get(PLAYER_ID);
+    if (me?.alive) {
+      const head = { x: me.move.pos.x, y: me.move.pos.y + 1.55, z: me.move.pos.z };
+      for (const b of m.bullets) {
+        if (b.owner === PLAYER_ID || this.whizzed.has(b.id)) continue;
+        // tratto percorso in questo passo: dalla posizione precedente a quella attuale
+        const ax = b.pos.x - b.vel.x * dt, ay = b.pos.y - b.vel.y * dt, az = b.pos.z - b.vel.z * dt;
+        const dx = b.pos.x - ax, dy = b.pos.y - ay, dz = b.pos.z - az;
+        const len2 = dx * dx + dy * dy + dz * dz || 1;
+        const k = Math.max(0, Math.min(1, ((head.x - ax) * dx + (head.y - ay) * dy + (head.z - az) * dz) / len2));
+        const c = { x: ax + dx * k, y: ay + dy * k, z: az + dz * k };
+        const dist = Math.hypot(c.x - head.x, c.y - head.y, c.z - head.z);
+        if (dist < 2.2) {
+          this.whizzed.add(b.id);
+          this.sfx.flyby(c, 1 - dist / 2.2);
+          this.onShake?.(0.08 * (1 - dist / 2.2));
+        }
+      }
+      if (this.whizzed.size > 400) this.whizzed.clear();
+    }
+
+    // passi dei bot: un passo ogni falcata percorsa a terra
+    for (const s of m.soldiers) {
+      if (!s.bot || !s.alive || !s.move.grounded || s.move.sliding) continue;
+      const sp = Math.hypot(s.move.vel.x, s.move.vel.z);
+      if (sp < 0.5) continue;
+      const acc = (this.strides.get(s.id) ?? 0) + sp * dt;
+      const stride = s.move.crouching ? 0.9 : sp > 6.5 ? 2.2 : 1.6;
+      if (acc >= stride) {
+        const p = s.move.pos;
+        const vol = s.move.crouching ? 0.15 : 0.35 + 0.3 * Math.min(1, sp / 8.5);
+        this.sfx.stepAt(surfaceAt(this.map, p.x, p.y, p.z), { x: p.x, y: p.y + 0.1, z: p.z }, vol);
+        this.strides.set(s.id, acc - stride);
+      } else this.strides.set(s.id, acc);
+    }
 
     // traccianti dei bot: seguono i proiettili finché esistono
     if (this.tracers.size) {

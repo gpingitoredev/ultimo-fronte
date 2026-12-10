@@ -148,6 +148,11 @@ export class Viewmodel {
   private swayY = 0;
   private bobPhase = 0;
   private slideT = 0;
+  /** 0..1: arma abbassata nella corsa */
+  private sprintT = 0;
+  private runFor = 0;
+  private sinceShot = 9;
+  private kickRoll = 0;
   private wasGrounded = true;
   private time = 0;
 
@@ -211,6 +216,9 @@ export class Viewmodel {
     const r = this.def.recoil;
     this.kick.v += r.kickBack * 30;
     this.kickRot.v += r.pitch * 0.09;
+    this.sinceShot = 0;
+    // un poco di rotazione casuale a ogni colpo: il rinculo non è mai identico
+    this.kickRoll += (Math.random() * 2 - 1) * r.pitch * 0.012;
     this.kickSide = (Math.random() * 2 - 1) * r.yaw * 0.01;
     this.flashTime = 0.045;
     this.flash.material.rotation = Math.random() * Math.PI * 2;
@@ -258,7 +266,20 @@ export class Viewmodel {
     const breath = Math.sin(this.time * 1.6);
     pos.y += breath * 0.0018 * (1 - 0.7 * a);
     if (st.grounded && st.moving > 0.05 && !st.sliding) this.bobPhase += dt * (6 + 5 * Math.min(1, st.moving));
-    const bobAmt = Math.min(1, st.moving) * (st.grounded && !st.sliding ? 1 : 0.2) * (1 - 0.88 * a);
+    // corsa prolungata senza sparare né mirare: l'arma si abbassa e si inclina (torna su di scatto)
+    this.sinceShot += dt;
+    const running = st.moving > 0.85 && st.grounded && !st.sliding && a < 0.05 && st.reload === null && st.draw >= 1;
+    this.runFor = running ? this.runFor + dt : 0;
+    const wantSprint = this.runFor > 0.35 && this.sinceShot > 0.4 ? 1 : 0;
+    this.sprintT += (wantSprint - this.sprintT) * (1 - Math.exp(-dt * (wantSprint ? 6 : 18)));
+    const sp = this.sprintT * this.sprintT * (3 - 2 * this.sprintT);
+    rx -= 0.26 * sp;
+    ry += 0.3 * sp;
+    rz += 0.22 * sp;
+    pos.x += 0.01 * sp;
+    pos.y -= 0.035 * sp;
+    pos.z += 0.02 * sp;
+    const bobAmt = Math.min(1, st.moving) * (st.grounded && !st.sliding ? 1 + 0.7 * sp : 0.2) * (1 - 0.88 * a);
     pos.x += Math.sin(this.bobPhase) * 0.012 * bobAmt;
     pos.y += -Math.abs(Math.cos(this.bobPhase)) * 0.01 * bobAmt;
     rz += Math.sin(this.bobPhase) * 0.02 * bobAmt;
@@ -290,6 +311,8 @@ export class Viewmodel {
     pos.z += this.kick.step(dt) * kickMul;
     rx += this.kickRot.step(dt) * kickMul;
     ry += this.kickSide * this.kick.x * 10;
+    this.kickRoll *= Math.exp(-dt * 9);
+    rz += this.kickRoll * kickMul;
 
     // --- ricarica: arma inclinata e abbassata, mano sinistra al caricatore
     const lBase = v3(this.meta.support).add(this.lOffset);

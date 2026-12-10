@@ -207,6 +207,8 @@ export class WeaponController {
         this.bullets.push({ b, tracer });
       }
       this.sfx.shot(d.sound.kind, d.sound.pitch, d.sound.volume);
+      // caricatore quasi vuoto: un "tic" metallico a ogni colpo per avvisare
+      if (w.ammo > 0 && w.ammo <= Math.max(2, Math.ceil(d.magazine * 0.2))) this.sfx.lowAmmo(w.ammo / Math.max(1, d.magazine * 0.2));
       this.onFire?.(d, { x: c.eye.x, y: c.eye.y, z: c.eye.z });
       this.vm.onShot();
       this.fx.flashLight(this.muzzleWorld, d.flash);

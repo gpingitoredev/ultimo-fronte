@@ -224,6 +224,193 @@ export class Sfx {
     return g;
   }
 
+  // ------------------------------------------------------------ audio nello spazio
+
+  /** Posizione e orientamento di chi ascolta (la telecamera): da chiamare a ogni fotogramma. */
+  setListener(pos: { x: number; y: number; z: number }, fwd: { x: number; y: number; z: number }, up: { x: number; y: number; z: number }): void {
+    this.listenerPos = { ...pos };
+    if (!this.ctx) return;
+    const l = this.ctx.listener;
+    const t = this.ctx.currentTime;
+    if (l.positionX) {
+      l.positionX.setTargetAtTime(pos.x, t, 0.01);
+      l.positionY.setTargetAtTime(pos.y, t, 0.01);
+      l.positionZ.setTargetAtTime(pos.z, t, 0.01);
+      l.forwardX.setTargetAtTime(fwd.x, t, 0.01);
+      l.forwardY.setTargetAtTime(fwd.y, t, 0.01);
+      l.forwardZ.setTargetAtTime(fwd.z, t, 0.01);
+      l.upX.setTargetAtTime(up.x, t, 0.01);
+      l.upY.setTargetAtTime(up.y, t, 0.01);
+      l.upZ.setTargetAtTime(up.z, t, 0.01);
+    } else {
+      l.setPosition(pos.x, pos.y, pos.z);
+      l.setOrientation(fwd.x, fwd.y, fwd.z, up.x, up.y, up.z);
+    }
+  }
+
+  private listenerPos = { x: 0, y: 0, z: 0 };
+
+  /** Distanza da chi ascolta. */
+  distanceTo(p: { x: number; y: number; z: number }): number {
+    const l = this.listenerPos;
+    return Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z);
+  }
+
+  /**
+   * Uscita "nello spazio": il suono arriva dalla sua posizione (HRTF: si capisce anche se è
+   * davanti, dietro, sopra). L'attenuazione con la distanza la decide chi chiama, così ogni
+   * suono può avere la sua (uno sparo si sente lontano, un passo no).
+   */
+  private out3d(volume: number, p: { x: number; y: number; z: number }): AudioNode | null {
+    if (!this.ctx || !this.ready) return null;
+    this.master.gain.value = this.settings.sfxVolume;
+    const g = this.ctx.createGain();
+    g.gain.value = volume;
+    const pan = this.ctx.createPanner();
+    pan.panningModel = 'HRTF';
+    pan.distanceModel = 'linear';
+    pan.refDistance = 1;
+    pan.maxDistance = 10000;
+    pan.rolloffFactor = 0; // attenuazione gestita a mano
+    if (pan.positionX) {
+      pan.positionX.value = p.x;
+      pan.positionY.value = p.y;
+      pan.positionZ.value = p.z;
+    } else pan.setPosition(p.x, p.y, p.z);
+    g.connect(pan).connect(this.master);
+    return g;
+  }
+
+  /**
+   * Sparo di qualcun altro, dal punto in cui avviene. Arriva in ritardo (velocità del suono),
+   * vicino è secco e pieno, lontano diventa cupo e con l'eco.
+   */
+  shotAt(kind: SoundKind, pitch: number, volume: number, at: { x: number; y: number; z: number }): void {
+    if (!this.ctx || !this.ready) return;
+    const ctx = this.ctx;
+    const d = this.distanceTo(at);
+    const delay = d / 343;
+    const h = HYBRID[kind];
+    const pool = this.samples?.[h.sample] ?? [];
+    const loud = kind === 'sniper' || kind === 'dmr' || kind === 'shotgun' ? 1.25 : kind === 'pistol' || kind === 'smg' ? 0.85 : 1;
+    const att = (1 / (1 + d / 18)) * loud;
+    const out = this.out3d(volume * 0.75 * att, at);
+    if (!out) return;
+    const t = ctx.currentTime + delay;
+    const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
+    const buf = pool.length ? pick(pool) : this.shots.get(kind)?.[0];
+    if (!buf) return;
+    const vary = pitch * (0.95 + Math.random() * 0.1);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = h.rate * vary * (d > 80 ? 0.92 : 1);
+    // l'aria si "mangia" gli acuti con la distanza
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = Math.max(700, 16000 / (1 + d / 25));
+    src.connect(lp).connect(out);
+    // eco: sempre più presente con la distanza
+    const wet = ctx.createGain();
+    wet.gain.value = Math.min(0.9, 0.12 + d / 120);
+    lp.connect(wet).connect(this.reverb);
+    // corpo sintetico per i calibri grossi da vicino
+    if (h.synthVol > 0 && d < 60) {
+      const syn = ctx.createBufferSource();
+      syn.buffer = pick(this.shots.get(kind) ?? [buf]);
+      syn.playbackRate.value = vary;
+      const sg = ctx.createGain();
+      sg.gain.value = h.synthVol * 0.8;
+      const sl = ctx.createBiquadFilter();
+      sl.type = 'lowpass';
+      sl.frequency.value = 900;
+      syn.connect(sl).connect(sg).connect(out);
+      syn.start(t);
+    }
+    src.start(t);
+  }
+
+  /** Proiettile che passa vicino alla testa: lo "schiocco" supersonico e il fruscio. */
+  flyby(at: { x: number; y: number; z: number }, closeness: number): void {
+    if (!this.ctx || !this.ready) return;
+    const ctx = this.ctx;
+    const out = this.out3d(0.55 * closeness, at);
+    if (!out) return;
+    const t = ctx.currentTime;
+    // schiocco: rumore acutissimo, brevissimo
+    const crack = ctx.createBufferSource();
+    crack.buffer = this.noise;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2500;
+    const cg = ctx.createGain();
+    cg.gain.setValueAtTime(0, t);
+    cg.gain.linearRampToValueAtTime(1, t + 0.0015);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    crack.connect(hp).connect(cg).connect(out);
+    crack.start(t, Math.random(), 0.08);
+    // fruscio che sale e scende
+    const w = ctx.createBufferSource();
+    w.buffer = this.noise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2;
+    bp.frequency.setValueAtTime(1800, t);
+    bp.frequency.exponentialRampToValueAtTime(700, t + 0.18);
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(0, t);
+    wg.gain.linearRampToValueAtTime(0.35, t + 0.03);
+    wg.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    w.connect(bp).connect(wg).connect(out);
+    w.start(t, Math.random(), 0.25);
+  }
+
+  /** Passo di un altro soldato (con la superficie giusta). */
+  stepAt(surface: StepSurface, at: { x: number; y: number; z: number }, volume: number): void {
+    if (!this.ctx || !this.samples) return;
+    const d = this.distanceTo(at);
+    if (d > 40) return;
+    const s = this.samples;
+    const pool = surface === 'sand' ? s.stepSand : surface === 'dirt' ? (s.stepDirt.length ? s.stepDirt : s.stepSand) : s.stepConcrete;
+    if (!pool.length) return;
+    // i passi si spengono in fretta: oltre i 25-30 m quasi non si sentono
+    const att = Math.max(0, 1 - d / 40) ** 1.6;
+    const out = this.out3d(volume * 0.9 * att, at);
+    if (!out) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = pool[Math.floor(Math.random() * pool.length)]!;
+    src.playbackRate.value = (surface === 'wood' ? 0.85 : 1) * (0.9 + Math.random() * 0.2);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = Math.max(1200, 9000 - d * 220);
+    src.connect(lp).connect(out);
+    src.start();
+  }
+
+  /** Ricarica o armamento di un altro soldato (si sente solo da vicino: utile per capire che è scarico). */
+  reloadAt(at: { x: number; y: number; z: number }): void {
+    const c = this.samples?.cock ?? [];
+    if (!this.ctx || !c.length) return;
+    const d = this.distanceTo(at);
+    if (d > 22) return;
+    const out = this.out3d(0.6 * (1 - d / 22), at);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+    c.slice(0, 2).forEach((buf, i) => {
+      const src = this.ctx!.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 1.1;
+      src.connect(out);
+      src.start(t + 0.5 + i * 0.9);
+    });
+  }
+
+  /** Impatto vicino nello spazio. */
+  impactAt(surface: string, at: { x: number; y: number; z: number }): void {
+    const d = this.distanceTo(at);
+    if (d > 45) return;
+    this.impact(surface, d);
+  }
+
   /** Sparo. `distance` in metri (0 = il nostro). */
   shot(kind: SoundKind, pitch: number, volume: number, distance = 0, pan = 0): void {
     const list = this.shots.get(kind);
@@ -477,13 +664,25 @@ export class Sfx {
   dryFire(): void {
     this.tick(3500, 0.03, 0.5);
   }
-  /** Caricatore fuori. */
+  /** Caricatore fuori: il primo scatto metallico del tuo campione, più acuto e corto, e lo strappo. */
   magOut(): void {
+    const c = this.samples?.cock ?? [];
+    if (c.length) {
+      this.playSample(c[0]!, 1.45, 0.5);
+      this.tick(900, 0.08, 0.3, 0.05);
+      return;
+    }
     this.tick(1800, 0.05, 0.6);
     this.tick(900, 0.08, 0.4, 0.06);
   }
-  /** Caricatore dentro. */
+  /** Caricatore dentro: colpo secco (secondo scatto del campione, più grave) e aggancio. */
   magIn(): void {
+    const c = this.samples?.cock ?? [];
+    if (c.length) {
+      this.playSample(c[Math.min(1, c.length - 1)]!, 1.25, 0.75);
+      this.tick(2600, 0.03, 0.35, 0.03);
+      return;
+    }
     this.tick(1200, 0.06, 0.9);
     this.tick(2600, 0.03, 0.5, 0.02);
   }
@@ -560,6 +759,11 @@ export class Sfx {
     const v = Math.min(1, 0.35 + strength / 60);
     this.tick(140, 0.16, 0.7 * v, 0, 0.8, 'lowpass');
     this.tone(70, 0.22, 0.35 * v, 0, 'sine', 45);
+  }
+
+  /** Caricatore quasi vuoto: tic metallico, più acuto quando restano pochissimi colpi. */
+  lowAmmo(frac: number): void {
+    this.tone(2200 + (1 - frac) * 900, 0.05, 0.09, 0.03, 'triangle');
   }
 
   /** Avviso della zona (la zona inizia a stringersi). */
