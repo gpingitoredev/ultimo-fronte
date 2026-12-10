@@ -24,7 +24,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
-from soldier import anims, body, geo, render, rig  # noqa: E402
+from common import geo, render  # noqa: E402
+from soldier import anims, body, rig  # noqa: E402
 
 OUT_MODELS = ROOT / 'client' / 'public' / 'models' / 'soldiers'
 OUT_PREVIEW = ROOT / 'docs' / 'previews'

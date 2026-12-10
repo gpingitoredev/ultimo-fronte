@@ -7,7 +7,9 @@ personaggi low-poly classici.
 """
 from mathutils import Vector
 
-from . import geo, helmets
+from common import geo
+
+from . import helmets
 from .rig import BONES
 
 HEAD = {b[0]: Vector(b[2]) for b in BONES}

@@ -83,6 +83,22 @@ def cyl(p0, p1, r0, r1=None, segs=8, cap=True):
     return bm
 
 
+def prism(points_xz, y0, y1, offset=(0, 0, 0)):
+    """Poligono convesso nel piano XZ estruso lungo Y da y0 a y1 (es. timpani)."""
+    bm = bmesh.new()
+    ox, oy, oz = offset
+    front = [bm.verts.new((x + ox, y0 + oy, z + oz)) for x, z in points_xz]
+    back = [bm.verts.new((x + ox, y1 + oy, z + oz)) for x, z in points_xz]
+    n = len(points_xz)
+    bm.faces.new(front)
+    bm.faces.new(list(reversed(back)))
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((front[i], back[i], back[j], front[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
 def sphere(center, radii, segs=10, rings=7):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=rings, radius=1.0)
@@ -162,7 +178,7 @@ class Builder:
         self.verts, self.faces, self.face_mat, self.face_smooth, self.vert_bone = [], [], [], [], []
         self.materials = []
 
-    def add(self, bm, material, bone, smooth=False):
+    def add(self, bm, material, bone=None, smooth=False):
         if material not in self.materials:
             self.materials.append(material)
         mi = self.materials.index(material)
@@ -177,7 +193,11 @@ class Builder:
             self.face_smooth.append(smooth)
         bm.free()
 
-    def build(self, name):
+    def build(self, name, uv_tiles=None):
+        """
+        Crea l'oggetto. Se `uv_tiles` è dato ({nome materiale: metri per ripetizione}),
+        genera UV a proiezione "a scatola": la texture si ripete ogni N metri.
+        """
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata([tuple(v) for v in self.verts], [], self.faces)
         for m in self.materials:
@@ -185,11 +205,56 @@ class Builder:
         mesh.polygons.foreach_set('material_index', self.face_mat)
         mesh.polygons.foreach_set('use_smooth', self.face_smooth)
         mesh.update()
+        if uv_tiles is not None:
+            box_uv(mesh, [1.0 / uv_tiles.get(m.name, 2.0) for m in self.materials])
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         groups = {}
         for i, b in enumerate(self.vert_bone):
-            groups.setdefault(b, []).append(i)
+            if b is not None:
+                groups.setdefault(b, []).append(i)
         for b, idx in groups.items():
             obj.vertex_groups.new(name=b).add(idx, 1.0, 'REPLACE')
         return obj
+
+
+def box_uv(mesh, scale_per_material):
+    """UV a proiezione cubica: per ogni faccia si usa l'asse principale della normale."""
+    uv = mesh.uv_layers.new(name='UVMap')
+    verts = mesh.vertices
+    loops = mesh.loops
+    for poly in mesh.polygons:
+        n = poly.normal
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        s = scale_per_material[poly.material_index]
+        for li in poly.loop_indices:
+            co = verts[loops[li].vertex_index].co
+            if ax == 0:
+                u, v = (-co.y if n.x > 0 else co.y), co.z
+            elif ax == 1:
+                u, v = (co.x if n.y < 0 else -co.x), co.z
+            else:
+                u, v = co.x, (co.y if n.z > 0 else -co.y)
+            uv.data[li].uv = (u * s, v * s)
+
+
+def textured_material(name, color_png, roughness=0.9, normal_png=None, normal_strength=1.0, metallic=0.0):
+    """Materiale PBR con texture di colore (e normal map opzionale), esportabile in glTF."""
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(str(color_png), check_existing=True)
+    nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = roughness
+    bsdf.inputs['Metallic'].default_value = metallic
+    if normal_png:
+        ntex = nt.nodes.new('ShaderNodeTexImage')
+        ntex.image = bpy.data.images.load(str(normal_png), check_existing=True)
+        ntex.image.colorspace_settings.name = 'Non-Color'
+        nmap = nt.nodes.new('ShaderNodeNormalMap')
+        nmap.inputs['Strength'].default_value = normal_strength
+        nt.links.new(ntex.outputs['Color'], nmap.inputs['Color'])
+        nt.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
+    return mat

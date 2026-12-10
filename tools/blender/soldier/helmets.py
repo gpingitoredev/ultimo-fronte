@@ -9,7 +9,7 @@ che cambia con l'angolo (davanti / lati / dietro). Nessuna insegna o decalcomani
 """
 import math
 
-from . import geo
+from common import geo
 
 SEGS = 28
 

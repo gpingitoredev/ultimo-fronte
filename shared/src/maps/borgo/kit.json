@@ -1,0 +1,12 @@
+{
+  "_doc": "Misure del kit modulare del borgo (metri). Lette sia dagli script Blender sia dal gioco.",
+  "cell": 3.0,
+  "floorHeight": 3.0,
+  "wallThickness": 0.3,
+  "slabThickness": 0.25,
+  "window": { "width": 1.0, "sill": 0.95, "top": 2.15 },
+  "door": { "width": 1.2, "height": 2.3 },
+  "roofRisePerCell": 1.2,
+  "roofOverhang": 0.5,
+  "stairs": { "width": 1.2, "steps": 12 }
+}

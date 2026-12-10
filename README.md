@@ -36,6 +36,16 @@ Il comando crea `client/public/models/soldiers/{us,de,ru}.glb` (stesso scheletro
 idle, run, jump, slide, shoot, reload, death) e le anteprime in `docs/previews/`.
 Opzioni dopo `--`: `--static` (senza animazioni), `--no-export`, `--no-preview`.
 
+Il kit del borgo (moduli di muri, tetti, solai, scale e oggetti, con texture e collisioni) e il cielo:
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_borgo_modules.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_sky.py
+```
+Creano `client/public/models/borgo/modules.glb`, `client/public/textures/*.png`,
+`shared/src/maps/borgo/modules.colliders.json` (collisioni semplici, separate dalla grafica),
+`client/public/env/sky.hdr` e le anteprime `docs/previews/borgo_*.png`, `sky.png`.
+Le misure del kit (cella 3 m, piano 3 m, finestre, porte…) sono in `shared/src/maps/borgo/kit.json`.
+
 Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:5173/viewer.html
 
 ## Comandi di gioco
