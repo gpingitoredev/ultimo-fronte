@@ -78,5 +78,23 @@ K torna al punto di partenza · Esc libera il mouse.
 I parametri modificati dal pannello restano salvati nel browser; il pulsante
 "copia parametri movimento" li copia come JSON da incollare in `shared/src/config/movement.ts`.
 
+## Battle royale
+
+Dal menu: scheda **Battle royale**, con la difficoltà scelta sulla scheda (Recluta, Veterano, Eroe).
+12 soldati tutti contro tutti, l'ultimo in piedi vince; la zona si restringe in 5 fasi (circa 3 minuti)
+e fuori si perde vita, sempre più in fretta.
+
+La logica è tutta in `shared/src/br/` (girerà uguale sul server):
+
+- `zone.ts`: la zona, deterministica dato il seme;
+- `navgrid.ts`: griglia di navigazione (celle da 2 m ricavate dalla fisica della mappa, A* e percorsi "tirati");
+- `bot.ts`: il cervello dei bot. Usano gli stessi comandi del giocatore e non barano: vedono solo chi è in
+  linea di vista e nel campo visivo, impiegano tempo a notare chi è lontano o fermo, reagiscono con un
+  ritardo, la mira parte imprecisa e migliora, compensano il rinculo solo in parte;
+- `match.ts`: soldati, armi, proiettili, danni, eliminazioni, classifica, punti di partenza nascosti.
+
+Nel client: `game/battle.ts` (eventi → effetti, suoni, registro), `game/botView.ts` (bot animati),
+`game/zoneView.ts` (muro della zona), `ui/results.ts` (fine partita).
+
 ## Multiplayer LAN
 Verrà documentato alla tappa 8.

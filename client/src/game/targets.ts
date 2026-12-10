@@ -102,7 +102,7 @@ export class Targets {
 }
 
 /** Copia di un modello con scheletro (le ossa vanno ricollegate). */
-function cloneSkinned(src: THREE.Object3D): THREE.Object3D {
+export function cloneSkinned(src: THREE.Object3D): THREE.Object3D {
   const clone = src.clone(true);
   const srcBones = new Map<string, THREE.Bone>();
   const cloneBones = new Map<string, THREE.Bone>();

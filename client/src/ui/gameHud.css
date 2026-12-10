@@ -101,6 +101,7 @@
   position: absolute;
   top: 26px;
   left: 28px;
+  max-width: min(520px, 30vw);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -176,4 +177,72 @@
   to {
     opacity: 0.55;
   }
+}
+
+/* --- battle royale: zona, colpi subiti */
+.g-zone {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 14px;
+  background: var(--c-panel);
+  border-left: 3px solid var(--c-accent);
+  font: 600 13px var(--font-ui);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--c-text);
+  white-space: nowrap;
+}
+.g-zone span {
+  font: 600 20px var(--font-num);
+  color: var(--c-accent-2);
+  letter-spacing: 0.05em;
+}
+.g-zone.moving {
+  border-left-color: var(--c-danger);
+}
+.g-zone.out {
+  border-left-color: var(--c-danger);
+  background: rgba(120, 24, 12, 0.78);
+  animation: g-zone-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes g-zone-pulse {
+  to {
+    background: rgba(170, 36, 18, 0.85);
+  }
+}
+.g-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 52%, rgba(150, 14, 6, 0.55) 82%, rgba(120, 0, 0, 0.85) 100%);
+}
+.g-hurt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* arco rosso attorno al mirino che indica la direzione dei colpi */
+.g-arc {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 230px;
+  height: 230px;
+  border-radius: 50%;
+  border-top: 6px solid rgba(232, 60, 40, 0.95);
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  filter: drop-shadow(0 0 6px rgba(255, 40, 20, 0.8));
+  -webkit-mask: linear-gradient(90deg, transparent 30%, #000 42%, #000 58%, transparent 70%);
+  mask: linear-gradient(90deg, transparent 30%, #000 42%, #000 58%, transparent 70%);
+}
+.g-feed b.me {
+  color: var(--c-accent-2);
 }

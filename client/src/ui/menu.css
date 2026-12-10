@@ -594,3 +594,30 @@
     display: none;
   }
 }
+
+/* scelta della difficoltà sulla scheda del battle royale */
+.t-diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 10px;
+}
+.t-diff i {
+  padding: 4px 9px;
+  font: 600 11px var(--font-ui);
+  font-style: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--c-dim);
+  background: rgba(6, 8, 10, 0.72);
+  border: 1px solid var(--c-line);
+  cursor: pointer;
+}
+.t-diff i:hover {
+  color: var(--c-text);
+}
+.t-diff i.on {
+  color: #0b0d10;
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+}

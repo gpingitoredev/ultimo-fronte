@@ -16,11 +16,14 @@ import {
   stepBullet,
   tickWeapon,
   type Bullet,
+  type BulletTarget,
+  type HitZone,
+  type Vec3,
+  type WeaponDef,
   type PhysicsWorld,
   type WeaponState,
 } from '@uf/shared';
 import type { Sfx } from '../audio/sfx';
-import type { Targets } from '../game/targets';
 import type { WeaponHud } from '../ui/weaponHud';
 import type { Effects } from './effects';
 import { WEAPON_META, loadWeaponModel } from './models';
@@ -33,6 +36,12 @@ const smooth = (t: number) => {
   const c = Math.max(0, Math.min(1, t));
   return c * c * (3 - 2 * c);
 };
+
+/** Chi può essere colpito dai proiettili del giocatore (bersagli di prova o soldati della partita). */
+export interface ShootTargets {
+  bulletTargets(): BulletTarget[];
+  damage(id: number, amount: number, hit: { zone: HitZone; point: Vec3; weapon: string }): { killed: boolean } | null;
+}
 
 export interface TickContext {
   eye: THREE.Vector3;
@@ -66,6 +75,10 @@ export class WeaponController {
   private loading = 0;
   /** chiamato quando un bersaglio cade (per il registro e il contatore) */
   onKill: ((head: boolean, weaponName: string) => void) | null = null;
+  /** chiamato a ogni sparo del giocatore (per far sentire il rumore ai bot) */
+  onFire: ((def: WeaponDef, eye: Vec3) => void) | null = null;
+  /** con chi si scontrano i proiettili (si cambia a seconda della modalità) */
+  targets: ShootTargets | null;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -73,9 +86,11 @@ export class WeaponController {
     private readonly fx: Effects,
     private readonly sfx: Sfx,
     private readonly hud: WeaponHud,
-    private readonly targets: Targets | null,
+    targets: ShootTargets | null,
     private readonly physics: PhysicsWorld,
-  ) {}
+  ) {
+    this.targets = targets;
+  }
 
   async init(ids: readonly string[] = DEFAULT_LOADOUT): Promise<void> {
     for (const id of ids) this.slots.push(createWeaponState(getWeapon(id)));
@@ -109,6 +124,15 @@ export class WeaponController {
     // una ricarica interrotta va ricominciata
     w.reloading = 0;
     this.cycle = null;
+    void this.showActive();
+  }
+
+  /** Armi nuove e cariche (inizio partita): si riparte con la primaria in mano. */
+  refill(): void {
+    for (let i = 0; i < this.slots.length; i++) this.slots[i] = createWeaponState(this.slots[i]!.def);
+    this.active = 0;
+    this.cycle = null;
+    this.bullets.length = 0;
     void this.showActive();
   }
 
@@ -183,6 +207,7 @@ export class WeaponController {
         this.bullets.push({ b, tracer });
       }
       this.sfx.shot(d.sound.kind, d.sound.pitch, d.sound.volume);
+      this.onFire?.(d, { x: c.eye.x, y: c.eye.y, z: c.eye.z });
       this.vm.onShot();
       this.fx.flashLight(this.muzzleWorld, d.flash);
       if (d.mode === 'bolt' || d.mode === 'pump') {
@@ -209,7 +234,7 @@ export class WeaponController {
         this.fx.impact(p, new THREE.Vector3(res.hit.normal.x, res.hit.normal.y, res.hit.normal.z), res.hit.surface);
         this.sfx.impact(res.hit.surface, p.distanceTo(c.eye));
       } else if (res.kind === 'target' && this.targets) {
-        const r = this.targets.damage(res.targetId, res.damage);
+        const r = this.targets.damage(res.targetId, res.damage, { zone: res.zone, point: res.point, weapon: d.name });
         const p = new THREE.Vector3(res.point.x, res.point.y, res.point.z);
         const back = new THREE.Vector3(lb.b.vel.x, lb.b.vel.y, lb.b.vel.z).normalize().negate();
         this.fx.impact(p, back, 'flesh');

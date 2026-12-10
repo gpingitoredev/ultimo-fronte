@@ -26,6 +26,8 @@ import {
   type Vec3,
 } from '@uf/shared';
 import { Music } from './audio/music';
+import { Battle } from './game/battle';
+import { Results, type ResultData } from './ui/results';
 import { Sfx } from './audio/sfx';
 import { Footsteps } from './game/footsteps';
 import { Targets } from './game/targets';
@@ -159,17 +161,90 @@ async function main(): Promise<void> {
   };
   setFaction(settings.profile.faction);
 
-  // --- stati: menu → partita ⇄ pausa
-  type GameState = 'menu' | 'playing' | 'paused';
+  // --- stati: menu → partita ⇄ pausa; "over" = fine del battle royale (schermata dei risultati)
+  type GameState = 'menu' | 'playing' | 'paused' | 'over';
   let gameState: GameState = 'menu';
+  let mode: 'poligono' | 'br' = 'poligono';
   let kills = 0;
   let playTime = 0;
+  /** secondi dalla propria eliminazione (-1 = vivo) */
+  let deadTime = -1;
+  const battle = new Battle(scene, physics, map, settings.movement, effects, sfx, {
+    playerHit: (dmg, from, zone) => {
+      const yawTo = Math.atan2(-(from.x - state.pos.x), -(from.z - state.pos.z));
+      let rel = (yawTo - input.yaw) % (Math.PI * 2);
+      if (rel > Math.PI) rel -= Math.PI * 2;
+      if (rel < -Math.PI) rel += Math.PI * 2;
+      gameHud.hurt(zone ? null : -rel, dmg);
+    },
+    feed: (html) => gameHud.killFeed(html),
+    playerKill: () => kills++,
+    playerOut: (r: ResultData) => {
+      if (!r.won) deadTime = 0;
+      setTimeout(() => {
+        if (mode !== 'br' || !battle.active) return;
+        gameState = 'over';
+        input.allowLock = false;
+        document.exitPointerLock();
+        results.show(r);
+      }, r.won ? 1500 : 2600);
+    },
+    zoneShrinking: () => sfx.zoneAlarm(),
+  });
+  const leaveBattle = () => {
+    battle.stop();
+    results.hide();
+    mode = 'poligono';
+    deadTime = -1;
+    targets.group.visible = true;
+    weapons.targets = targets;
+    gameHud.setZone(null);
+  };
+  const startBattle = async () => {
+    results.hide();
+    menu.hide();
+    mode = 'br';
+    targets.group.visible = false;
+    weapons.targets = battle;
+    weapons.refill();
+    const sp = await battle.start({
+      difficulty: settings.profile.difficulty,
+      faction: settings.profile.faction,
+      name: settings.profile.name,
+      loadout: weapons.ids,
+    });
+    state = createMoveState(sp.pos);
+    input.yaw = sp.yaw;
+    input.pitch = 0;
+    prevPos.set(sp.pos.x, sp.pos.y, sp.pos.z);
+    curPos.copy(prevPos);
+    kills = 0;
+    playTime = 0;
+    deadTime = -1;
+    gameState = 'playing';
+    input.allowLock = true;
+    input.lock();
+  };
+  const results = new Results(document.body, {
+    again: () => void startBattle(),
+    menu: () => {
+      leaveBattle();
+      gameState = 'menu';
+      menu.showMenu('gioca');
+    },
+  });
   const menu = new Menu(document.body, settings, {
-    play: () => {
+    play: (m) => {
+      if (m === 'br') {
+        void startBattle();
+        return;
+      }
+      leaveBattle();
       gameState = 'playing';
       menu.hide();
       kills = 0;
       playTime = 0;
+      weapons.refill();
       respawn();
       input.allowLock = true;
       input.lock();
@@ -181,6 +256,7 @@ async function main(): Promise<void> {
       input.lock();
     },
     quitToMenu: () => {
+      leaveBattle();
       gameState = 'menu';
       input.allowLock = false;
       document.exitPointerLock();
@@ -194,7 +270,11 @@ async function main(): Promise<void> {
     },
   });
   input.allowLock = false;
+  weapons.onFire = (def, eye) => {
+    if (mode === 'br') battle.playerFired(def, eye);
+  };
   weapons.onKill = (head, weaponName) => {
+    if (mode === 'br') return; // nel battle royale il registro arriva dagli eventi della partita
     kills++;
     gameHud.killFeed(`<b>${settings.profile.name}</b> ha abbattuto un bersaglio · ${weaponName}${head ? ' · colpo alla testa' : ''}`);
   };
@@ -260,6 +340,7 @@ async function main(): Promise<void> {
   const sunDir = env?.sunDir ?? new THREE.Vector3(-0.6, 0.5, 0.4).normalize();
   const eyePos = new THREE.Vector3();
   const vel = new THREE.Vector3();
+  const camRight = new THREE.Vector3();
 
   window.addEventListener('resize', () => {
     post.resize();
@@ -270,7 +351,7 @@ async function main(): Promise<void> {
   // Solo in sviluppo: accesso dalla console del browser per il debug.
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __uf: { get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, get gameState() { return gameState; } },
+      __uf: { battle, startBattle, get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, get gameState() { return gameState; } },
     });
   }
 
@@ -290,7 +371,8 @@ async function main(): Promise<void> {
         document.exitPointerLock();
       } else gui.hide();
     }
-    if (input.consumePressed('KeyB') && gameState !== 'menu') {
+    // nel battle royale le armi sono quelle con cui si parte: niente armeria a metà partita
+    if (input.consumePressed('KeyB') && gameState !== 'menu' && mode === 'poligono') {
       arsenal.toggle();
       if (!arsenal.isOpen && gameState === 'playing') input.lock();
     }
@@ -304,11 +386,13 @@ async function main(): Promise<void> {
         input.lock();
       }
     }
-    if (input.consumePressed('KeyK')) respawn();
+    if (input.consumePressed('KeyK') && mode === 'poligono') respawn();
     weapons.handleKeys(input);
 
     const w = weapons.current.def;
-    const playing = gameState === 'playing' && input.locked && !arsenal.isOpen;
+    const alive = mode !== 'br' || (battle.player?.alive ?? false);
+    const playing = gameState === 'playing' && input.locked && !arsenal.isOpen && alive;
+    if (deadTime >= 0) deadTime += dt;
     if (playing) playTime += dt;
 
     // --- Simulazione a passo fisso ---
@@ -321,8 +405,13 @@ async function main(): Promise<void> {
         : { ...raw, forward: 0, right: 0, jump: false, speedMul: w.moveMul };
       stepMovement(state, cmd, FIXED_DT, settings.movement, motor);
       footsteps.update(state, map, sfx, settings.movement.runSpeed);
-      if (state.pos.y < -30) respawn();
+      if (state.pos.y < -30 && mode === 'poligono') respawn();
       curPos.set(state.pos.x, state.pos.y, state.pos.z);
+      // battle royale: la partita va avanti solo mentre si gioca (in pausa si ferma tutto)
+      if (mode === 'br' && battle.active && (gameState === 'playing' || gameState === 'over')) {
+        camRight.set(Math.cos(input.yaw), 0, -Math.sin(input.yaw));
+        battle.fixedStep(FIXED_DT, state, input.yaw, input.pitch, camera.position, camRight);
+      }
 
       eyePos.set(state.pos.x, state.pos.y + eye, state.pos.z);
       vel.set(state.vel.x, state.vel.y, state.vel.z);
@@ -395,6 +484,11 @@ async function main(): Promise<void> {
       const right = new THREE.Vector3(Math.cos(input.yaw), 0, -Math.sin(input.yaw));
       camera.position.addScaledVector(right, bobX * cm);
       camera.position.y += (bobY + feel.landY * 0.12) * cm;
+      // eliminati: la visuale si solleva lentamente sopra il punto in cui si è caduti
+      if (deadTime >= 0) {
+        const k = Math.min(1, deadTime / 3);
+        camera.position.y += k * k * (3 - 2 * k) * 6;
+      }
       const recoil = weapons.recoil;
       camera.rotation.set(input.pitch + recoil.pitch + feel.landY * 0.04 * cm, input.yaw + recoil.yaw, feel.roll * cm);
     }
@@ -403,6 +497,11 @@ async function main(): Promise<void> {
     env?.update(camera.position);
     particles?.update(dt, camera.position);
     targets.update(dt);
+    if (mode === 'br') {
+      battle.frame(dt, alpha);
+      const m = battle.match;
+      gameHud.setZone(m ? { current: m.zone.current, next: m.zone.next, stage: m.zone.stage, timeLeft: m.zone.timeLeft, outside: m.zone.outside(state.pos.x, state.pos.z) } : null);
+    }
     const look = input.consumeLook();
     weapons.frameUpdate(dt, {
       moving: speed / settings.movement.runSpeed,
@@ -410,7 +509,7 @@ async function main(): Promise<void> {
       sliding: state.sliding,
       lookDX: look.dx,
       lookDY: look.dy,
-      visible: gameState === 'playing' && !arsenal.isOpen,
+      visible: gameState === 'playing' && !arsenal.isOpen && alive,
       sunDir,
     });
     effects.update(dt, camera);
@@ -420,9 +519,9 @@ async function main(): Promise<void> {
     music.update(dt);
     // la risacca si sente vicino alla spiaggia
     sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, (state.pos.z - 10) / 45)) : 0;
-    sfx.updateAmbience(dt, gameState === 'playing');
-    gameHud.setVisible(gameState === 'playing' && !arsenal.isOpen);
-    gameHud.update(dt, { x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: 100, shield: 0, kills, alive: null, time: playTime, showFps: settings.graphics.showFps });
+    sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
+    gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
+    gameHud.update(dt, { x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: mode === 'br' ? Math.max(0, battle.player?.health ?? 0) : 100, shield: 0, kills, alive: mode === 'br' ? battle.alive : null, time: playTime, showFps: settings.graphics.showFps });
 
     requestAnimationFrame(frame);
   };

@@ -7,6 +7,7 @@ import type { MapDef } from '../maps/mapDef.js';
 import { quatFromEulerXYZ } from '../maps/mapDef.js';
 import { vec3, type Vec3 } from '../math.js';
 import type { CharacterMotor, MotorResult } from '../movement.js';
+import type { NavProbe } from '../br/navgrid.js';
 
 let ready: Promise<void> | null = null;
 
@@ -132,6 +133,40 @@ export class PhysicsWorld {
       point: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t },
       normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
       surface: this.surfaces.get(hit.collider.handle) ?? 'stone',
+    };
+  }
+
+  /** true se il segmento a→b non tocca niente (personaggi esclusi). */
+  segmentClear(a: Vec3, b: Vec3): boolean {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-4) return true;
+    return this.raycast(a, { x: dx / len, y: dy / len, z: dz / len }, len) === null;
+  }
+
+  /**
+   * Interrogazioni per la griglia di navigazione dei bot:
+   * suolo piatto, spazio per stare in piedi, niente mare; passaggi liberi all'altezza
+   * delle ginocchia e del petto.
+   */
+  navProbe(seaLevel?: number): NavProbe {
+    const standShape = new RAPIER.Capsule(0.6, 0.3);
+    const ident = { x: 0, y: 0, z: 0, w: 1 };
+    const solid = (c: RAPIER.Collider) => !this.characterColliders.has(c.handle);
+    return {
+      ground: (x, z) => {
+        const hit = this.raycast({ x, y: 80, z }, { x: 0, y: -1, z: 0 }, 160);
+        if (!hit || hit.normal.y < 0.78) return null;
+        const y = hit.point.y;
+        if (seaLevel !== undefined && y < seaLevel - 0.35) return null;
+        // capsula di un soldato in piedi, sollevata dell'altezza di un gradino
+        const center = { x, y: y + 0.3 + 0.9, z };
+        const blocked = this.world.intersectionWithShape(center, ident, standShape, undefined, undefined, undefined, undefined, solid);
+        return blocked ? null : y;
+      },
+      clear: (ax, ay, az, bx, by, bz) =>
+        this.segmentClear({ x: ax, y: ay + 0.55, z: az }, { x: bx, y: by + 0.55, z: bz }) &&
+        this.segmentClear({ x: ax, y: ay + 1.3, z: az }, { x: bx, y: by + 1.3, z: bz }),
     };
   }
 

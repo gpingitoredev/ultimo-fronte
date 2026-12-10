@@ -25,8 +25,10 @@ export const DEFAULT_GRAPHICS: GraphicsSettings = { preset: 'medio', showFps: fa
 export interface ProfileSettings {
   name: string;
   faction: 'us' | 'de' | 'ru';
+  /** difficoltà dei bot nel battle royale */
+  difficulty: 'recluta' | 'veterano' | 'eroe';
 }
-export const DEFAULT_PROFILE: ProfileSettings = { name: 'Soldato', faction: 'us' };
+export const DEFAULT_PROFILE: ProfileSettings = { name: 'Soldato', faction: 'us', difficulty: 'veterano' };
 
 export interface AudioSettings {
   musicVolume: number;

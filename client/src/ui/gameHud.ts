@@ -6,7 +6,16 @@
  */
 import './theme.css';
 import './gameHud.css';
-import type { MapDef } from '@uf/shared';
+import type { Circle, MapDef } from '@uf/shared';
+
+export interface HudZone {
+  current: Circle;
+  next: Circle;
+  stage: 'wait' | 'shrink' | 'closed';
+  timeLeft: number;
+  /** metri fuori dalla zona (positivo = fuori) */
+  outside: number;
+}
 
 const MAP_PX = 512;
 
@@ -25,6 +34,12 @@ export class GameHud {
   private readonly feed: HTMLDivElement;
   private readonly fps: HTMLDivElement;
   private readonly half: number;
+  private readonly zoneEl: HTMLDivElement;
+  private readonly hurtEl: HTMLDivElement;
+  private readonly vignette: HTMLDivElement;
+  private zone: HudZone | null = null;
+  private hurtFlash = 0;
+  private readonly arcs: { el: HTMLDivElement; angle: number; life: number }[] = [];
   private frames = 0;
   private fpsTime = 0;
 
@@ -46,6 +61,9 @@ export class GameHud {
           <div class="g-bar g-shield"><div></div><span>0</span></div>
           <div class="g-bar g-health"><div></div><span>100</span></div>
         </div>
+        <div class="g-zone"><b></b><span></span></div>
+        <div class="g-hurt"></div>
+        <div class="g-vignette"></div>
         <div class="g-fps"></div>
       </div>`,
     );
@@ -62,6 +80,9 @@ export class GameHud {
     this.clock = q('.g-clock');
     this.feed = q('.g-feed');
     this.fps = q('.g-fps');
+    this.zoneEl = q('.g-zone');
+    this.hurtEl = q('.g-hurt');
+    this.vignette = q('.g-vignette');
     this.base = this.drawBase();
     this.buildCompass();
   }
@@ -139,6 +160,20 @@ export class GameHud {
     while (this.feed.children.length > 5) this.feed.lastElementChild?.remove();
   }
 
+  setZone(z: HudZone | null): void {
+    this.zone = z;
+  }
+
+  /** Colpo subito: arco rosso che indica da dove arriva (angolo rispetto alla visuale) e bordo rosso. */
+  hurt(angle: number | null, strength: number): void {
+    this.hurtFlash = Math.min(1, this.hurtFlash + 0.25 + strength / 60);
+    if (angle === null) return;
+    const el = document.createElement('div');
+    el.className = 'g-arc';
+    this.hurtEl.appendChild(el);
+    this.arcs.push({ el, angle, life: 1.2 });
+  }
+
   update(dt: number, s: { x: number; z: number; yaw: number; health: number; shield: number; kills: number; alive: number | null; time: number; showFps: boolean }): void {
     // vita e scudo
     this.hpBar.style.width = `${Math.max(0, s.health)}%`;
@@ -151,6 +186,33 @@ export class GameHud {
     this.alive.textContent = s.alive === null ? '—' : String(s.alive);
     const m = Math.floor(s.time / 60);
     this.clock.textContent = `${m}:${String(Math.floor(s.time % 60)).padStart(2, '0')}`;
+
+    // zona: avviso e tempo
+    const z = this.zone;
+    this.zoneEl.style.display = z ? '' : 'none';
+    if (z) {
+      const out = z.outside > 0;
+      const t = Math.max(0, Math.ceil(z.timeLeft));
+      const mmss = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+      (this.zoneEl.firstElementChild as HTMLElement).textContent = out ? 'Sei fuori dalla zona' : z.stage === 'shrink' ? 'La zona si restringe' : z.stage === 'closed' ? 'Zona chiusa' : 'Prossima zona tra';
+      (this.zoneEl.lastElementChild as HTMLElement).textContent = z.stage === 'closed' ? '' : mmss;
+      this.zoneEl.classList.toggle('out', out);
+      this.zoneEl.classList.toggle('moving', z.stage === 'shrink');
+    }
+    // bordo rosso: colpi subiti e fuori dalla zona
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.6);
+    const low = s.health < 35 ? (35 - s.health) / 35 : 0;
+    this.vignette.style.opacity = String(Math.min(1, this.hurtFlash + low * 0.5 + (z && z.outside > 0 ? 0.35 + 0.15 * Math.sin(performance.now() / 250) : 0)));
+    for (let i = this.arcs.length - 1; i >= 0; i--) {
+      const a = this.arcs[i]!;
+      a.life -= dt;
+      a.el.style.transform = `translate(-50%, -50%) rotate(${a.angle}rad)`;
+      a.el.style.opacity = String(Math.min(1, a.life * 1.5));
+      if (a.life <= 0) {
+        a.el.remove();
+        this.arcs.splice(i, 1);
+      }
+    }
 
     // bussola: 15° = 40 px; la striscia è ripetuta 3 volte per poter scorrere
     const heading = ((-s.yaw * 180) / Math.PI + 360) % 360; // yaw 0 = nord (-Z)
@@ -166,6 +228,31 @@ export class GameHud {
     g.fillStyle = '#2a2a22';
     g.fillRect(0, 0, W, W);
     g.drawImage(this.base, cx - span, cz - span, span * 2, span * 2, 0, 0, W, W);
+    // zona attuale (bordo rosso, fuori oscurato) e prossima (bordo bianco)
+    if (z) {
+      const k = W / (span * 2) * scale; // pixel della minimappa per metro
+      const px = (x: number) => W / 2 + (x - s.x) * k;
+      const pz = (zz: number) => W / 2 + (zz - s.z) * k;
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, W, W);
+      g.arc(px(z.current.x), pz(z.current.z), z.current.r * k, 0, Math.PI * 2, true);
+      g.fillStyle = 'rgba(160, 40, 20, 0.35)';
+      g.fill('evenodd');
+      g.lineWidth = 2;
+      g.strokeStyle = '#e8503a';
+      g.beginPath();
+      g.arc(px(z.current.x), pz(z.current.z), z.current.r * k, 0, Math.PI * 2);
+      g.stroke();
+      if (z.stage !== 'closed') {
+        g.setLineDash([5, 4]);
+        g.strokeStyle = 'rgba(255,255,255,0.85)';
+        g.beginPath();
+        g.arc(px(z.next.x), pz(z.next.z), Math.max(1, z.next.r * k), 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.restore();
+    }
     // freccia del giocatore
     g.save();
     g.translate(W / 2, W / 2);

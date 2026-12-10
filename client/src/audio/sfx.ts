@@ -554,4 +554,18 @@ export class Sfx {
     this.tone(head ? 1900 : 1300, 0.05, 0.25);
     if (kill) this.tone(head ? 2600 : 1800, 0.08, 0.25, 0.06);
   }
+
+  /** Colpito: botto sordo e un "fischio" breve. */
+  hurt(strength: number): void {
+    const v = Math.min(1, 0.35 + strength / 60);
+    this.tick(140, 0.16, 0.7 * v, 0, 0.8, 'lowpass');
+    this.tone(70, 0.22, 0.35 * v, 0, 'sine', 45);
+  }
+
+  /** Avviso della zona (la zona inizia a stringersi). */
+  zoneAlarm(): void {
+    this.tone(660, 0.16, 0.12, 0, 'triangle');
+    this.tone(520, 0.22, 0.12, 0.2, 'triangle');
+  }
+
 }

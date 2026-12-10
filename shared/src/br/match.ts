@@ -1,0 +1,342 @@
+/**
+ * Una partita battle royale: soldati (il giocatore e i bot), armi, proiettili, zona,
+ * eliminazioni e classifica. Tutti contro tutti, l'ultimo in piedi vince.
+ *
+ * È logica pura a passo fisso: oggi gira nel browser, nella tappa 8 girerà sul server
+ * (autoritativo) con gli stessi risultati. Il mondo fisico arriva da fuori (`MatchWorld`).
+ *
+ * Il giocatore umano è "esterno": il client simula il suo movimento e le sue armi e qui ne
+ * copia la posizione a ogni passo (`syncExternal`); i suoi colpi arrivano con `damage`.
+ */
+import { getWeapon, type WeaponDef } from '../config/weapons.js';
+import type { MovementParams } from '../config/movement.js';
+import { Rng } from '../maps/borgo/rng.js';
+import type { Vec3 } from '../math.js';
+import { createMoveState, eyeHeight, stepMovement, type CharacterMotor, type MoveState } from '../movement.js';
+import { fireBullet, stepBullet, type Bullet, type BulletTarget, type WorldHit } from '../weapons/ballistics.js';
+import type { HitZone } from '../weapons/hitbox.js';
+import { createWeaponState, tickWeapon, type WeaponState } from '../weapons/weaponState.js';
+import { BotBrain, SKILLS, type Difficulty } from './bot.js';
+import type { NavGrid } from './navgrid.js';
+import { Zone, type Circle } from './zone.js';
+
+export interface MatchWorld {
+  raycast(o: Vec3, d: Vec3, maxT: number): WorldHit | null;
+  clear(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean;
+  nav: NavGrid;
+  /** un "corpo" per le collisioni di un nuovo soldato */
+  makeMotor(): CharacterMotor & { dispose?(): void };
+  movement: MovementParams;
+}
+
+export interface SoldierInit {
+  id: number;
+  name: string;
+  faction: string;
+  /** null = giocatore umano */
+  bot: Difficulty | null;
+  loadout: string[];
+  pos: Vec3;
+  yaw: number;
+}
+
+export interface Soldier {
+  id: number;
+  name: string;
+  faction: string;
+  bot: BotBrain | null;
+  move: MoveState;
+  motor: (CharacterMotor & { dispose?(): void }) | null;
+  yaw: number;
+  pitch: number;
+  weapons: WeaponState[];
+  active: number;
+  /** 0..1, quanto sta mirando */
+  ads: number;
+  health: number;
+  alive: boolean;
+  kills: number;
+  /** posizione in classifica (1 = vincitore), 0 finché è in gioco */
+  place: number;
+  /** ultimo che lo ha colpito e quando (secondi di partita) */
+  lastHit: { by: number; at: number; from: Vec3 } | null;
+  /** spari sentiti in questo passo (posizioni dei tiratori) */
+  heard: Vec3[];
+  /** per l'animazione: ha sparato / ricarica / è in aria */
+  firedAt: number;
+}
+
+export type MatchEvent =
+  | { type: 'shot'; shooter: number; def: WeaponDef; origin: Vec3; bullets: Bullet[] }
+  | { type: 'impact'; point: Vec3; normal: Vec3; surface: string; bullet: Bullet }
+  | { type: 'hit'; victim: number; attacker: number; damage: number; zone: HitZone | 'zona'; point: Vec3; killed: boolean; from: Vec3 }
+  | { type: 'kill'; victim: number; attacker: number; weapon: string; head: boolean; place: number }
+  | { type: 'reload'; soldier: number; def: WeaponDef }
+  | { type: 'end'; winner: number };
+
+const ZONE_ATTACKER = -1;
+
+export class Match {
+  readonly soldiers: Soldier[] = [];
+  readonly zone: Zone;
+  readonly bullets: Bullet[] = [];
+  /** eventi del passo (il client li legge e li svuota) */
+  readonly events: MatchEvent[] = [];
+  time = 0;
+  winner: number | null = null;
+  private readonly rng: Rng;
+
+  constructor(
+    private readonly world: MatchWorld,
+    inits: SoldierInit[],
+    zoneStart: Circle,
+    seed: number,
+    zoneValid?: (x: number, z: number) => boolean,
+  ) {
+    this.rng = new Rng(seed);
+    this.zone = new Zone(zoneStart, seed ^ 0x5bd1e995, undefined, zoneValid);
+    for (const it of inits) {
+      const brain = it.bot ? new BotBrain(SKILLS[it.bot], new Rng(seed + it.id * 7919), it.id) : null;
+      if (brain) brain.yaw = it.yaw;
+      this.soldiers.push({
+        id: it.id,
+        name: it.name,
+        faction: it.faction,
+        bot: brain,
+        move: createMoveState(it.pos),
+        motor: it.bot ? world.makeMotor() : null,
+        yaw: it.yaw,
+        pitch: 0,
+        weapons: it.loadout.map((w) => createWeaponState(getWeapon(w))),
+        active: 0,
+        ads: 0,
+        health: 100,
+        alive: true,
+        kills: 0,
+        place: 0,
+        lastHit: null,
+        heard: [],
+        firedAt: -1,
+      });
+    }
+  }
+
+  get alive(): Soldier[] {
+    return this.soldiers.filter((s) => s.alive);
+  }
+
+  get(id: number): Soldier | undefined {
+    return this.soldiers.find((s) => s.id === id);
+  }
+
+  /** Copia lo stato del giocatore umano (simulato dal client). */
+  syncExternal(id: number, move: MoveState, yaw: number, pitch: number): void {
+    const s = this.get(id);
+    if (!s || !s.alive) return;
+    s.move = move;
+    s.yaw = yaw;
+    s.pitch = pitch;
+  }
+
+  /** Bersagli per i proiettili (soldati vivi). */
+  bulletTargets(): BulletTarget[] {
+    return this.alive.map((s) => ({ id: s.id, pose: { pos: s.move.pos, yaw: s.yaw, crouch: s.move.crouching ? 1 : 0 } }));
+  }
+
+  eye(s: Soldier): Vec3 {
+    return { x: s.move.pos.x, y: s.move.pos.y + eyeHeight(s.move, this.world.movement), z: s.move.pos.z };
+  }
+
+  /** Danno a un soldato. Ritorna se è stato eliminato. */
+  damage(victimId: number, amount: number, attackerId: number, zone: HitZone | 'zona', point: Vec3, weapon = ''): { killed: boolean } | null {
+    const v = this.get(victimId);
+    if (!v || !v.alive || this.winner !== null) return null;
+    v.health -= amount;
+    const a = this.get(attackerId);
+    const from = a ? { ...a.move.pos } : { ...point };
+    if (a) v.lastHit = { by: attackerId, at: this.time, from };
+    const killed = v.health <= 0;
+    this.events.push({ type: 'hit', victim: victimId, attacker: attackerId, damage: amount, zone, point, killed, from });
+    if (killed) this.kill(v, attackerId, weapon, zone === 'head');
+    return { killed };
+  }
+
+  private kill(v: Soldier, attackerId: number, weapon: string, head: boolean): void {
+    v.health = 0;
+    v.alive = false;
+    v.place = this.alive.length + 1;
+    v.motor?.dispose?.();
+    v.motor = null;
+    // chi muore per la zona o cadendo: il merito va all'ultimo che l'ha colpito (se recente)
+    let killer = attackerId;
+    if (killer === ZONE_ATTACKER && v.lastHit && this.time - v.lastHit.at < 10) killer = v.lastHit.by;
+    const k = this.get(killer);
+    if (k && k !== v) k.kills++;
+    this.events.push({ type: 'kill', victim: v.id, attacker: killer, weapon, head, place: v.place });
+    const left = this.alive;
+    if (left.length === 1 && this.winner === null) {
+      this.winner = left[0]!.id;
+      left[0]!.place = 1;
+      this.events.push({ type: 'end', winner: this.winner });
+    }
+  }
+
+  step(dt: number): void {
+    if (this.winner !== null) {
+      this.stepBullets(dt);
+      return;
+    }
+    this.time += dt;
+    this.zone.step(dt);
+
+    for (const s of this.soldiers) {
+      if (!s.alive || !s.bot || !s.motor) continue;
+      this.stepBot(s, dt);
+    }
+    this.stepBullets(dt);
+
+    // zona e cadute nel vuoto
+    for (const s of this.soldiers) {
+      if (!s.alive) continue;
+      if (s.move.pos.y < -30) {
+        this.damage(s.id, 999, ZONE_ATTACKER, 'zona', s.move.pos);
+        continue;
+      }
+      if (this.zone.outside(s.move.pos.x, s.move.pos.z) > 0) this.damage(s.id, this.zone.dps * dt, ZONE_ATTACKER, 'zona', s.move.pos, 'zona');
+    }
+    for (const s of this.soldiers) if (s.lastHit && this.time - s.lastHit.at > 2.5 && s.bot) s.lastHit = null;
+  }
+
+  private stepBot(s: Soldier, dt: number): void {
+    const brain = s.bot!;
+    const w = s.weapons[s.active]!;
+    const others = this.soldiers
+      .filter((o) => o.alive && o.id !== s.id)
+      .map((o) => ({ id: o.id, pos: o.move.pos, vel: o.move.vel, crouch: o.move.crouching ? 1 : 0 }));
+    const eye = this.eye(s);
+    const cmd = brain.think(
+      {
+        self: { id: s.id, pos: s.move.pos, vel: s.move.vel, eye, yaw: s.yaw, pitch: s.pitch, grounded: s.move.grounded, health: s.health },
+        others,
+        lineOfSight: (a, b) => this.lineOfSight(a, b),
+        zone: this.zone,
+        nav: this.world.nav,
+        clear: this.world.clear,
+        weapon: {
+          ammo: w.ammo,
+          magazine: w.def.magazine,
+          reserve: w.reserve,
+          reloading: w.reloading > 0,
+          range: w.def.range.zero,
+          auto: w.def.mode === 'auto',
+          rpm: w.def.rpm,
+          recoilPitch: w.recoilPitch,
+          recoilYaw: w.recoilYaw,
+          scope: w.def.ads.scope,
+        },
+        hurtBy: s.lastHit ? { id: s.lastHit.by, from: s.lastHit.from } : null,
+        heard: s.heard,
+      },
+      dt,
+    );
+    s.heard = [];
+    s.yaw = cmd.yaw;
+    s.pitch = cmd.pitch;
+
+    if (cmd.switchWeapon && s.weapons.length > 1) {
+      const next = (s.active + 1) % s.weapons.length;
+      if (s.weapons[next]!.ammo + s.weapons[next]!.reserve > 0) {
+        s.active = next;
+        s.weapons[next]!.drawing = s.weapons[next]!.def.drawTime;
+        s.weapons[next]!.reloading = 0;
+      }
+    }
+    const wd = s.weapons[s.active]!;
+    s.ads = Math.max(0, Math.min(1, s.ads + (cmd.ads ? 1 : -1) * (dt / wd.def.ads.time)));
+    stepMovement(s.move, { ...cmd.move, speedMul: (cmd.move.speedMul ?? 1) * wd.def.moveMul }, dt, this.world.movement, s.motor!);
+
+    const ev = tickWeapon(
+      wd,
+      { trigger: cmd.trigger, reload: cmd.reload, ads: s.ads, moveFrac: Math.hypot(s.move.vel.x, s.move.vel.z) / this.world.movement.runSpeed, grounded: s.move.grounded, yaw: cmd.yaw, pitch: cmd.pitch },
+      dt,
+      this.rng,
+    );
+    if (ev.reloadStarted) this.events.push({ type: 'reload', soldier: s.id, def: wd.def });
+    for (const shot of ev.shots) this.fire(s, wd.def, this.eye(s), shot.dirs, shot.tracer);
+  }
+
+  /** Registra uno sparo (anche del giocatore, per far sentire il rumore ai bot). */
+  fire(s: Soldier, def: WeaponDef, origin: Vec3, dirs: Vec3[], tracer: boolean): void {
+    const bullets = dirs.map((d) => fireBullet(def, s.id, origin, d, tracer));
+    if (s.bot) this.bullets.push(...bullets);
+    s.firedAt = this.time;
+    this.events.push({ type: 'shot', shooter: s.id, def, origin, bullets });
+    // chi è abbastanza vicino sente lo sparo
+    for (const o of this.soldiers) {
+      if (!o.alive || o === s || !o.bot) continue;
+      const d = Math.hypot(o.move.pos.x - origin.x, o.move.pos.z - origin.z);
+      if (d < (def.sound.kind === 'sniper' ? 120 : 70)) o.heard.push({ ...s.move.pos });
+    }
+  }
+
+  private stepBullets(dt: number): void {
+    const targets = this.bulletTargets();
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i]!;
+      const res = stepBullet(b, dt, (o, d, maxT) => this.world.raycast(o, d, maxT), targets);
+      if (!res) continue;
+      this.bullets.splice(i, 1);
+      if (res.kind === 'world') this.events.push({ type: 'impact', point: res.hit.point, normal: res.hit.normal, surface: res.hit.surface, bullet: b });
+      else if (res.kind === 'target') this.damage(res.targetId, res.damage, b.owner, res.zone, res.point, b.def.name);
+    }
+  }
+
+  lineOfSight(a: Vec3, b: Vec3): boolean {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-3) return true;
+    return this.world.raycast(a, { x: dx / len, y: dy / len, z: dz / len }, len) === null;
+  }
+
+  dispose(): void {
+    for (const s of this.soldiers) s.motor?.dispose?.();
+  }
+}
+
+/** Armi possibili per i bot (primarie), una a caso per ciascuno. */
+export function randomLoadout(rng: Rng, difficulty: Difficulty): string[] {
+  const primaries = [
+    'assaultrifle_2', 'assaultrifle_1', 'assaultrifle_3', 'assaultrifle_5', 'assaultrifle2_1', 'assaultrifle2_2', 'assaultrifle2_4',
+    'submachinegun_1', 'submachinegun_2', 'submachinegun_3', 'submachinegun_5', 'bullpup_1', 'bullpup_2',
+    'shotgun_1', 'shotgun_4', 'assaultrifle_4', 'assaultrifle2_3',
+    ...(difficulty === 'recluta' ? [] : ['sniperrifle_1', 'sniperrifle_6', 'sniperrifle_4']),
+  ];
+  const sidearms = ['pistol_1', 'pistol_2', 'pistol_3', 'revolver_5', 'revolver_1'];
+  return [rng.pick(primaries), rng.pick(sidearms)];
+}
+
+/**
+ * Punti di partenza sparsi: celle percorribili dentro `circle`, lontane almeno `minDist` tra loro
+ * e, se possibile, nascoste l'una all'altra (`visible` = c'è linea di vista tra due punti):
+ * così nessuno inizia la partita già sotto tiro.
+ */
+export function spreadSpawns(nav: NavGrid, n: number, rng: Rng, circle: Circle, minDist = 32, visible?: (a: Vec3, b: Vec3) => boolean): Vec3[] {
+  const cells = nav.walkable.filter((i) => {
+    const p = nav.point(i);
+    return Math.hypot(p.x - circle.x, p.z - circle.z) < circle.r;
+  });
+  const eye = (p: Vec3) => ({ x: p.x, y: p.y + 1.6, z: p.z });
+  const out: Vec3[] = [];
+  // prima con tutte le condizioni, poi allentandole se non ci si riesce
+  for (let pass = 0; out.length < n && pass < 12; pass++) {
+    const d = minDist * Math.pow(0.85, Math.max(0, pass - 3));
+    const hide = pass < 6 && visible;
+    for (let tries = 0; tries < 500 && out.length < n; tries++) {
+      const p = nav.point(cells[Math.floor(rng.next() * cells.length)]!);
+      if (!out.every((q) => Math.hypot(q.x - p.x, q.z - p.z) >= d)) continue;
+      if (hide && out.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 90 && visible(eye(p), eye(q)))) continue;
+      out.push({ x: p.x, y: p.y + 0.1, z: p.z });
+    }
+  }
+  return out;
+}

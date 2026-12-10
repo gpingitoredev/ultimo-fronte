@@ -1,0 +1,225 @@
+/**
+ * Come si vedono i soldati della partita (bot): modello della fazione, arma in mano,
+ * animazione scelta dal movimento (camminata, corsa, passi laterali, accovacciato, salto,
+ * scivolata, ricarica, morte) con dissolvenze tra un'animazione e l'altra, lampo alla volata.
+ *
+ * La simulazione va a 60 Hz; qui la posizione e la rotazione vengono interpolate tra gli
+ * ultimi due passi, così il movimento resta fluido a qualsiasi frequenza dello schermo.
+ */
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Soldier } from '@uf/shared';
+import { loadWeaponModel, v3, WEAPON_META } from '../weapons/models';
+import { attachWeapon } from './attachWeapon';
+import { cloneSkinned } from './targets';
+
+/** velocità (m/s) a cui ciascuna animazione di passo va a velocità normale */
+const CLIP_SPEED: Record<string, number> = { run: 8.5, walk: 3.4, strafe_l: 4.2, strafe_r: 4.2, crouch_walk: 3 };
+
+interface Visual {
+  id: number;
+  root: THREE.Object3D;
+  mixer: THREE.AnimationMixer;
+  actions: Map<string, THREE.AnimationAction>;
+  clip: string;
+  weapon: THREE.Object3D | null;
+  weaponId: string;
+  loadingWeapon: string;
+  prev: THREE.Vector3;
+  cur: THREE.Vector3;
+  prevYaw: number;
+  curYaw: number;
+  flash: THREE.Sprite;
+  flashTime: number;
+  dead: boolean;
+  reloadTime: number;
+  bodyTime: number;
+}
+
+function flashTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,245,210,1)');
+  grad.addColorStop(0.3, 'rgba(255,200,90,0.85)');
+  grad.addColorStop(1, 'rgba(255,120,20,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class BotView {
+  readonly group = new THREE.Group();
+  private readonly visuals = new Map<number, Visual>();
+  private models: Record<string, GLTF> | null = null;
+  private readonly flashMat = new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+
+  constructor(scene: THREE.Scene) {
+    scene.add(this.group);
+  }
+
+  async load(): Promise<void> {
+    if (this.models) return;
+    const loader = new GLTFLoader();
+    const [us, de, ru] = await Promise.all(['us', 'de', 'ru'].map((f) => loader.loadAsync(`/models/soldiers/${f}.glb`)));
+    this.models = { us: us!, de: de!, ru: ru! };
+  }
+
+  clear(): void {
+    for (const v of this.visuals.values()) {
+      this.group.remove(v.root);
+      v.mixer.stopAllAction();
+    }
+    this.visuals.clear();
+  }
+
+  add(s: Soldier): void {
+    if (!this.models) return;
+    const g = this.models[s.faction] ?? this.models.us!;
+    const root = cloneSkinned(g.scene);
+    root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+      }
+    });
+    this.group.add(root);
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = new Map(g.animations.map((a) => [a.name, mixer.clipAction(a)]));
+    for (const once of ['death', 'jump', 'reload']) {
+      const a = actions.get(once);
+      if (a) {
+        a.setLoop(THREE.LoopOnce, 1);
+        a.clampWhenFinished = true;
+      }
+    }
+    actions.get('idle')?.play();
+    mixer.update(Math.random() * 2);
+    const flash = new THREE.Sprite(this.flashMat);
+    flash.visible = false;
+    flash.scale.setScalar(0.45);
+    this.group.add(flash);
+    const p = new THREE.Vector3(s.move.pos.x, s.move.pos.y, s.move.pos.z);
+    this.visuals.set(s.id, {
+      id: s.id, root, mixer, actions, clip: 'idle', weapon: null, weaponId: '', loadingWeapon: '',
+      prev: p.clone(), cur: p.clone(), prevYaw: s.yaw, curYaw: s.yaw, flash, flashTime: 0, dead: false, reloadTime: 0, bodyTime: 0,
+    });
+  }
+
+  /** Da chiamare dopo ogni passo della simulazione. */
+  afterStep(soldiers: readonly Soldier[]): void {
+    for (const s of soldiers) {
+      const v = this.visuals.get(s.id);
+      if (!v) continue;
+      v.prev.copy(v.cur);
+      v.prevYaw = v.curYaw;
+      v.cur.set(s.move.pos.x, s.move.pos.y, s.move.pos.z);
+      v.curYaw = s.yaw;
+      // arma in mano: si cambia il modello quando cambia l'arma attiva
+      const wid = s.weapons[s.active]?.def.model ?? '';
+      if (wid && wid !== v.weaponId && wid !== v.loadingWeapon) {
+        v.loadingWeapon = wid;
+        void loadWeaponModel(wid).then((w) => {
+          if (v.loadingWeapon !== wid) return;
+          if (v.weapon) v.weapon.parent?.remove(v.weapon);
+          attachWeapon(v.root, w);
+          v.weapon = w;
+          v.weaponId = wid;
+          v.loadingWeapon = '';
+        });
+      }
+    }
+  }
+
+  /** Il soldato ha sparato: lampo alla volata. Ritorna la posizione della volata nel mondo. */
+  shot(id: number): THREE.Vector3 | null {
+    const v = this.visuals.get(id);
+    if (!v || !v.weapon) return null;
+    const meta = WEAPON_META[v.weaponId];
+    const muzzle = meta ? v3(meta.muzzle) : new THREE.Vector3(0, 0, -0.6);
+    v.weapon.updateWorldMatrix(true, false);
+    const p = v.weapon.localToWorld(muzzle.add(new THREE.Vector3(0, 0, -0.05)));
+    v.flash.position.copy(p);
+    v.flash.material.rotation = Math.random() * Math.PI * 2;
+    v.flashTime = 0.05;
+    return p;
+  }
+
+  reload(id: number): void {
+    const v = this.visuals.get(id);
+    if (v) v.reloadTime = 2;
+  }
+
+  die(id: number): void {
+    const v = this.visuals.get(id);
+    if (!v || v.dead) return;
+    v.dead = true;
+    this.play(v, 'death', 0.12);
+  }
+
+  /** Aggiorna posizioni interpolate e animazioni. */
+  frame(dt: number, alpha: number, soldiers: readonly Soldier[]): void {
+    for (const s of soldiers) {
+      const v = this.visuals.get(s.id);
+      if (!v) continue;
+      v.root.position.lerpVectors(v.prev, v.cur, alpha);
+      const yaw = v.prevYaw + angDiff(v.curYaw, v.prevYaw) * alpha;
+      // il modello guarda verso +Z; nella convenzione di gioco yaw 0 = -Z
+      v.root.rotation.y = yaw + Math.PI;
+      v.flashTime -= dt;
+      v.flash.visible = v.flashTime > 0;
+      v.reloadTime -= dt;
+      if (!v.dead) this.pickClip(v, s);
+      v.mixer.update(dt);
+    }
+  }
+
+  private pickClip(v: Visual, s: Soldier): void {
+    const m = s.move;
+    const sp = Math.hypot(m.vel.x, m.vel.z);
+    // velocità rispetto a dove guarda: avanti / destra
+    const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
+    const fwd = (m.vel.x * -sn + m.vel.z * -cs);
+    const right = (m.vel.x * cs + m.vel.z * -sn);
+    let clip: string;
+    let rate = 1;
+    if (!m.grounded && m.vel.y > 1) clip = 'jump';
+    else if (m.sliding) clip = 'slide';
+    else if (m.crouching) clip = sp > 0.6 ? 'crouch_walk' : 'crouch_idle';
+    else if (sp < 0.5) clip = v.reloadTime > 0 ? 'reload' : 'idle';
+    else if (Math.abs(right) > Math.abs(fwd) * 1.2) clip = right > 0 ? 'strafe_r' : 'strafe_l';
+    else clip = sp > 5.2 ? 'run' : 'walk';
+    const ref = CLIP_SPEED[clip];
+    if (ref) rate = Math.max(0.4, Math.min(1.6, sp / ref)) * (clip === 'walk' && fwd < -0.3 ? -1 : 1);
+    if (clip !== v.clip) this.play(v, clip, clip === 'jump' ? 0.08 : 0.2);
+    const a = v.actions.get(v.clip);
+    if (a && ref) a.timeScale = rate;
+  }
+
+  private play(v: Visual, clip: string, fade: number): void {
+    const next = v.actions.get(clip);
+    if (!next) return;
+    const prev = v.actions.get(v.clip);
+    next.reset();
+    next.timeScale = 1;
+    next.play();
+    if (prev && prev !== next) next.crossFadeFrom(prev, fade, false);
+    v.clip = clip;
+  }
+
+  /** Posizione del soldato (per i suoni). */
+  position(id: number): THREE.Vector3 | null {
+    return this.visuals.get(id)?.root.position ?? null;
+  }
+}
+
+function angDiff(a: number, b: number): number {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}

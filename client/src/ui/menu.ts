@@ -10,6 +10,7 @@
  */
 import './theme.css';
 import './menu.css';
+import type { Difficulty } from '@uf/shared';
 import type { Faction } from './lobby';
 import type { loadSettings } from './tuning';
 
@@ -18,7 +19,7 @@ export type MenuTab = 'gioca' | 'soldato' | 'impostazioni' | 'classifica' | 'cre
 type SettingsTab = 'controlli' | 'audio' | 'grafica' | 'comandi';
 
 export interface MenuActions {
-  play(): void;
+  play(mode: 'poligono' | 'br'): void;
   resume(): void;
   quitToMenu(): void;
   openArsenal(): void;
@@ -45,9 +46,15 @@ interface ModeTile {
   info: string;
   locked?: string;
 }
+const DIFFS: { id: Difficulty; name: string; desc: string }[] = [
+  { id: 'recluta', name: 'Recluta', desc: 'Reagiscono lenti e mirano male: per imparare' },
+  { id: 'veterano', name: 'Veterano', desc: 'Avversari credibili' },
+  { id: 'eroe', name: 'Eroe', desc: 'Reazioni rapide, mira precisa, compensano il rinculo' },
+];
+
 const MODES: ModeTile[] = [
   { id: 'poligono', title: 'Poligono', sub: 'Allenamento libero', info: 'Tutta la mappa · 40 armi · bersagli di prova' },
-  { id: 'br', title: 'Battle royale', sub: '12 soldati · ultimo in piedi', info: 'Zona che si restringe · bot con 3 difficoltà', locked: 'Tappa 5' },
+  { id: 'br', title: 'Battle royale', sub: '12 soldati · ultimo in piedi', info: 'Zona che si restringe · 11 bot' },
   { id: 'storia', title: 'Campagna', sub: 'Dallo sbarco all’entroterra', info: '5 missioni · sottotitoli · salvataggi', locked: 'Tappa 9' },
 ];
 
@@ -67,7 +74,7 @@ export class Menu {
     this.root = document.createElement('div');
     parent.appendChild(this.root);
     window.addEventListener('keydown', (e) => {
-      if (this.screen === 'menu' && e.code === 'Enter' && this.tab === 'gioca') this.act.play();
+      if (this.screen === 'menu' && e.code === 'Enter' && this.tab === 'gioca') this.act.play('poligono');
     });
     this.render();
   }
@@ -172,6 +179,7 @@ export class Menu {
                   <small>${m.sub}</small>
                   <b>${m.title}</b>
                   <em>${m.info}</em>
+                  ${m.id === 'br' ? `<span class="t-diff">${DIFFS.map((d) => `<i data-diff="${d.id}" class="${this.s.profile.difficulty === d.id ? 'on' : ''}" title="${d.desc}">${d.name}</i>`).join('')}</span>` : ''}
                 </span>
                 ${m.locked ? `<span class="t-lock">In arrivo · ${m.locked}</span>` : '<span class="t-go">Avvia</span>'}
               </button>`,
@@ -267,7 +275,15 @@ export class Menu {
     const fmtFor = (key: string, kind: string, v: number) =>
       key === 'sensitivity' ? (v * 1000).toFixed(1) : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v === 1 ? '1.00 · come lo zoom' : v.toFixed(2);
     r.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => this.showMenu(b.dataset.tab as MenuTab)));
-    r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => b.dataset.mode === 'poligono' && this.act.play()));
+    r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => this.act.play(b.dataset.mode === 'br' ? 'br' : 'poligono')));
+    r.querySelectorAll<HTMLElement>('[data-diff]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.s.profile.difficulty = el.dataset.diff as Difficulty;
+        this.act.changed('profile');
+        this.render();
+      };
+    });
     r.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => {
       b.onclick = () => {
         const a = b.dataset.a!;
