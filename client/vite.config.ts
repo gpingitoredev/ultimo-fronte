@@ -1,5 +1,6 @@
 import { cpSync, createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 
 /** Cartella dell'audio fornito dall'utente (fuori da git). */
@@ -31,12 +32,41 @@ function userAudio(): Plugin {
   };
 }
 
+/**
+ * In sviluppo avvia anche il server della partita LAN (porta 8080): così la sala d'attesa
+ * trova sempre il server quando il gioco è aperto, senza un secondo comando.
+ */
+function lanServer(): Plugin {
+  let child: ChildProcess | null = null;
+  return {
+    name: 'lan-server',
+    apply: 'serve',
+    configureServer(server) {
+      if (process.env.UF_NO_LAN) return;
+      child = spawn('pnpm', ['--filter', '@uf/server', 'start'], {
+        cwd: resolve(import.meta.dirname, '..'),
+        stdio: 'inherit',
+        env: { ...process.env, UF_DEV: '1', UF_PORT: '8080' },
+      });
+      const stop = () => {
+        child?.kill();
+        child = null;
+      };
+      server.httpServer?.on('close', stop);
+      process.on('exit', stop);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [userAudio()],
+  plugins: [userAudio(), lanServer()],
   server: {
     // host: true rende il gioco raggiungibile anche dagli altri PC della LAN.
     host: true,
     port: 5173,
+    // la partita passa dalla stessa porta della pagina: i browser bloccano volentieri i
+    // collegamenti verso altre porte della rete locale
+    proxy: { '/ws': { target: 'ws://localhost:8080', ws: true } },
   },
   build: {
     // Rapier include il suo WebAssembly nel bundle: è normale che sia grande.

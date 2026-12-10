@@ -16,7 +16,6 @@ import {
   F_GROUNDED,
   F_SLIDE,
   FIXED_DT,
-  NET_PORT,
   createMoveState,
   createWeaponState,
   fireBullet,
@@ -97,10 +96,12 @@ export class NetGame implements ShootTargets, Arena {
     private readonly cb: NetCallbacks,
   ) {}
 
-  /** Indirizzo del server: la pagina stessa (servita dal server LAN) o, in sviluppo, la porta 8080. */
+  /**
+   * Indirizzo del server: sempre la stessa origine della pagina (/ws). Con "pnpm lan" il server
+   * serve sia il gioco sia la partita; con "pnpm dev" Vite inoltra /ws al server sulla porta 8080.
+   */
   static url(): string {
-    const port = location.port === '5173' ? String(NET_PORT) : location.port;
-    return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}${port ? `:${port}` : ''}/ws`;
+    return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   }
 
   connect(hello: { name: string; faction: string; loadout: string[] }): Promise<void> {
@@ -157,7 +158,13 @@ export class NetGame implements ShootTargets, Arena {
     switch (m.t) {
       case 'welcome':
         this.me = m.id;
-        this.address = m.address;
+        // indirizzo da condividere: l'IP del PC che ospita con la porta da cui si sta giocando
+        try {
+          const ip = new URL(m.address).hostname;
+          this.address = `${location.protocol}//${ip}${location.port ? `:${location.port}` : ''}`;
+        } catch {
+          this.address = m.address;
+        }
         break;
       case 'lobby':
         this.cb.lobby(m.state, m.players, m.countdown, m.difficulty, m.mode);

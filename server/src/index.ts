@@ -20,7 +20,8 @@ import { NET_PORT, PhysicsWorld, buildNormandy, initPhysics } from '@uf/shared';
 import { Room } from './room.js';
 
 const DIST = resolve(import.meta.dirname, '../../client/dist');
-const PORT = Number(process.env.PORT) || NET_PORT;
+// UF_PORT e non PORT: PORT è spesso già impostata da altri strumenti (es. il server di sviluppo)
+const PORT = Number(process.env.UF_PORT) || NET_PORT;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -65,12 +66,11 @@ function lanAddresses(): string[] {
 }
 
 async function main(): Promise<void> {
-  if (!existsSync(join(DIST, 'index.html'))) {
-    console.error('Manca la build del gioco (client/dist). Avvia con "pnpm lan", che la prepara da solo.');
-    process.exit(1);
-  }
+  // con "pnpm dev" il gioco lo serve Vite (porta 5173): qui serve solo la partita
+  const hasBuild = existsSync(join(DIST, 'index.html'));
+  if (!hasBuild) console.log('  (nessuna build in client/dist: servo solo la partita; il gioco lo serve "pnpm dev")');
   const t0 = performance.now();
-  precompress(DIST);
+  if (hasBuild) precompress(DIST);
   const saved = [...gzipped.entries()].reduce((s, [f, g]) => s + statSync(f).size - g.length, 0);
   console.log(`  File compressi: ${gzipped.size} (${(saved / 1048576).toFixed(1)} MB in meno da scaricare, ${Math.round(performance.now() - t0)} ms)`);
   await initPhysics();
@@ -83,6 +83,11 @@ async function main(): Promise<void> {
   const http = createServer((req, res) => {
     // file statici della build; per tutto il resto index.html
     const path = normalize(decodeURIComponent((req.url ?? '/').split('?')[0]!)).replace(/^([/\\])+/, '');
+    if (!hasBuild) {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end('Server della partita attivo. Il gioco si apre dalla porta 5173 (pnpm dev) oppure avviando con "pnpm lan".');
+      return;
+    }
     let file = join(DIST, path || 'index.html');
     if (!file.startsWith(DIST)) {
       res.statusCode = 403;
@@ -122,7 +127,15 @@ async function main(): Promise<void> {
 
   const wss = new WebSocketServer({ server: http, path: '/ws' });
   wss.on('connection', (ws) => room.join(ws));
+  wss.on('error', () => undefined); // gli errori di ascolto li gestisce già il server http
 
+  http.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code === 'EADDRINUSE') {
+      console.log(`  La porta ${PORT} è già usata: probabilmente il server della partita è già acceso.`);
+      process.exit(0);
+    }
+    throw e;
+  });
   http.listen(PORT, '0.0.0.0', () => {
     console.log('\n  ULTIMO FRONTE · server LAN pronto\n');
     console.log(`  Su questo PC:        http://localhost:${PORT}`);
