@@ -237,6 +237,25 @@ def floor():
     return m
 
 
+def floor_quarter():
+    """Quarto di solaio 1.5 x 1.5 m: serve attorno alla tromba delle scale."""
+    m = Module('floor_quarter', 'solai')
+    _slab(m, 0, C / 2, 0, C / 2)
+    return m
+
+
+def railing():
+    """Ringhiera di legno lunga 3 m, alta 1 m (bordo della tromba delle scale)."""
+    m = Module('railing', 'solai')
+    for k in range(5):
+        x = 0.06 + k * (C - 0.12) / 4
+        m.box(x - 0.04, x + 0.04, -0.04, 0.04, 0, 1.0, 'wood')
+    m.box(0, C, -0.05, 0.05, 0.92, 1.0, 'wood')
+    m.box(0, C, -0.03, 0.03, 0.4, 0.46, 'wood')
+    m.collider_aabb(0, C, -0.05, 0.05, 0, 1.0)
+    return m
+
+
 def floor_broken():
     m = Module('floor_broken', 'solai')
     rng = random.Random(44)
@@ -422,7 +441,7 @@ def chimney():
 ALL = [
     wall, wall_window, wall_window_b, wall_door, wall_door_b,
     wall_broken_a, wall_broken_b, wall_broken_c, wall_arch, corner, plinth, cornice,
-    floor, floor_broken, stairs,
+    floor, floor_quarter, floor_broken, stairs, railing,
     roof_eave, roof_slope, roof_slope_broken, roof_ridge, roof_beams, gable_low, gable_high,
     roof_pyramid, chimney,
 ]

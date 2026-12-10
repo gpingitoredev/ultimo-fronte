@@ -22,6 +22,8 @@ export class PhysicsWorld {
 
   constructor(map: MapDef) {
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    if (map.terrain) this.addTerrain(map);
+    if (map.placements && map.modules) this.addPlacements(map);
     for (const b of map.boxes) {
       const desc = RAPIER.ColliderDesc.cuboid(b.size.x / 2, b.size.y / 2, b.size.z / 2)
         .setTranslation(b.pos.x, b.pos.y, b.pos.z)
@@ -31,6 +33,65 @@ export class PhysicsWorld {
     }
     // Aggiorna le strutture per le interrogazioni (raggi, forme).
     this.world.step();
+  }
+
+  /** Terreno come maglia di triangoli (1 m di passo) sull'area di gioco. */
+  private addTerrain(map: MapDef): void {
+    const t = map.terrain!;
+    const half = t.half + 2;
+    const n = Math.round(half * 2) + 1;
+    const verts = new Float32Array(n * n * 3);
+    for (let iz = 0; iz < n; iz++) {
+      for (let ix = 0; ix < n; ix++) {
+        const x = -half + ix;
+        const z = -half + iz;
+        const k = (iz * n + ix) * 3;
+        verts[k] = x;
+        verts[k + 1] = t.height(x, z);
+        verts[k + 2] = z;
+      }
+    }
+    const idx = new Uint32Array((n - 1) * (n - 1) * 6);
+    let k = 0;
+    for (let iz = 0; iz < n - 1; iz++) {
+      for (let ix = 0; ix < n - 1; ix++) {
+        const a = iz * n + ix;
+        const b = a + 1;
+        const c = a + n;
+        const d = c + 1;
+        idx.set([a, c, b, b, c, d], k);
+        k += 6;
+      }
+    }
+    this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, idx).setFriction(0));
+  }
+
+  /** Collisioni dei moduli piazzati (muri, tetti, oggetti…). */
+  private addPlacements(map: MapDef): void {
+    for (const p of map.placements!) {
+      const info = map.modules![p.m];
+      if (!info) continue;
+      const cy = Math.cos(p.ry);
+      const sy = Math.sin(p.ry);
+      // rotazione attorno a Y come quaternione
+      const qy = { x: 0, y: Math.sin(p.ry / 2), z: 0, w: Math.cos(p.ry / 2) };
+      for (const c of info.colliders) {
+        const [lx, ly, lz] = c.c as [number, number, number];
+        const [qx, qyy, qz, qw] = c.q as [number, number, number, number];
+        // q = qy * qLocale
+        const q = {
+          w: qy.w * qw - qy.y * qyy,
+          x: qy.w * qx + qy.y * qz,
+          y: qy.w * qyy + qy.y * qw,
+          z: qy.w * qz - qy.y * qx,
+        };
+        const desc = RAPIER.ColliderDesc.cuboid(c.s[0]! / 2, c.s[1]! / 2, c.s[2]! / 2)
+          .setTranslation(p.x + lx * cy + lz * sy, p.y + ly, p.z - lx * sy + lz * cy)
+          .setRotation(q)
+          .setFriction(0);
+        this.world.createCollider(desc);
+      }
+    }
   }
 
   dispose(): void {

@@ -13,6 +13,47 @@ export interface BoxDef {
   rot?: Vec3;
   /** Colore in esadecimale, solo per la grafica. */
   color: number;
+  /** Solo collisione, non si disegna (es. i confini della mappa). */
+  invisible?: boolean;
+}
+
+/** Un modulo del kit (muro, tetto, oggetto…) piazzato nel mondo. */
+export interface Placement {
+  /** nome del modulo (come in modules.glb) */
+  m: string;
+  x: number;
+  y: number;
+  z: number;
+  /** rotazione attorno a Y (radianti) */
+  ry: number;
+  /** colore dell'intonaco (solo grafica) */
+  tint?: number;
+}
+
+/** Scatola di collisione di un modulo, nelle sue coordinate locali. */
+export interface ColliderBox {
+  c: number[];
+  s: number[];
+  /** quaternione x, y, z, w */
+  q: number[];
+}
+
+export interface ModuleInfo {
+  category: string;
+  colliders: ColliderBox[];
+}
+
+/** Terreno: funzioni di quota e di "lastricato". */
+export interface TerrainDef {
+  /** metà lato dell'area di gioco */
+  half: number;
+  height(x: number, z: number): number;
+  paved(x: number, z: number): number;
+}
+
+export interface SpawnPoint {
+  pos: Vec3;
+  yaw: number;
 }
 
 export interface MapDef {
@@ -21,6 +62,12 @@ export interface MapDef {
   /** Rotazione iniziale della visuale (radianti). */
   spawnYaw: number;
   boxes: BoxDef[];
+  spawns?: SpawnPoint[];
+  placements?: Placement[];
+  modules?: Record<string, ModuleInfo>;
+  terrain?: TerrainDef;
+  /** sorgenti di fumo (rovine, tetti in fiamme) */
+  smoke?: Vec3[];
 }
 
 /** Quaternione da angoli di Eulero in ordine XYZ (stessa formula di Three.js). */
