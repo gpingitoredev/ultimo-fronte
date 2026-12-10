@@ -9,7 +9,7 @@
  * esattamente sull'asse della telecamera: il mirino è il centro dello schermo.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { WeaponDef, WeaponFamily } from '@uf/shared';
 import { v3, type WeaponMeta } from './models';
 
@@ -23,14 +23,14 @@ interface FamilyPose {
 const POSE: Record<WeaponFamily, FamilyPose> = {
   pistola: { hip: [0.12, -0.125, -0.4], ads: 0.5 },
   revolver: { hip: [0.12, -0.125, -0.4], ads: 0.5 },
-  mitra: { hip: [0.125, -0.14, -0.31], ads: 0.27 },
-  fucile_assalto: { hip: [0.125, -0.145, -0.31], ads: 0.27 },
-  carabina: { hip: [0.125, -0.145, -0.31], ads: 0.27 },
-  bullpup: { hip: [0.125, -0.14, -0.36], ads: 0.33 },
-  semiautomatico: { hip: [0.125, -0.15, -0.31], ads: 0.28 },
-  fucile_pompa: { hip: [0.125, -0.15, -0.31], ads: 0.28 },
-  doppietta: { hip: [0.125, -0.15, -0.33], ads: 0.3 },
-  precisione: { hip: [0.125, -0.15, -0.31], ads: 0.29 },
+  mitra: { hip: [0.15, -0.165, -0.37], ads: 0.27 },
+  fucile_assalto: { hip: [0.15, -0.165, -0.37], ads: 0.27 },
+  carabina: { hip: [0.15, -0.165, -0.37], ads: 0.27 },
+  bullpup: { hip: [0.15, -0.165, -0.37], ads: 0.33 },
+  semiautomatico: { hip: [0.15, -0.165, -0.37], ads: 0.28 },
+  fucile_pompa: { hip: [0.15, -0.165, -0.37], ads: 0.28 },
+  doppietta: { hip: [0.15, -0.165, -0.37], ads: 0.3 },
+  precisione: { hip: [0.15, -0.165, -0.37], ads: 0.29 },
 };
 
 export interface ViewState {
@@ -111,6 +111,10 @@ function flashTexture(): THREE.Texture {
   return t;
 }
 
+// polsi nelle coordinate delle mani (stampati da build_hands.py)
+const WRIST_R = new THREE.Vector3(0.016, 0.0265, 0.0757);
+const WRIST_L = new THREE.Vector3(-0.04, -0.062, 0.045);
+
 export class Viewmodel {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
@@ -124,10 +128,13 @@ export class Viewmodel {
   // braccia
   private readonly skin = new THREE.MeshStandardMaterial({ color: 0xd2a07e, roughness: 0.75 });
   private readonly cloth = new THREE.MeshStandardMaterial({ color: 0x5f5a3d, roughness: 0.95 });
-  private readonly rHand: THREE.Mesh;
-  private readonly lHand: THREE.Mesh;
-  private readonly rArm: THREE.Mesh;
-  private readonly lArm: THREE.Mesh;
+  // mani modellate in Blender (tools/blender/build_hands.py): origine sull'impugnatura / appoggio
+  private readonly rHand = new THREE.Group();
+  private readonly lHand = new THREE.Group();
+  private readonly rArm: THREE.Group;
+  private readonly lArm: THREE.Group;
+  private lOffset = new THREE.Vector3();
+  private pistol = false;
 
   private readonly flash: THREE.Sprite;
   private flashTime = 0;
@@ -150,13 +157,16 @@ export class Viewmodel {
     this.scene.add(new THREE.HemisphereLight(0xd8e4f0, 0x6a5a48, 0.45));
     this.scene.add(this.sun, this.sun.target);
 
-    const hand = new RoundedBoxGeometry(0.06, 0.085, 0.085, 3, 0.022);
-    const arm = new THREE.CylinderGeometry(0.036, 0.046, 1, 10, 1, false);
-    arm.translate(0, 0.5, 0); // origine al polso
-    this.rHand = new THREE.Mesh(hand, this.skin);
-    this.lHand = new THREE.Mesh(hand, this.skin);
-    this.rArm = new THREE.Mesh(arm, this.cloth);
-    this.lArm = new THREE.Mesh(arm, this.cloth);
+    void new GLTFLoader().loadAsync('/models/hands.glb').then((g) => {
+      for (const [name, grp] of [['hand_r', this.rHand], ['hand_l', this.lHand]] as const) {
+        const m = g.scene.getObjectByName(name) as THREE.Mesh | undefined;
+        if (!m) continue;
+        const mesh = new THREE.Mesh(m.geometry, this.skin);
+        grp.add(mesh);
+      }
+    });
+    this.rArm = this.makeArm();
+    this.lArm = this.makeArm();
     this.root.add(this.rArm, this.lArm);
 
     this.flash = new THREE.Sprite(
@@ -182,10 +192,13 @@ export class Viewmodel {
     this.holder.add(model);
     // mani attaccate all'arma: si muovono con lei
     this.holder.add(this.rHand, this.lHand);
-    this.rHand.position.set(0.004, -0.035, 0.012);
-    this.rHand.rotation.set(-0.25, 0, 0);
-    this.lHand.position.copy(v3(meta.support)).add(new THREE.Vector3(-0.012, -0.028, 0));
-    this.lHand.rotation.set(0, 0, 0.35);
+    this.rHand.position.set(0, 0, 0);
+    this.rHand.rotation.set(0, 0, 0);
+    // pistola: presa a una mano, come nella tecnica dell'epoca (la sinistra serve solo a ricaricare)
+    this.pistol = meta.family === 'Pistol' || meta.family === 'Revolver';
+    this.lOffset.set(this.pistol ? -0.03 : 0, this.pistol ? -0.06 : 0, this.pistol ? 0.03 : 0);
+    this.lHand.position.copy(v3(meta.support)).add(this.lOffset);
+    this.lHand.rotation.set(0, 0, 0);
     this.holder.add(this.flash);
     this.flash.position.copy(v3(meta.muzzle)).add(new THREE.Vector3(0, 0, -0.06));
     const s = 0.22 * def.flash;
@@ -279,7 +292,7 @@ export class Viewmodel {
     ry += this.kickSide * this.kick.x * 10;
 
     // --- ricarica: arma inclinata e abbassata, mano sinistra al caricatore
-    const lBase = v3(this.meta.support).add(new THREE.Vector3(-0.012, -0.028, 0));
+    const lBase = v3(this.meta.support).add(this.lOffset);
     let lTarget = lBase.clone();
     if (st.reload !== null) {
       const p = st.reload;
@@ -313,6 +326,9 @@ export class Viewmodel {
       }
     }
     this.lHand.position.lerp(lTarget, 1 - Math.exp(-dt * 25));
+    const showLeft = !this.pistol || st.reload !== null;
+    this.lHand.visible = showLeft;
+    this.lArm.visible = showLeft;
 
     // --- estrazione: l'arma sale da sotto
     const dr = smooth(0, 1, st.draw);
@@ -328,17 +344,28 @@ export class Viewmodel {
 
     // --- avambracci: dal polso verso un gomito fuori schermo
     this.holder.updateWorldMatrix(true, true);
-    const rW = new THREE.Vector3().setFromMatrixPosition(this.rHand.matrixWorld);
-    const lW = new THREE.Vector3().setFromMatrixPosition(this.lHand.matrixWorld);
-    this.placeArm(this.rArm, rW.add(new THREE.Vector3(0.01, -0.03, 0.03)), new THREE.Vector3(0.22, -0.78, 0.22));
-    this.placeArm(this.lArm, lW.add(new THREE.Vector3(-0.01, -0.03, 0.02)), new THREE.Vector3(-0.14, -0.82, 0.12));
+    const rW = WRIST_R.clone().applyMatrix4(this.rHand.matrixWorld);
+    const lW = WRIST_L.clone().applyMatrix4(this.lHand.matrixWorld);
+    this.placeArm(this.rArm, rW, new THREE.Vector3(0.22, -0.78, 0.22));
+    this.placeArm(this.lArm, lW, new THREE.Vector3(-0.14, -0.82, 0.12));
   }
 
-  private placeArm(mesh: THREE.Mesh, wrist: THREE.Vector3, elbow: THREE.Vector3): void {
-    const dir = elbow.clone().sub(wrist);
-    const len = dir.length();
-    mesh.position.copy(wrist);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    mesh.scale.set(1, len, 1);
+  /** Avambraccio: polso nudo, manica con il risvolto; origine al polso, lungo +Y. */
+  private makeArm(): THREE.Group {
+    const g = new THREE.Group();
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.025, 0.06, 14), this.skin);
+    wrist.position.y = 0.03;
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.043, 0.9, 14), this.cloth);
+    sleeve.position.y = 0.045 + 0.45;
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.008, 8, 18), this.cloth);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.y = 0.048;
+    g.add(wrist, sleeve, cuff);
+    return g;
+  }
+
+  private placeArm(arm: THREE.Group, wrist: THREE.Vector3, elbow: THREE.Vector3): void {
+    arm.position.copy(wrist);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), elbow.clone().sub(wrist).normalize());
   }
 }

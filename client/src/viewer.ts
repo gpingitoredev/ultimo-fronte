@@ -105,7 +105,7 @@ for (const n of names) {
   box.appendChild(b);
 }
 play('idle');
-Object.assign(window, { __viewer: { loaded, names, play } });
+Object.assign(window, { __viewer: { loaded, names, play, camera, controls } });
 
 const slow = document.getElementById('slow') as HTMLInputElement;
 const clock = new THREE.Clock();

@@ -26,7 +26,9 @@ for s, side in ((1, 'L'), (-1, 'R')):
     ]
 
 # Punto d'aggancio dell'arma (al centro del pugno destro, punta in avanti).
-BONES.append(('weapon', 'hand.R', (-0.243, -0.01, 0.835), (-0.243, -0.21, 0.835)))
+# La testa dell'osso è il centro dell'impugnatura: dista dal polso quanto nella mano modellata
+# (soldier/hands.py, WRIST_R), così la mano destra si chiude esattamente sull'arma.
+BONES.append(('weapon', 'hand.R', (-0.224, -0.0757, 0.8535), (-0.224, -0.2757, 0.8535)))
 
 
 def create_armature(name='Soldier_Rig'):

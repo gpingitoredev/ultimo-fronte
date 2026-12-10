@@ -5,6 +5,7 @@ Ogni parte è "rigida": appartiene a un solo osso. Le giunture (spalle,
 gomiti, ginocchia) sono coperte da sfere che si sovrappongono, come nei
 personaggi low-poly classici.
 """
+import bmesh
 from mathutils import Vector
 
 from common import geo
@@ -148,7 +149,12 @@ def _head(b, m, f):
 
 def _belt(b, m, f, y_front=-0.122):
     z = 1.03
-    b.add(geo.box((0, 0.0, z), (0.37, 0.245, 0.05), 0.006), m['webbing'], 'spine')
+    # cinturone ellittico che segue il giro vita
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=28, radius1=1.0, radius2=1.0, depth=0.05)
+    bmesh.ops.scale(bm, vec=(0.172, 0.126, 1.0), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=(0, 0.002, z), verts=bm.verts)
+    b.add(bm, m['webbing'], 'spine', smooth=True)
     b.add(geo.box((0, y_front - 0.006, z), (0.06, 0.012, 0.055), 0.0), m['metal'], 'spine')
 
 

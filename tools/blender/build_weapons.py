@@ -166,11 +166,16 @@ def analyse(obj):
         grip = Vector((0, grip_center(yb(gb) + L * 0.12, zg, L * 0.3), zg))
     else:
         if fam.startswith('Bullpup'):
-            gb = tips[1] if len(tips) > 1 else (tips[0] if tips else int(n * 0.55))
+            # nei bullpup il caricatore è dietro: l'impugnatura è la sporgenza verso metà arma
+            # [calciolo], caricatore (dietro), impugnatura, [impugnatura anteriore]
+            cand = [t for t in tips if t >= 0.18 * n]
+            gb = cand[1] if len(cand) > 1 else int(n * 0.55)
         elif fam.startswith('Shotgun') and not tips:
             gb = int(n * 0.33)
         else:
-            gb = tips[0] if tips else int(n * 0.3)
+            # l'impugnatura non è mai in fondo al calcio: scarta le sporgenze del calciolo
+            cand = [t for t in tips if 0.18 * n <= t <= 0.55 * n]
+            gb = cand[0] if cand else int(n * 0.3)
         recv = min(max(bot[max(0, gb - W):gb] or [bot[gb]]), max(bot[gb + 1:gb + 1 + W] or [bot[gb]]))
         zg = bot[gb] + (recv - bot[gb]) * 0.6
         grip = Vector((0, grip_center(yb(gb), zg, L * 0.08), zg))
@@ -198,8 +203,10 @@ def analyse(obj):
         support = Vector((0, yb(foregrip), bot[foregrip] + 0.06))
     else:
         sy = grip.y + (muzzle.y - grip.y) * 0.45
-        sb = min(n - 1, int((sy - y0) / L * n))
-        support = Vector((0, sy, bot[sb] + 0.01))
+        # fondo del paramano vicino alla linea della canna (esclude caricatori e bipiedi che pendono sotto)
+        # un raggio dal basso verso l'alto (partendo poco sotto la canna, così salta i caricatori)
+        ok, loc, _, _ = obj.ray_cast(Vector((0, sy, muzzle.z - 0.11)), Vector((0, 0, 1)), distance=0.3)
+        support = Vector((0, sy, (loc.z if ok else muzzle.z - 0.03) + 0.008))
 
     # linea di mira (iron sights): sopra il punto più alto della parte anteriore,
     # e sopra qualunque cosa tra l'occhio e la volata

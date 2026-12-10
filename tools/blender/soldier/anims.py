@@ -17,6 +17,8 @@ import math
 import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
 
+from . import hands
+
 FPS = 30
 CHEST_HEAD = Vector((0, 0, 1.24))
 _ACTIONS = {}  # nome armatura -> {nome animazione: action}
@@ -151,14 +153,18 @@ def _solve_gun(arm, gun):
     if gun.get('left') is not None:
         wrist_l = C @ (CHEST_HEAD + Vector(gun['left']))
         hand_dir = gz * 0.3 + d * 0.2 - gx * 0.0
-    else:
-        support = grip + d * gun.get('support', 0.31)
-        wrist_l = support - gz * 0.07 - d * 0.03 - gx * 0.035
-        hand_dir = (support - wrist_l)
+        pole_l = C3 @ Vector((0.45, 0.25, -0.85))
+        _two_bone(arm, 'L', wrist_l, pole_l)
+        P['hand.L'].matrix = _frame_matrix(hand_dir, -gx, P['forearm.L'].tail.copy())
+        _update()
+        return
+    # sotto il paramano: la mano modellata (hands.grip_left) è rigida rispetto all'arma
+    sup = hands.SUPPORT_3P.copy()
+    sup.y = gun.get('support', sup.y)
+    Hl = G @ Matrix.Translation(sup + hands.WRIST_L)
     pole_l = C3 @ Vector((0.45, 0.25, -0.85))
-    _two_bone(arm, 'L', wrist_l, pole_l)
-    hl = P['hand.L']
-    hl.matrix = _frame_matrix(hand_dir, -gx, P['forearm.L'].tail.copy())
+    _two_bone(arm, 'L', Hl.translation.copy(), pole_l)
+    P['hand.L'].matrix = Hl
     _update()
 
 
