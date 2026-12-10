@@ -132,14 +132,14 @@ async function renderShot(p: ShotProfile, seed: number): Promise<AudioBuffer> {
  * Come si costruisce lo sparo di ogni tipo con i campioni reali:
  * quale campione, a che velocità (pitch: più basso = arma più grossa) e quanto strato sintetico aggiungere.
  */
-const HYBRID: Record<SoundKind, { sample: 'pistol' | 'smg'; rate: number; sampleVol: number; synthVol: number }> = {
-  pistol: { sample: 'pistol', rate: 1.0, sampleVol: 1.0, synthVol: 0.35 },
-  revolver: { sample: 'pistol', rate: 0.82, sampleVol: 1.0, synthVol: 0.6 },
-  smg: { sample: 'smg', rate: 1.0, sampleVol: 1.0, synthVol: 0.35 },
-  rifle: { sample: 'smg', rate: 0.78, sampleVol: 0.9, synthVol: 0.7 },
-  dmr: { sample: 'pistol', rate: 0.7, sampleVol: 0.85, synthVol: 0.8 },
-  shotgun: { sample: 'pistol', rate: 0.56, sampleVol: 0.9, synthVol: 1.0 },
-  sniper: { sample: 'pistol', rate: 0.5, sampleVol: 0.85, synthVol: 1.0 },
+const HYBRID: Record<SoundKind, { sample: 'pistol' | 'smg'; rate: number; sampleVol: number; tail: number; tailRate: number; synthVol: number }> = {
+  pistol: { sample: 'pistol', rate: 1.0, sampleVol: 1.0, tail: 0, tailRate: 1, synthVol: 0.08 },
+  revolver: { sample: 'pistol', rate: 0.86, sampleVol: 1.0, tail: 0.35, tailRate: 0.85, synthVol: 0.2 },
+  smg: { sample: 'smg', rate: 1.0, sampleVol: 1.0, tail: 0.18, tailRate: 1.0, synthVol: 0.1 },
+  rifle: { sample: 'smg', rate: 0.86, sampleVol: 1.0, tail: 0.32, tailRate: 0.85, synthVol: 0.25 },
+  dmr: { sample: 'pistol', rate: 0.76, sampleVol: 0.95, tail: 0.55, tailRate: 0.75, synthVol: 0.3 },
+  shotgun: { sample: 'pistol', rate: 0.62, sampleVol: 0.95, tail: 0.6, tailRate: 0.65, synthVol: 0.45 },
+  sniper: { sample: 'pistol', rate: 0.6, sampleVol: 0.95, tail: 0.85, tailRate: 0.6, synthVol: 0.45 },
 };
 
 export type StepSurface = 'concrete' | 'sand' | 'dirt' | 'wood';
@@ -175,8 +175,12 @@ export class Sfx {
     const ctx = new AudioContext();
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -10;
-    comp.ratio.value = 4;
+    // compressore "dolce": evita che le raffiche saturino senza schiacciare il colpo
+    comp.threshold.value = -8;
+    comp.knee.value = 6;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.12;
     this.master = ctx.createGain();
     this.master.connect(comp).connect(ctx.destination);
     this.noise = noiseBuffer(ctx, 2, 99);
@@ -225,7 +229,7 @@ export class Sfx {
     const list = this.shots.get(kind);
     if (!list || !this.ctx) return;
     const att = 1 / (1 + distance / 25);
-    const out = this.out(volume * 0.55 * att, pan);
+    const out = this.out(volume * 0.6 * att, pan);
     if (!out) return;
     const ctx = this.ctx;
     const far = distance > 30;
@@ -241,26 +245,31 @@ export class Sfx {
     const h = HYBRID[kind];
     const samplePool = this.samples?.[h.sample] ?? [];
     const vary = pitch * (0.96 + Math.random() * 0.08) * (distance > 60 ? 0.9 : 1);
-    // strato 1: il campione reale
-    if (samplePool.length) {
+    const layer = (buf: AudioBuffer, rate: number, vol: number, lowpass = 0) => {
       const src = ctx.createBufferSource();
-      src.buffer = samplePool[Math.floor(Math.random() * samplePool.length)]!;
-      src.playbackRate.value = h.rate * vary;
+      src.buffer = buf;
+      src.playbackRate.value = rate;
       const g = ctx.createGain();
-      g.gain.value = h.sampleVol * 1.4;
-      src.connect(g);
+      g.gain.value = vol;
+      if (lowpass) {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = lowpass;
+        src.connect(lp).connect(g);
+      } else src.connect(g);
       dest(g);
       src.start();
+    };
+    const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
+    // 1: il colpo reale  2: la coda d'eco reale (fucili)  3: un poco di botto sintetico per i bassi
+    if (samplePool.length) {
+      layer(pick(samplePool), h.rate * vary, h.sampleVol);
+      const tails = this.samples?.tail ?? [];
+      if (h.tail > 0 && tails.length) layer(pick(tails), h.tailRate * vary, h.tail, 2600);
+      if (h.synthVol > 0) layer(pick(list), vary, h.synthVol, 900);
+    } else {
+      layer(pick(list), vary, 1);
     }
-    // strato 2: botto ed eco sintetizzati (danno corpo alle armi grosse)
-    const src = ctx.createBufferSource();
-    src.buffer = list[Math.floor(Math.random() * list.length)]!;
-    src.playbackRate.value = vary;
-    const g = ctx.createGain();
-    g.gain.value = samplePool.length ? h.synthVol : 1;
-    src.connect(g);
-    dest(g);
-    src.start();
   }
 
   /** Passo. */

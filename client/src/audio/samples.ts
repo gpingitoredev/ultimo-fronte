@@ -6,6 +6,8 @@
 
 export interface SampleSet {
   pistol: AudioBuffer[];
+  /** coda d'eco (presa dallo sparo con riverbero): dà "spazio" ai fucili */
+  tail: AudioBuffer[];
   smg: AudioBuffer[];
   cock: AudioBuffer[];
   stepConcrete: AudioBuffer[];
@@ -80,6 +82,38 @@ export function slice(ctx: BaseAudioContext, buf: AudioBuffer, minGap: number, m
   return out;
 }
 
+/** Porta il picco a `peak` (i file originali arrivano anche oltre il massimo: suono rotto). */
+function normalize(buf: AudioBuffer, peak = 0.85): AudioBuffer {
+  let max = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) max = Math.max(max, Math.abs(v));
+  if (max === 0) return buf;
+  const k = peak / max;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] = d[i]! * k;
+  }
+  return buf;
+}
+
+/** Ritaglia da `from` secondi dopo il primo attacco fino alla fine, con dissolvenze. */
+function trimFromOnset(ctx: BaseAudioContext, buf: AudioBuffer, from = 0, fadeIn = 0.002): AudioBuffer {
+  const { env, step } = envelope(buf, 0.002);
+  const peak = env.reduce((a, b) => Math.max(a, b), 0);
+  const onset = Math.max(0, env.findIndex((v) => v > peak * 0.15) - 1) * step;
+  const start = Math.min(buf.length - 1, onset + Math.round(from * buf.sampleRate));
+  const len = buf.length - start;
+  const out = ctx.createBuffer(buf.numberOfChannels, len, buf.sampleRate);
+  const fi = Math.max(1, Math.round(fadeIn * buf.sampleRate));
+  const fo = Math.min(len, Math.round(0.08 * buf.sampleRate));
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = out.getChannelData(c);
+    d.set(buf.getChannelData(c).subarray(start));
+    for (let i = 0; i < fi && i < len; i++) d[i]! *= i / fi;
+    for (let i = 0; i < fo; i++) d[len - 1 - i]! *= i / fo;
+  }
+  return out;
+}
+
 export async function loadSamples(ctx: BaseAudioContext): Promise<SampleSet> {
   const [pistol, pistolRev, smg, cock, concrete, sand, dirt] = await Promise.all([
     load(ctx, 'pistol_shot.mp3'),
@@ -91,11 +125,15 @@ export async function loadSamples(ctx: BaseAudioContext): Promise<SampleSet> {
     load(ctx, 'step_dirt.mp3'),
   ]);
   return {
-    pistol: [...(pistol ? slice(ctx, pistol, 0.25, 1.4).slice(0, 2) : []), ...(pistolRev ? [pistolRev] : [])],
-    smg: smg ? slice(ctx, smg, 0.05, 0.5, 1.25).slice(2, 40) : [],
+    // pistola: lo sparo intero dall'attacco, con la sua coda naturale (niente tagli a metà)
+    pistol: [pistol, pistolRev].filter((b): b is AudioBuffer => !!b).map((b) => normalize(trimFromOnset(ctx, b), 0.8)),
+    // coda: l'eco dello sparo con riverbero, senza il colpo iniziale
+    tail: pistolRev ? [normalize(trimFromOnset(ctx, pistolRev, 0.07, 0.03), 0.7)] : [],
+    // raffica: un colpo ogni ~85 ms, ognuno ritagliato e normalizzato
+    smg: smg ? slice(ctx, smg, 0.05, 0.5, 1.25).slice(2, 40).map((b) => normalize(b, 0.8)) : [],
     cock: cock ? slice(ctx, cock, 0.12, 0.6) : [],
-    stepConcrete: concrete ? slice(ctx, concrete, 0.18, 0.4) : [],
-    stepSand: sand ? slice(ctx, sand, 0.25, 0.5) : [],
-    stepDirt: dirt ? [dirt] : [],
+    stepConcrete: concrete ? slice(ctx, concrete, 0.18, 0.4).map((b) => normalize(b, 0.7)) : [],
+    stepSand: sand ? slice(ctx, sand, 0.25, 0.5).map((b) => normalize(b, 0.7)) : [],
+    stepDirt: dirt ? [normalize(dirt, 0.7)] : [],
   };
 }
