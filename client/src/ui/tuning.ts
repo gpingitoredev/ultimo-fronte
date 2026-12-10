@@ -37,8 +37,8 @@ export interface AudioSettings {
 }
 
 export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5, sfxVolume: 0.8, ambienceVolume: 0.6 };
-export const DEFAULT_VIEW: ViewSettings = { fov: 90, aimFov: 55, speedFovKick: 8, cameraMotion: 1 };
-export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0022, aimSensitivityMul: 1, invertY: false };
+export const DEFAULT_VIEW: ViewSettings = { fov: 78, aimFov: 55, speedFovKick: 3, cameraMotion: 0.75 };
+export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0013, aimSensitivityMul: 1, invertY: false };
 
 const KEY_MOVE = 'uf.movement';
 const KEY_VIEW = 'uf.view';
@@ -59,8 +59,10 @@ function load<T extends object>(key: string, defaults: T): T {
   }
 }
 
+const KEY_VERSION = 'uf.settingsVersion';
+
 export function loadSettings() {
-  return {
+  const s = {
     movement: load<MovementParams>(KEY_MOVE, { ...DEFAULT_MOVEMENT }),
     view: load(KEY_VIEW, DEFAULT_VIEW),
     input: load(KEY_INPUT, DEFAULT_INPUT),
@@ -68,6 +70,17 @@ export function loadSettings() {
     graphics: load(KEY_GRAPHICS, DEFAULT_GRAPHICS),
     profile: load(KEY_PROFILE, DEFAULT_PROFILE),
   };
+  // versione 2: sensibilità più bassa e campo visivo più naturale. Si aggiorna solo chi aveva
+  // ancora i vecchi valori predefiniti (chi li aveva cambiati a mano li tiene).
+  if (Number(localStorage.getItem(KEY_VERSION) ?? 1) < 2) {
+    if (s.input.sensitivity === 0.0022) s.input.sensitivity = DEFAULT_INPUT.sensitivity;
+    if (s.view.fov === 90) s.view.fov = DEFAULT_VIEW.fov;
+    if (s.view.speedFovKick === 8) s.view.speedFovKick = DEFAULT_VIEW.speedFovKick;
+    if (s.view.cameraMotion === 1) s.view.cameraMotion = DEFAULT_VIEW.cameraMotion;
+    localStorage.setItem(KEY_VERSION, '2');
+    saveSettings(s);
+  }
+  return s;
 }
 
 /** Salva tutte le impostazioni nel browser. */

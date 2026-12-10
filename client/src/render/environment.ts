@@ -22,6 +22,82 @@ function dirFromEquirect(u: number, v: number): THREE.Vector3 {
   return new THREE.Vector3(Math.cos(theta) * Math.cos(phi), Math.sin(theta), Math.cos(theta) * Math.sin(phi)).normalize();
 }
 
+/**
+ * Copia del cielo per lo sfondo in cui il sole basso e il suo alone non abbagliano più:
+ * solo entro ~30° dal sole la luminosità viene compressa (in modo graduale) verso quella del
+ * cielo circostante; il resto del cielo resta identico. L'illuminazione usa il cielo originale.
+ */
+function tameSky(tex: THREE.DataTexture): THREE.DataTexture {
+  const { data, width, height } = tex.image as { data: Uint16Array | Float32Array; width: number; height: number };
+  const half = data instanceof Uint16Array;
+  const read = (i: number) => (half ? THREE.DataUtils.fromHalfFloat(data[i]!) : data[i]!);
+  const lumAt = (i: number) => 0.2126 * read(i * 4) + 0.7152 * read(i * 4 + 1) + 0.0722 * read(i * 4 + 2);
+  // direzione di un pixel (stessa mappatura per tutti: basta per misurare angoli)
+  const dir = (x: number, y: number): [number, number, number] => {
+    const lon = ((x + 0.5) / width) * Math.PI * 2;
+    const lat = ((y + 0.5) / height - 0.5) * Math.PI;
+    return [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+  };
+  // il sole è il pixel più luminoso
+  let sunI = 0, sunL = -1;
+  for (let i = 0; i < width * height; i++) {
+    const l = lumAt(i);
+    if (l > sunL) {
+      sunL = l;
+      sunI = i;
+    }
+  }
+  const sd = dir(sunI % width, Math.floor(sunI / width));
+  const angle = (x: number, y: number) => {
+    const d = dir(x, y);
+    return Math.acos(Math.max(-1, Math.min(1, d[0] * sd[0] + d[1] * sd[1] + d[2] * sd[2])));
+  };
+  // luminosità del cielo "normale" attorno al sole (anello tra 30° e 40°)
+  const ring: number[] = [];
+  for (let y = 0; y < height; y += 2) {
+    for (let x = 0; x < width; x += 2) {
+      const a = angle(x, y);
+      if (a > 0.52 && a < 0.7) ring.push(lumAt(y * width + x));
+    }
+  }
+  ring.sort((p, q) => p - q);
+  const ref = ring[Math.floor(ring.length / 2)] ?? 1;
+  const knee = ref * 1.15;
+  const ceiling = ref * 0.9;
+  const out = new Float32Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const r = read(i * 4), g = read(i * 4 + 1), b = read(i * 4 + 2);
+      let k = 1;
+      const a = angle(x, y);
+      if (a < 0.6) {
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (lum > knee) {
+          const over = lum - knee;
+          const tamed = (knee + (ceiling * over) / (over + ceiling)) / lum;
+          // peso: pieno vicino al sole, nullo a 34°
+          const t = Math.max(0, Math.min(1, (0.6 - a) / 0.45));
+          k = 1 + (tamed - 1) * (t * t * (3 - 2 * t));
+        }
+      }
+      out[i * 4] = r * k;
+      out[i * 4 + 1] = g * k;
+      out[i * 4 + 2] = b * k;
+      out[i * 4 + 3] = 1;
+    }
+  }
+  const t = new THREE.DataTexture(out, width, height, THREE.RGBAFormat, THREE.FloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = tex.colorSpace;
+  // il caricatore HDR capovolge l'immagine: la copia deve fare lo stesso, o il cielo va sottosopra
+  t.flipY = tex.flipY;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Colore medio dell'orizzonte nell'HDR: lo usiamo per la nebbia, così si fonde col cielo. */
 function horizonColor(tex: THREE.DataTexture): THREE.Color {
   const { data, width, height } = tex.image as { data: Uint16Array | Float32Array; width: number; height: number };
@@ -52,7 +128,8 @@ export async function createEnvironment(scene: THREE.Scene, renderer: THREE.WebG
     fetch('/env/sky.json').then((r) => r.json() as Promise<{ sunU: number; sunV: number }>),
   ]);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
-  scene.background = hdr;
+  // lo sfondo è una copia "addomesticata": il sole basso e il suo alone abbagliavano tutto in controluce
+  scene.background = tameSky(hdr as unknown as THREE.DataTexture);
   scene.backgroundIntensity = 0.7;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromEquirectangular(hdr).texture;

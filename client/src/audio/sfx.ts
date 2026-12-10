@@ -749,9 +749,26 @@ export class Sfx {
       this.tick(600, 0.05, v * 0.8, 0.005, 2);
     }
   }
+  /**
+   * Colpo a segno: "tic" metallico (scatto del campione dell'otturatore, acutissimo) più parziali
+   * metalliche non armoniche, come un colpo su una piastra. Alla testa è più acuto e squillante;
+   * l'eliminazione aggiunge un secondo rintocco e un tonfo.
+   */
   hit(head: boolean, kill: boolean): void {
-    this.tone(head ? 1900 : 1300, 0.05, 0.25);
-    if (kill) this.tone(head ? 2600 : 1800, 0.08, 0.25, 0.06);
+    if (!this.ready) return;
+    const c = this.samples?.cock ?? [];
+    if (c.length) this.playSample(c[0]!, head ? 2.9 : 2.4, head ? 0.32 : 0.26);
+    const f = head ? 3300 : 2500;
+    // parziali di una piastra metallica (rapporti non interi)
+    this.tone(f, head ? 0.14 : 0.07, 0.11, 0, 'triangle');
+    this.tone(f * 1.48, head ? 0.11 : 0.05, 0.07, 0, 'sine');
+    this.tone(f * 2.76, 0.04, 0.05, 0, 'sine');
+    this.tick(6500, 0.02, 0.22, 0, 3);
+    if (kill) {
+      this.tone(f * 1.25, 0.22, 0.12, 0.07, 'triangle');
+      this.tone(f * 1.25 * 1.48, 0.16, 0.06, 0.07, 'sine');
+      this.tone(110, 0.16, 0.18, 0.02, 'sine', 60);
+    }
   }
 
   /** Colpito: botto sordo e un "fischio" breve. */

@@ -236,6 +236,8 @@ export class Battle implements ShootTargets {
           break;
         }
         case 'hit': {
+          // nemico colpito da me: la sua barra della vita compare per qualche secondo
+          if (e.attacker === me && e.victim !== me) this.view.reveal(e.victim, 3);
           if (e.victim === me) {
             this.sfx.hurt(e.damage);
             this.cb.playerHit(e.damage, e.from, e.zone === 'zona');
@@ -366,6 +368,30 @@ export class Battle implements ShootTargets {
   externalFrame(dt: number, alpha: number, soldiers: readonly Soldier[], zone: Circle | null): void {
     this.view.frame(dt, alpha, soldiers);
     this.zone.update(dt, zone);
+  }
+
+  /**
+   * Nemico inquadrato dal mirino (al centro, a vista): ne mostra la barra della vita.
+   * Da chiamare a ogni fotogramma con la telecamera del giocatore.
+   */
+  aimReveal(camera: THREE.Camera, soldiers: readonly Soldier[], me: number): void {
+    const mine = soldiers.find((s) => s.id === me);
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const cam = camera.position;
+    let best: { s: Soldier; a: number } | null = null;
+    for (const s of soldiers) {
+      if (!s.alive || s.id === me || (mine && s.team === mine.team)) continue;
+      const dx = s.move.pos.x - cam.x, dy = s.move.pos.y + 1.2 - cam.y, dz = s.move.pos.z - cam.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > 150 || d < 0.5) continue;
+      const a = Math.acos(Math.max(-1, Math.min(1, (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d)));
+      // dentro la sagoma (circa 45 cm dal centro del corpo) o almeno 1,2°
+      if (a > Math.max(0.021, Math.atan(0.45 / d))) continue;
+      if (!best || a < best.a) best = { s, a };
+    }
+    if (!best) return;
+    const p = best.s.move.pos;
+    if (this.physics.segmentClear({ x: cam.x, y: cam.y, z: cam.z }, { x: p.x, y: p.y + 1.2, z: p.z })) this.view.reveal(best.s.id, 0.5);
   }
 
   /** Compagno vivo da seguire con la visuale dopo essere stati eliminati. */

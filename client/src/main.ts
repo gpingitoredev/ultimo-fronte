@@ -671,6 +671,11 @@ async function main(): Promise<void> {
       const out = Math.hypot(state.pos.x - z.current.x, state.pos.z - z.current.z) - z.current.r;
       gameHud.setZone({ current: z.current, next: z.next, stage: z.stage, timeLeft: z.timeLeft, outside: out });
     }
+    // barra della vita del nemico inquadrato
+    if (gameState === 'playing' && alive) {
+      if (mode === 'br' && battle.match) battle.aimReveal(camera, battle.match.soldiers, 1);
+      else if (mode === 'lan' && net.inMatch) battle.aimReveal(camera, net.soldiers, net.me);
+    }
     if (mode === 'br') {
       battle.frame(dt, alpha);
       const m = battle.match;

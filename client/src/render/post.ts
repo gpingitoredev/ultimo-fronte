@@ -127,7 +127,7 @@ export class PostFX {
       composer.addPass(vm);
       this.overlayPass = vm;
     }
-    if (spec.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.5, 0.92));
+    if (spec.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.16, 0.45, 0.98));
     composer.addPass(new OutputPass());
     composer.addPass(new ShaderPass(GradeShader));
     this.composer = composer;

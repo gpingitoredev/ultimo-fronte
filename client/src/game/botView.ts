@@ -34,6 +34,9 @@ interface Visual {
   dead: boolean;
   reloadTime: number;
   bodyTime: number;
+  /** barra della vita (nemici): visibile fino a questo istante (s) */
+  barUntil: number;
+  bar: { sprite: THREE.Sprite; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; shown: number; lag: number } | null;
 }
 
 function flashTexture(): THREE.Texture {
@@ -106,7 +109,7 @@ export class BotView {
     const p = new THREE.Vector3(s.move.pos.x, s.move.pos.y, s.move.pos.z);
     this.visuals.set(s.id, {
       id: s.id, root, mixer, actions, clip: 'idle', weapon: null, weaponId: '', loadingWeapon: '',
-      prev: p.clone(), cur: p.clone(), prevYaw: s.yaw, curYaw: s.yaw, flash, flashTime: 0, dead: false, reloadTime: 0, bodyTime: 0,
+      prev: p.clone(), cur: p.clone(), prevYaw: s.yaw, curYaw: s.yaw, flash, flashTime: 0, dead: false, reloadTime: 0, bodyTime: 0, barUntil: 0, bar: null,
     });
   }
 
@@ -152,6 +155,54 @@ export class BotView {
   reload(id: number): void {
     const v = this.visuals.get(id);
     if (v) v.reloadTime = 2;
+  }
+
+  /** Mostra la barra della vita sopra la testa per `seconds` secondi (nemico colpito o inquadrato). */
+  reveal(id: number, seconds: number): void {
+    const v = this.visuals.get(id);
+    if (!v || v.dead) return;
+    v.barUntil = Math.max(v.barUntil, performance.now() / 1000 + seconds);
+    if (!v.bar) v.bar = this.makeBar(v);
+  }
+
+  private makeBar(v: Visual): NonNullable<Visual['bar']> {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 18;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }));
+    sprite.renderOrder = 11;
+    sprite.position.y = 2.05;
+    sprite.visible = false;
+    sprite.onBeforeRender = (_r, _s, cam) => {
+      const d = cam.position.distanceTo(sprite.getWorldPosition(new THREE.Vector3()));
+      const k = Math.max(1, d / 11);
+      sprite.scale.set(0.8 * k, 0.1125 * k, 1);
+    };
+    v.root.add(sprite);
+    return { sprite, ctx: c.getContext('2d')!, tex, shown: -1, lag: 100 };
+  }
+
+  /** Disegna la barra: rosso per la vita, bianco che "scivola" dietro per il danno appena preso. */
+  private drawBar(bar: NonNullable<Visual['bar']>, health: number): void {
+    const g = bar.ctx;
+    const W = 128, H = 18;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(8, 8, 10, 0.75)';
+    g.fillRect(0, 0, W, H);
+    const inner = W - 6;
+    g.fillStyle = 'rgba(255, 235, 220, 0.85)';
+    g.fillRect(3, 3, (inner * Math.max(0, bar.lag)) / 100, H - 6);
+    g.fillStyle = health > 35 ? '#e23a2a' : '#ff5a2a';
+    g.fillRect(3, 3, (inner * Math.max(0, health)) / 100, H - 6);
+    // tacche ogni 25 punti
+    g.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    for (let i = 1; i < 4; i++) g.fillRect(3 + (inner * i) / 4 - 1, 3, 2, H - 6);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    g.lineWidth = 1.5;
+    g.strokeRect(1, 1, W - 2, H - 2);
+    bar.tex.needsUpdate = true;
   }
 
   /** Nome sopra la testa (compagni di squadra): visibile anche attraverso i muri. */
@@ -201,6 +252,8 @@ export class BotView {
     v.dead = true;
     const lbl = v.root.getObjectByName('label');
     if (lbl) lbl.visible = false;
+    if (v.bar) v.bar.sprite.visible = false;
+    v.barUntil = 0;
     this.play(v, 'death', 0.12);
   }
 
@@ -216,6 +269,21 @@ export class BotView {
       v.flashTime -= dt;
       v.flash.visible = v.flashTime > 0;
       v.reloadTime -= dt;
+      // barra della vita
+      if (v.bar) {
+        const visible = !v.dead && s.alive && performance.now() / 1000 < v.barUntil;
+        v.bar.sprite.visible = visible;
+        if (visible) {
+          const hp = Math.max(0, Math.round(s.health));
+          // la parte bianca segue la vita con un attimo di ritardo (si vede quanto si è tolto)
+          v.bar.lag = Math.max(hp, v.bar.lag - dt * 60);
+          if (v.bar.lag < hp) v.bar.lag = hp;
+          if (hp !== v.bar.shown || v.bar.lag > hp) {
+            this.drawBar(v.bar, hp);
+            v.bar.shown = hp;
+          }
+        }
+      }
       if (!v.dead) this.pickClip(v, s);
       v.mixer.update(dt);
     }
