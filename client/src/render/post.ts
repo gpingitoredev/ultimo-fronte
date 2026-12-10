@@ -74,6 +74,9 @@ export class PostFX {
   ao?: GTAOPass;
   spec!: PresetSpec;
 
+  /** scena disegnata sopra il mondo (arma in prima persona) */
+  overlay: { scene: THREE.Scene; camera: THREE.Camera } | null = null;
+
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     private readonly scene: THREE.Scene,
@@ -105,6 +108,13 @@ export class PostFX {
       ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
       composer.addPass(ao);
       this.ao = ao;
+    }
+    if (this.overlay) {
+      // l'arma: stesso buffer, profondità azzerata, così non entra mai nei muri
+      const vm = new RenderPass(this.overlay.scene, this.overlay.camera);
+      vm.clear = false;
+      vm.clearDepth = true;
+      composer.addPass(vm);
     }
     if (spec.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.5, 0.92));
     composer.addPass(new OutputPass());

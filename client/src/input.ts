@@ -16,7 +16,15 @@ export class Input {
   yaw = 0;
   pitch = 0;
   aiming = false;
+  firing = false;
   locked = false;
+  /** moltiplicatore di sensibilità deciso dal gioco (es. mirando con lo zoom) */
+  sensScale = 1;
+  /** movimento del mouse accumulato dall'ultimo `consumeLook` (pixel) */
+  private lookDX = 0;
+  private lookDY = 0;
+  /** scatti della rotellina (+1 / -1) */
+  private wheel = 0;
   private keys = new Set<string>();
   /** Tasti premuti una volta (consumati con `consumePressed`). */
   private pressed = new Set<string>();
@@ -34,21 +42,33 @@ export class Input {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.aiming = false;
+      this.firing = false;
     });
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.locked) this.wheel += Math.sign(e.deltaY);
+      },
+      { passive: true },
+    );
 
     canvas.addEventListener('click', () => this.lock());
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousedown', (e) => {
-      if (e.button === 2 && this.locked) this.aiming = true;
+      if (!this.locked) return;
+      if (e.button === 2) this.aiming = true;
+      if (e.button === 0) this.firing = true;
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 2) this.aiming = false;
+      if (e.button === 0) this.firing = false;
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
       if (!this.locked) {
         this.keys.clear();
         this.aiming = false;
+        this.firing = false;
       }
     });
     document.addEventListener('mousemove', (e) => this.onMouseMove(e));
@@ -65,11 +85,26 @@ export class Input {
     if (!this.locked) return;
     // Chrome a volte manda salti enormi quando il cursore viene catturato: li ignoriamo.
     if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
-    const s = this.settings.sensitivity * (this.aiming ? this.settings.aimSensitivityMul : 1);
+    const s = this.settings.sensitivity * this.sensScale;
+    this.lookDX += e.movementX;
+    this.lookDY += e.movementY;
     this.yaw -= e.movementX * s;
     this.pitch -= e.movementY * s * (this.settings.invertY ? -1 : 1);
     const lim = Math.PI / 2 - 0.01;
     this.pitch = Math.max(-lim, Math.min(lim, this.pitch));
+  }
+
+  /** Movimento del mouse dall'ultima chiamata (per l'inerzia dell'arma). */
+  consumeLook(): { dx: number; dy: number } {
+    const r = { dx: this.lookDX, dy: this.lookDY };
+    this.lookDX = this.lookDY = 0;
+    return r;
+  }
+
+  consumeWheel(): number {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
   }
 
   isDown(code: string): boolean {
@@ -90,6 +125,7 @@ export class Input {
       jump: this.keys.has('Space'),
       crouch: this.keys.has('ShiftLeft') || this.keys.has('KeyC') || this.keys.has('ControlLeft'),
       aim: this.aiming,
+      speedMul: 1,
     };
   }
 }

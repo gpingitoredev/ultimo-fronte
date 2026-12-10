@@ -25,6 +25,8 @@ export interface MoveInput {
   jump: boolean;
   crouch: boolean;
   aim: boolean;
+  /** moltiplicatore della velocità (es. armi pesanti); 1 se assente */
+  speedMul?: number;
 }
 
 export const emptyInput = (): MoveInput => ({
@@ -197,7 +199,7 @@ export function stepMovement(
     } else {
       applyFriction(s.vel, p.groundFriction, p.stopSpeed, dt);
       const base = s.crouching ? p.crouchSpeed : p.runSpeed;
-      const wishSpeed = base * (input.aim ? p.aimSpeedMul : 1);
+      const wishSpeed = base * (input.aim ? p.aimSpeedMul : 1) * (input.speedMul ?? 1);
       accelerate(s.vel, wish, wishSpeed, p.groundAccel, dt);
     }
   } else {

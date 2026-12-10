@@ -189,6 +189,7 @@ export function buildBorgo(): BorgoMap {
   // --- punti di partenza (in piazza e in fondo alle strade)
   const spawn = (x: number, z: number, yaw: number): SpawnPoint => ({ pos: { x, y: ground(x, z) + 0.1, z }, yaw });
   const spawns = [
+    spawn(-10.5, 0.3, Math.PI / 2), // in piazza, guardando la via verso ovest
     spawn(-5, 6, Math.PI * 0.25),
     spawn(5, 6, -Math.PI * 0.25),
     spawn(-60, 0, -Math.PI / 2),

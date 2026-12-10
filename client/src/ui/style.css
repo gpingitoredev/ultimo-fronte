@@ -126,3 +126,286 @@ body {
   font-weight: 700;
   color: #fff;
 }
+
+/* ---------- armi ---------- */
+.whud {
+  position: absolute;
+  right: 24px;
+  bottom: 22px;
+  min-width: 210px;
+  padding: 9px 14px 10px;
+  text-align: right;
+  background: linear-gradient(135deg, rgba(34, 30, 22, 0.78), rgba(22, 19, 14, 0.62));
+  border: 1px solid rgba(201, 170, 110, 0.45);
+  border-right: 4px solid #c9a24e;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  font-family: 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+  letter-spacing: 1px;
+}
+.whud-name {
+  font-size: 15px;
+  text-transform: uppercase;
+  color: #e8d3a2;
+}
+.whud-ammo {
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  margin-top: 4px;
+}
+.whud-mag {
+  font-size: 38px;
+  font-weight: 700;
+  color: #fff6e2;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.whud-mag.low {
+  color: #ff8a5c;
+}
+.whud-sep {
+  font-size: 24px;
+  margin: 0 6px;
+  color: #a8957a;
+}
+.whud-res {
+  font-size: 24px;
+  color: #cbb994;
+}
+.whud-mode {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #a8957a;
+  text-transform: uppercase;
+}
+.whud-bar {
+  height: 3px;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  transition: opacity 0.15s;
+}
+.whud-bar > div {
+  height: 100%;
+  background: #e0b45c;
+}
+.whud-slots {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.whud-slots span {
+  font-size: 11px;
+  padding: 2px 7px;
+  border: 1px solid rgba(201, 170, 110, 0.35);
+  color: #a8957a;
+}
+.whud-slots span.on {
+  border-color: #e0b45c;
+  color: #1a1612;
+  background: #e0b45c;
+}
+.whud-slots em {
+  font-style: normal;
+  margin-left: 6px;
+  text-transform: uppercase;
+}
+.whud-hint {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  transform: translateX(-50%);
+  font: 700 14px/1 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+  letter-spacing: 3px;
+  color: #ffd890;
+  text-shadow: 0 1px 4px #000;
+  transition: opacity 0.2s;
+}
+
+/* mirino dinamico: 4 linee che si allargano con la dispersione */
+.xhair {
+  --gap: 10px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transition: opacity 0.08s;
+}
+.xhair i {
+  position: absolute;
+  background: rgba(255, 250, 235, 0.92);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+}
+.xhair i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-1 * var(--gap) - 9px); }
+.xhair i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--gap); }
+.xhair i:nth-child(3) { width: 9px; height: 2px; top: -1px; left: calc(-1 * var(--gap) - 9px); }
+.xhair i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--gap); }
+.xhair b {
+  position: absolute;
+  left: -1.5px;
+  top: -1.5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 250, 235, 0.9);
+}
+
+/* colpo a segno: una X */
+.hitmark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+.hitmark i {
+  position: absolute;
+  width: 2px;
+  height: 9px;
+  background: #fff;
+  box-shadow: 0 0 2px #000;
+}
+.hitmark i:nth-child(1) { transform: translate(-7px, -15px) rotate(-45deg); }
+.hitmark i:nth-child(2) { transform: translate(5px, -15px) rotate(45deg); }
+.hitmark i:nth-child(3) { transform: translate(-7px, 5px) rotate(45deg); }
+.hitmark i:nth-child(4) { transform: translate(5px, 5px) rotate(-45deg); }
+.hitmark.head i { background: #ffd45a; }
+.hitmark.kill i { background: #ff5a3c; height: 12px; }
+
+/* cannocchiale */
+.scope {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, transparent 0, transparent 36vmin, rgba(0, 0, 0, 0.55) 37vmin, #000 38.5vmin);
+}
+.scope-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 74vmin;
+  height: 74vmin;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: inset 0 0 6vmin rgba(0, 0, 0, 0.55);
+  background:
+    linear-gradient(#000, #000) center / 1px 100% no-repeat,
+    linear-gradient(#000, #000) center / 100% 1px no-repeat,
+    linear-gradient(#000, #000) center 0 / 5px 32% no-repeat,
+    linear-gradient(#000, #000) center 100% / 5px 32% no-repeat,
+    linear-gradient(#000, #000) 0 center / 32% 5px no-repeat,
+    linear-gradient(#000, #000) 100% center / 32% 5px no-repeat;
+}
+
+/* numeri del danno */
+.dmg-numbers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.dmg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 700 18px/1 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, 0.6);
+}
+.dmg.head {
+  color: #ffd45a;
+  font-size: 22px;
+}
+
+/* ---------- arsenale ---------- */
+.arsenal {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: auto;
+  background: rgba(14, 12, 9, 0.82);
+  backdrop-filter: blur(3px);
+  overflow: auto;
+  padding: 28px 40px;
+  font-family: 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+}
+.arsenal.open {
+  display: block;
+}
+.arsenal h2 {
+  margin: 0 0 4px;
+  font-size: 30px;
+  letter-spacing: 4px;
+  color: #e8c98a;
+  text-transform: uppercase;
+}
+.arsenal .sub {
+  margin: 0 0 18px;
+  color: #a8957a;
+  letter-spacing: 1px;
+}
+.arsenal h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  letter-spacing: 3px;
+  color: #c9a24e;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(201, 162, 78, 0.3);
+  padding-bottom: 4px;
+}
+.arsenal .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+.wcard {
+  position: relative;
+  padding: 8px 10px 10px;
+  background: linear-gradient(160deg, rgba(58, 50, 36, 0.9), rgba(30, 26, 19, 0.9));
+  border: 1px solid rgba(201, 170, 110, 0.25);
+  cursor: pointer;
+  transition: transform 0.08s, border-color 0.08s;
+}
+.wcard:hover {
+  transform: translateY(-2px);
+  border-color: #e0b45c;
+}
+.wcard.on {
+  border-color: #e0b45c;
+  box-shadow: 0 0 0 1px #e0b45c inset;
+}
+.wcard img {
+  display: block;
+  width: 100%;
+  height: 86px;
+  object-fit: contain;
+}
+.wcard .n {
+  font-size: 14px;
+  color: #f2e6d0;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.wcard .m {
+  font-size: 10px;
+  color: #a8957a;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+.wcard .stat {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  font-size: 10px;
+  color: #a8957a;
+  margin-top: 2px;
+}
+.wcard .stat span {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.wcard .stat span i {
+  display: block;
+  height: 100%;
+  background: #e0b45c;
+}

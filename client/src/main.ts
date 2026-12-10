@@ -1,8 +1,9 @@
 /**
  * Punto d'ingresso del client.
  *
- * Ciclo di gioco: la simulazione avanza a passo fisso (60 Hz, come farà il server),
- * il rendering va alla velocità dello schermo e interpola tra gli ultimi due passi.
+ * Ciclo di gioco: la simulazione (movimento, armi, proiettili) avanza a passo fisso
+ * (60 Hz, come farà il server); il rendering va alla velocità dello schermo e
+ * interpola tra gli ultimi due passi.
  *
  * Mappe: il borgo (predefinita) oppure la mappa di prova con  ?map=test
  */
@@ -20,16 +21,36 @@ import {
   stepMovement,
   type MapDef,
   type MoveState,
+  type Vec3,
 } from '@uf/shared';
 import { Music } from './audio/music';
+import { Sfx } from './audio/sfx';
+import { Targets } from './game/targets';
 import { Input } from './input';
 import { buildBorgoMeshes } from './render/borgo';
 import { createEnvironment, type Environment } from './render/environment';
 import { Particles } from './render/particles';
 import { PostFX } from './render/post';
 import { buildMapMeshes, createRenderer, createScene } from './render/scene';
+import { Arsenal } from './ui/arsenal';
 import { Hud } from './ui/hud';
 import { createTuningPanel, loadSettings } from './ui/tuning';
+import { WeaponHud } from './ui/weaponHud';
+import { WeaponController } from './weapons/controller';
+import { Effects } from './weapons/effects';
+import { Viewmodel } from './weapons/viewmodel';
+
+const DEG = Math.PI / 180;
+
+/** Dove mettere i bersagli di prova. */
+function dummyPoints(map: MapDef, useTestMap: boolean): { pos: Vec3; yaw: number }[] {
+  const ground = (x: number, z: number) => map.terrain?.height(x, z) ?? 0;
+  // guardano verso il giocatore (che parte guardando verso ovest nel borgo, verso -Z nella mappa di prova)
+  const pts = useTestMap
+    ? [[-3, -2], [3, -8], [-2, -16], [4, -28], [0, -40]].map(([x, z]) => ({ x: x!, z: z! + 20, yaw: Math.PI }))
+    : [[-19, 1.8], [-31, -1.6], [-44, 1.2], [-57, -1.8], [-69, 0.6], [-4, -8], [6, -5]].map(([x, z]) => ({ x: x!, z: z!, yaw: -Math.PI / 2 }));
+  return pts.map((p) => ({ pos: { x: p.x, y: ground(p.x, p.z), z: p.z }, yaw: p.yaw }));
+}
 
 async function main(): Promise<void> {
   await initPhysics();
@@ -54,9 +75,15 @@ async function main(): Promise<void> {
     scene.add(await buildBorgoMeshes(map, renderer));
     particles = new Particles(scene, map.smoke ?? []);
   }
+  scene.add(camera);
+
+  // arma in prima persona: scena separata disegnata sopra il mondo
+  const viewmodel = new Viewmodel();
+  viewmodel.setEnvironment(scene.environment);
 
   // effetti e preset grafici
   const post = new PostFX(renderer, scene, camera);
+  post.overlay = { scene: viewmodel.scene, camera: viewmodel.camera };
   const applyGraphics = () => {
     const spec = post.apply(settings.graphics.preset);
     env?.setShadowQuality(spec.shadowMap, spec.shadowExtent);
@@ -67,9 +94,19 @@ async function main(): Promise<void> {
   const physics = new PhysicsWorld(map);
   const motor = new RapierMotor(physics, settings.movement);
   const input = new Input(canvas, settings.input);
-  const hud = new Hud(document.getElementById('hud')!);
+  const hudRoot = document.getElementById('hud')!;
+  const hud = new Hud(hudRoot);
   const gui = createTuningPanel(settings, () => motor.applyParams(), applyGraphics);
   const music = new Music(settings.audio);
+  const sfx = new Sfx(settings.audio);
+  const effects = new Effects(scene, (x, z) => map.terrain?.height(x, z) ?? 0);
+  const targets = new Targets(scene);
+  void targets.spawn(dummyPoints(map, useTestMap));
+  const weaponHud = new WeaponHud(hudRoot);
+  const weapons = new WeaponController(camera, viewmodel, effects, sfx, weaponHud, targets, physics);
+  await weapons.init();
+  effects.onShellLand = () => sfx.shellDrop();
+  const arsenal = new Arsenal(hudRoot, (id) => weapons.equip(id), () => weapons.ids);
 
   const spawns = map.spawns ?? [{ pos: map.spawn, yaw: map.spawnYaw }];
   let spawnIndex = 0;
@@ -89,6 +126,9 @@ async function main(): Promise<void> {
   // Valori ammorbiditi per la telecamera
   let eye = settings.movement.standEyeHeight;
   let fov = settings.view.fov;
+  const sunDir = env?.sunDir ?? new THREE.Vector3(-0.6, 0.5, 0.4).normalize();
+  const eyePos = new THREE.Vector3();
+  const vel = new THREE.Vector3();
 
   window.addEventListener('resize', () => {
     post.resize();
@@ -99,7 +139,7 @@ async function main(): Promise<void> {
   // Solo in sviluppo: accesso dalla console del browser per il debug.
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __uf: { get state() { return state; }, input, settings, music, renderer, scene, camera, applyGraphics, map, respawn, post },
+      __uf: { get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel },
     });
   }
 
@@ -118,16 +158,38 @@ async function main(): Promise<void> {
         document.exitPointerLock();
       } else gui.hide();
     }
-    if (input.consumePressed('KeyR')) respawn();
+    if (input.consumePressed('KeyB')) arsenal.toggle();
+    if (input.consumePressed('Escape') && arsenal.isOpen) arsenal.close();
+    if (input.consumePressed('KeyK')) respawn();
+    weapons.handleKeys(input);
+
+    const w = weapons.current.def;
+    const playing = input.locked && !arsenal.isOpen;
 
     // --- Simulazione a passo fisso ---
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
       prevPos.copy(curPos);
-      const cmd = input.locked ? input.moveInput() : { ...input.moveInput(), forward: 0, right: 0, jump: false };
+      const raw = input.moveInput();
+      const cmd = playing
+        ? { ...raw, aim: weapons.ads > 0.5, speedMul: w.moveMul }
+        : { ...raw, forward: 0, right: 0, jump: false, speedMul: w.moveMul };
       stepMovement(state, cmd, FIXED_DT, settings.movement, motor);
       if (state.pos.y < -30) respawn();
       curPos.set(state.pos.x, state.pos.y, state.pos.z);
+
+      eyePos.set(state.pos.x, state.pos.y + eye, state.pos.z);
+      vel.set(state.vel.x, state.vel.y, state.vel.z);
+      weapons.fixedUpdate(FIXED_DT, {
+        eye: eyePos,
+        yaw: input.yaw,
+        pitch: input.pitch,
+        trigger: playing && input.firing,
+        aiming: playing && input.aiming,
+        moveFrac: horizontalSpeed(state.vel) / settings.movement.runSpeed,
+        grounded: state.grounded,
+        velocity: vel,
+      });
       accumulator -= FIXED_DT;
     }
     const alpha = accumulator / FIXED_DT;
@@ -137,23 +199,42 @@ async function main(): Promise<void> {
     eye += (eyeHeight(state, settings.movement) - eye) * k;
     const speed = horizontalSpeed(state.vel);
     const v = settings.view;
-    const kick = Math.max(0, Math.min(1, (speed - settings.movement.runSpeed) / 8)) * v.speedFovKick;
-    const targetFov = input.aiming ? v.aimFov : v.fov + kick;
-    fov += (targetFov - fov) * (1 - Math.exp(-dt * 12));
-    if (Math.abs(camera.fov - fov) > 0.01) {
+    const kick = Math.max(0, Math.min(1, (speed - settings.movement.runSpeed) / 8)) * v.speedFovKick * (1 - weapons.ads);
+    const hipFov = v.fov + kick;
+    // zoom vero: il campo visivo si stringe del fattore d'ingrandimento dell'arma
+    const adsFov = 2 * Math.atan(Math.tan((v.fov * DEG) / 2) / weapons.zoom) / DEG;
+    const targetFov = hipFov + (adsFov - hipFov) * weapons.ads;
+    fov += (targetFov - fov) * (1 - Math.exp(-dt * 30));
+    if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
+    // sensibilità proporzionale allo zoom: mirando il bersaglio "scorre" sullo schermo alla stessa velocità
+    input.sensScale = (Math.tan((fov * DEG) / 2) / Math.tan((v.fov * DEG) / 2)) * (weapons.ads > 0.01 ? settings.input.aimSensitivityMul : 1);
     camera.position.lerpVectors(prevPos, curPos, alpha);
     camera.position.y += eye;
-    camera.rotation.set(input.pitch, input.yaw, 0);
+    const recoil = weapons.recoil;
+    camera.rotation.set(input.pitch + recoil.pitch, input.yaw + recoil.yaw, 0);
+    camera.updateMatrixWorld();
 
     env?.update(camera.position);
     particles?.update(dt, camera.position);
+    targets.update(dt);
+    const look = input.consumeLook();
+    weapons.frameUpdate(dt, {
+      moving: speed / settings.movement.runSpeed,
+      grounded: state.grounded,
+      sliding: state.sliding,
+      lookDX: look.dx,
+      lookDY: look.dy,
+      visible: !arsenal.isOpen,
+      sunDir,
+    });
+    effects.update(dt, camera);
     post.render();
 
     const stato = state.sliding ? 'scivolata' : !state.grounded ? 'in aria' : state.crouching ? 'accovacciato' : 'a terra';
-    hud.setLocked(input.locked);
+    hud.setLocked(input.locked || arsenal.isOpen);
     music.setMood(input.locked ? 'battle' : 'lobby');
     music.update(dt);
     hud.update(dt, { speed, state: stato, pos: state.pos, aiming: input.aiming });

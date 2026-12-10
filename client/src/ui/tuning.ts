@@ -21,11 +21,12 @@ export const DEFAULT_GRAPHICS: GraphicsSettings = { preset: 'medio' };
 
 export interface AudioSettings {
   musicVolume: number;
+  sfxVolume: number;
 }
 
-export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5 };
+export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5, sfxVolume: 0.8 };
 export const DEFAULT_VIEW: ViewSettings = { fov: 90, aimFov: 55, speedFovKick: 8 };
-export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0022, aimSensitivityMul: 0.6, invertY: false };
+export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0022, aimSensitivityMul: 1, invertY: false };
 
 const KEY_MOVE = 'uf.movement';
 const KEY_VIEW = 'uf.view';
@@ -109,10 +110,9 @@ export function createTuningPanel(
 
   const view = gui.addFolder('Visuale e mouse');
   view.add(s.view, 'fov', 60, 120, 1).name('campo visivo');
-  view.add(s.view, 'aimFov', 20, 90, 1).name('campo visivo mirando');
   view.add(s.view, 'speedFovKick', 0, 20, 0.5).name('effetto velocità');
   view.add(s.input, 'sensitivity', 0.0003, 0.008, 0.0001).name('sensibilità');
-  view.add(s.input, 'aimSensitivityMul', 0.2, 1.5, 0.05).name('molt. sensibilità mirando');
+  view.add(s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05).name('sensibilità mirando (1 = come lo zoom)');
   view.add(s.input, 'invertY').name('inverti asse Y');
 
   const gfx = gui.addFolder('Grafica');
@@ -120,6 +120,7 @@ export function createTuningPanel(
 
   const audio = gui.addFolder('Audio');
   audio.add(s.audio, 'musicVolume', 0, 1, 0.01).name('volume musica');
+  audio.add(s.audio, 'sfxVolume', 0, 1, 0.01).name('volume effetti');
 
   gui.add(
     {

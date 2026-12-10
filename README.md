@@ -56,7 +56,17 @@ Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:517
 
 ## Comandi di gioco
 W A S D muoversi · Spazio salto (tenuto: bunny hop) · Shift o C accovacciarsi / scivolata ·
-scivolata + Spazio slide-hop · tasto destro mirare · F1 o P pannello parametri · R ricomincia · Esc libera il mouse.
+scivolata + Spazio slide-hop · tasto sinistro sparare · tasto destro mirare · R ricaricare ·
+1 / 2, rotellina o Q cambiare arma · B arsenale (40 armi) · F1 o P pannello parametri ·
+K torna al punto di partenza · Esc libera il mouse.
+
+## Armi
+- Tutti i valori (danno, cadenza, rinculo, dispersione, ricarica, gittata, zoom…) sono in
+  `shared/src/config/weapons.ts`. I modelli si rigenerano con
+  `Blender -b --factory-startup -P tools/blender/build_weapons.py` (cerca i .blend in `~/Downloads/Blends`).
+- Mirando, il mirino dell'arma cade esattamente al centro dello schermo; lo zoom è quello
+  dell'arma e la sensibilità del mouse si riduce in proporzione (impostazione "sensibilità mirando").
+- I suoni sono sintetizzati in tempo reale (`client/src/audio/sfx.ts`): nessun file audio necessario.
 
 I parametri modificati dal pannello restano salvati nel browser; il pulsante
 "copia parametri movimento" li copia come JSON da incollare in `shared/src/config/movement.ts`.

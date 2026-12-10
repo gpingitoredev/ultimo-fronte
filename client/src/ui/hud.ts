@@ -16,16 +16,20 @@ export class Hud {
       <div class="overlay">
         <div class="panel">
           <h1>Ultimo Fronte</h1>
-          <p class="sub">Tappa 3 · il borgo</p>
+          <p class="sub">Tappa 4 · armi e mira</p>
           <table>
             <tr><td>W A S D</td><td>muoversi</td></tr>
             <tr><td>Mouse</td><td>guardarsi intorno</td></tr>
             <tr><td>Spazio</td><td>salto (tienilo premuto per il bunny hop)</td></tr>
             <tr><td>Shift / C</td><td>accovacciarsi · correndo: scivolata</td></tr>
             <tr><td>Scivolata + Spazio</td><td>slide-hop (conserva la velocità)</td></tr>
+            <tr><td>Tasto sinistro</td><td>sparare</td></tr>
             <tr><td>Tasto destro</td><td>mirare</td></tr>
+            <tr><td>R</td><td>ricaricare</td></tr>
+            <tr><td>1 / 2 · rotellina · Q</td><td>cambiare arma</td></tr>
+            <tr><td>B</td><td>arsenale (tutte le 40 armi)</td></tr>
             <tr><td>F1 o P</td><td>pannello dei parametri</td></tr>
-            <tr><td>R</td><td>torna al punto di partenza</td></tr>
+            <tr><td>K</td><td>torna al punto di partenza</td></tr>
             <tr><td>Esc</td><td>libera il mouse</td></tr>
           </table>
           <p class="start">Clicca per giocare</p>
