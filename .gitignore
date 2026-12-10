@@ -4,3 +4,8 @@ dist
 *.log
 __pycache__
 *.blend1
+
+# Musica fornita dall'utente: non va nel repository (licenza da verificare)
+assets/audio/**/*.mp3
+assets/audio/**/*.ogg
+assets/audio/**/*.wav

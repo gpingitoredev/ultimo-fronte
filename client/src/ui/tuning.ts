@@ -13,12 +13,18 @@ export interface ViewSettings {
   speedFovKick: number;
 }
 
+export interface AudioSettings {
+  musicVolume: number;
+}
+
+export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5 };
 export const DEFAULT_VIEW: ViewSettings = { fov: 90, aimFov: 55, speedFovKick: 8 };
 export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0022, aimSensitivityMul: 0.6, invertY: false };
 
 const KEY_MOVE = 'uf.movement';
 const KEY_VIEW = 'uf.view';
 const KEY_INPUT = 'uf.input';
+const KEY_AUDIO = 'uf.audio';
 
 function load<T extends object>(key: string, defaults: T): T {
   try {
@@ -37,6 +43,7 @@ export function loadSettings() {
     movement: load<MovementParams>(KEY_MOVE, { ...DEFAULT_MOVEMENT }),
     view: load(KEY_VIEW, DEFAULT_VIEW),
     input: load(KEY_INPUT, DEFAULT_INPUT),
+    audio: load(KEY_AUDIO, DEFAULT_AUDIO),
   };
 }
 
@@ -49,6 +56,7 @@ export function createTuningPanel(
     localStorage.setItem(KEY_MOVE, JSON.stringify(s.movement));
     localStorage.setItem(KEY_VIEW, JSON.stringify(s.view));
     localStorage.setItem(KEY_INPUT, JSON.stringify(s.input));
+    localStorage.setItem(KEY_AUDIO, JSON.stringify(s.audio));
   };
   gui.onChange(() => {
     save();
@@ -97,12 +105,16 @@ export function createTuningPanel(
   view.add(s.input, 'aimSensitivityMul', 0.2, 1.5, 0.05).name('molt. sensibilità mirando');
   view.add(s.input, 'invertY').name('inverti asse Y');
 
+  const audio = gui.addFolder('Audio');
+  audio.add(s.audio, 'musicVolume', 0, 1, 0.01).name('volume musica');
+
   gui.add(
     {
       reset: () => {
         Object.assign(s.movement, DEFAULT_MOVEMENT);
         Object.assign(s.view, DEFAULT_VIEW);
         Object.assign(s.input, DEFAULT_INPUT);
+        Object.assign(s.audio, DEFAULT_AUDIO);
         gui.controllersRecursive().forEach((c) => c.updateDisplay());
         save();
         onMovementChange();

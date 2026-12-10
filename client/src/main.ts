@@ -17,6 +17,7 @@ import {
   stepMovement,
   type MoveState,
 } from '@uf/shared';
+import { Music } from './audio/music';
 import { Input } from './input';
 import { buildMapMeshes, createRenderer, createScene } from './render/scene';
 import { Hud } from './ui/hud';
@@ -39,6 +40,7 @@ async function main(): Promise<void> {
   const input = new Input(canvas, settings.input);
   const hud = new Hud(document.getElementById('hud')!);
   const gui = createTuningPanel(settings, () => motor.applyParams());
+  const music = new Music(settings.audio);
 
   let state: MoveState = createMoveState(TEST_MAP.spawn);
   const prevPos = new THREE.Vector3();
@@ -63,13 +65,14 @@ async function main(): Promise<void> {
   });
 
   // Solo in sviluppo: accesso dalla console del browser per il debug.
-  if (import.meta.env.DEV) Object.assign(window, { __uf: { get state() { return state; }, input, settings } });
+  if (import.meta.env.DEV) Object.assign(window, { __uf: { get state() { return state; }, input, settings, music } });
 
   let accumulator = 0;
   let last = performance.now();
 
   const frame = (now: number) => {
-    const dt = Math.min((now - last) / 1000, 0.25); // evita la "spirale" dopo una pausa
+    // limitato tra 0 e 0.25 s: il primo timestamp può essere prima di `last`, e dopo una pausa evitiamo la "spirale"
+    const dt = Math.max(0, Math.min((now - last) / 1000, 0.25));
     last = now;
 
     // Tasti "una volta"
@@ -113,6 +116,8 @@ async function main(): Promise<void> {
 
     const stato = state.sliding ? 'scivolata' : !state.grounded ? 'in aria' : state.crouching ? 'accovacciato' : 'a terra';
     hud.setLocked(input.locked);
+    music.setMood(input.locked ? 'battle' : 'lobby');
+    music.update(dt);
     hud.update(dt, { speed, state: stato, pos: state.pos, aiming: input.aiming });
 
     requestAnimationFrame(frame);
