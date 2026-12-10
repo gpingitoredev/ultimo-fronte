@@ -12,6 +12,7 @@ import './theme.css';
 import './menu.css';
 import type { Difficulty } from '@uf/shared';
 import type { Faction } from './lobby';
+import { logoHtml } from './logo';
 import type { loadSettings } from './tuning';
 
 type Settings = ReturnType<typeof loadSettings>;
@@ -135,7 +136,7 @@ export class Menu {
     const faction = FACTIONS.find((f) => f.id === this.s.profile.faction)!;
     r.innerHTML = `
       <header class="topbar">
-        <div class="brand"><b>Ultimo</b><span>Fronte</span></div>
+        ${logoHtml(42)}
         <nav class="tabs">
           ${tabs.map(([id, label]) => `<button class="tab ${this.tab === id ? 'on' : ''}" data-tab="${id}">${label}</button>`).join('')}
           <button class="tab" data-a="arsenal">Armeria</button>

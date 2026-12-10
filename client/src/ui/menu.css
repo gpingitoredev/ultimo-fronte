@@ -39,20 +39,29 @@
   border-bottom: 1px solid var(--c-line);
   animation: uf-fade 0.5s both;
 }
-.brand {
+.uf-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.uf-logo .uf-emblem {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+.uf-word {
   display: flex;
   flex-direction: column;
   line-height: 0.85;
   font-family: var(--font-title);
   text-transform: uppercase;
 }
-.brand b {
+.uf-word b {
   font-size: 15px;
   letter-spacing: 0.5em;
   color: var(--c-dim);
   font-weight: 600;
 }
-.brand span {
+.uf-word span {
   font-size: 30px;
   letter-spacing: 0.12em;
   color: var(--c-accent);
@@ -136,8 +145,8 @@
   animation: uf-in 0.5s both;
 }
 .hero h1 {
-  margin: 8px 0 0;
-  font: 600 clamp(56px, 7.5vw, 118px)/0.86 var(--font-title);
+  margin: 14px 0 0;
+  font: 600 clamp(56px, 7.5vw, 118px)/0.95 var(--font-title);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   text-shadow: 0 6px 30px rgba(0, 0, 0, 0.5);
@@ -505,24 +514,39 @@
   opacity: 0.6;
 }
 
-/* ---------- pausa ---------- */
+/* ---------- pausa ----------
+   Colonna centrata in verticale con flex (non con transform: l'animazione d'entrata usa
+   transform e annullerebbe la centratura). Se la finestra è bassa, il contenuto scorre. */
 .pause-wrap {
   position: absolute;
   left: 6vw;
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(760px, 86vw);
+  right: 4vw;
+  top: 0;
+  bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 4vh 0;
+  overflow-y: auto;
+}
+.pause-wrap > * {
+  flex: none;
   animation: uf-in 0.3s both;
 }
+.pause-wrap > .list {
+  animation-delay: 0.05s;
+}
 .pause-title {
-  margin-bottom: 26px;
-  font: 600 82px/0.9 var(--font-title);
+  margin-bottom: clamp(14px, 3vh, 28px);
+  font: 600 clamp(52px, 9vh, 86px)/1 var(--font-title);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 .pause-title small {
   display: block;
-  font: 600 13px var(--font-ui);
+  margin-bottom: 6px;
+  font: 600 13px/1.4 var(--font-ui);
   letter-spacing: 0.35em;
   color: var(--c-accent);
 }
@@ -534,7 +558,7 @@
 }
 .li {
   position: relative;
-  padding: 14px 18px;
+  padding: clamp(8px, 1.6vh, 14px) 18px;
   border: 0;
   border-left: 3px solid transparent;
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0));
@@ -545,7 +569,7 @@
 }
 .li b {
   display: block;
-  font: 600 26px/1 var(--font-title);
+  font: 600 clamp(21px, 3vh, 26px)/1.05 var(--font-title);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -558,8 +582,30 @@
   background: linear-gradient(90deg, rgba(240, 168, 48, 0.2), rgba(240, 168, 48, 0));
   padding-left: 26px;
 }
+.sheet {
+  width: min(760px, 88vw);
+}
 .sheet .opts {
   max-width: 760px;
+}
+
+/* finestre basse: titolo e schede più compatti, niente sovrapposizioni */
+@media (max-height: 760px) {
+  .hero h1 {
+    font-size: clamp(44px, 10vh, 80px);
+  }
+  .tile {
+    height: clamp(120px, 21vh, 170px);
+  }
+  .tiles {
+    bottom: 2.5vh;
+  }
+  .topbar {
+    height: 60px;
+  }
+  .page {
+    top: 60px;
+  }
 }
 
 /* schermi stretti */

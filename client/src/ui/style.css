@@ -415,6 +415,18 @@ body {
 .ld-center {
   width: min(560px, 80vw);
 }
+.ld-emblem {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 18px;
+  filter: drop-shadow(0 6px 24px rgba(240, 168, 48, 0.25));
+  animation: ld-pulse 2.4s ease-in-out infinite;
+}
+@keyframes ld-pulse {
+  50% {
+    filter: drop-shadow(0 6px 30px rgba(240, 168, 48, 0.45));
+  }
+}
 .ld-kicker {
   font-size: 12px;
   letter-spacing: 0.4em;

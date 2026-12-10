@@ -766,6 +766,41 @@ export class Sfx {
     this.tone(2200 + (1 - frac) * 900, 0.05, 0.09, 0.03, 'triangle');
   }
 
+  // ------------------------------------------------------------ interfaccia
+
+  /** Passaggio del mouse su un pulsante: tic leggero e secco. */
+  uiHover(): void {
+    if (!this.ready) return;
+    this.tick(3200, 0.025, 0.07, 0, 6);
+  }
+
+  /** Clic: lo scatto metallico del tuo campione d'otturatore, corto e acuto, più un tocco grave. */
+  uiClick(): void {
+    if (!this.ready) return;
+    const c = this.samples?.cock ?? [];
+    if (c.length) this.playSample(c[0]!, 1.9, 0.28);
+    else this.tick(2200, 0.04, 0.3);
+    this.tone(180, 0.06, 0.12, 0, 'sine', 120);
+  }
+
+  /** Indietro / chiudi: scatto più grave. */
+  uiBack(): void {
+    if (!this.ready) return;
+    const c = this.samples?.cock ?? [];
+    if (c.length) this.playSample(c[Math.min(1, c.length - 1)]!, 1.5, 0.22);
+    else this.tick(1200, 0.05, 0.25);
+  }
+
+  /** Avvio della partita: l'arma viene armata (tutto il campione, a velocità normale). */
+  uiStart(): void {
+    if (!this.ready) return;
+    const c = this.samples?.cock ?? [];
+    if (c.length) {
+      this.playSample(c[0]!, 1.0, 0.7);
+      if (c[1]) this.playSample(c[1], 1.0, 0.7, 0.16);
+    } else this.charge();
+  }
+
   /** Avviso della zona (la zona inizia a stringersi). */
   zoneAlarm(): void {
     this.tone(660, 0.16, 0.12, 0, 'triangle');

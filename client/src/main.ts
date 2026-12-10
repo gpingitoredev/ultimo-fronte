@@ -28,6 +28,8 @@ import {
 import { Music } from './audio/music';
 import { Battle } from './game/battle';
 import { Results, type ResultData } from './ui/results';
+import { emblemSvg } from './ui/logo';
+import { installUiSounds } from './ui/uiSounds';
 import { Sfx } from './audio/sfx';
 import { Footsteps } from './game/footsteps';
 import { Targets } from './game/targets';
@@ -87,6 +89,8 @@ function loading(frac: number, step: string): void {
 }
 
 async function main(): Promise<void> {
+  const ldEmblem = document.querySelector('.ld-emblem');
+  if (ldEmblem) ldEmblem.innerHTML = emblemSvg(96, 'ld');
   loading(0.05, 'Motore fisico');
   await initPhysics();
   loading(0.15, 'Generazione della mappa');
@@ -140,6 +144,7 @@ async function main(): Promise<void> {
   const gui = createTuningPanel(settings, () => motor.applyParams(), applyGraphics);
   const music = new Music(settings.audio);
   const sfx = new Sfx(settings.audio);
+  installUiSounds(sfx);
   const effects = new Effects(scene, (x, z) => map.terrain?.height(x, z) ?? 0);
   const targets = new Targets(scene);
   void targets.spawn(dummyPoints(map, mapId));
