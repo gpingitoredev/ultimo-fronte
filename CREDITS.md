@@ -1,0 +1,14 @@
+# Crediti e licenze
+
+## Librerie
+| Nome | Uso | Licenza |
+|---|---|---|
+| [Three.js](https://threejs.org) | rendering 3D | MIT |
+| [Rapier](https://rapier.rs) (`@dimforge/rapier3d-compat`) | collisioni e fisica | Apache-2.0 |
+| [lil-gui](https://lil-gui.georgealways.com) | pannello dei parametri | MIT |
+| [Vite](https://vite.dev), [Vitest](https://vitest.dev), [TypeScript](https://www.typescriptlang.org) | sviluppo e test | MIT / Apache-2.0 |
+
+## Asset
+| Asset | Fonte | Licenza |
+|---|---|---|
+| (nessun asset esterno usato finora) | | |

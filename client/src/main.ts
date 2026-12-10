@@ -1,0 +1,126 @@
+/**
+ * Punto d'ingresso del client.
+ *
+ * Ciclo di gioco: la simulazione avanza a passo fisso (60 Hz, come farà il server),
+ * il rendering va alla velocità dello schermo e interpola tra gli ultimi due passi.
+ */
+import * as THREE from 'three';
+import {
+  FIXED_DT,
+  PhysicsWorld,
+  RapierMotor,
+  TEST_MAP,
+  createMoveState,
+  eyeHeight,
+  horizontalSpeed,
+  initPhysics,
+  stepMovement,
+  type MoveState,
+} from '@uf/shared';
+import { Input } from './input';
+import { buildMapMeshes, createRenderer, createScene } from './render/scene';
+import { Hud } from './ui/hud';
+import { createTuningPanel, loadSettings } from './ui/tuning';
+
+async function main(): Promise<void> {
+  await initPhysics();
+
+  const canvas = document.getElementById('game') as HTMLCanvasElement;
+  const renderer = createRenderer(canvas);
+  const scene = createScene();
+  scene.add(buildMapMeshes(TEST_MAP));
+
+  const settings = loadSettings();
+  const camera = new THREE.PerspectiveCamera(settings.view.fov, window.innerWidth / window.innerHeight, 0.05, 600);
+  camera.rotation.order = 'YXZ';
+
+  const physics = new PhysicsWorld(TEST_MAP);
+  const motor = new RapierMotor(physics, settings.movement);
+  const input = new Input(canvas, settings.input);
+  const hud = new Hud(document.getElementById('hud')!);
+  const gui = createTuningPanel(settings, () => motor.applyParams());
+
+  let state: MoveState = createMoveState(TEST_MAP.spawn);
+  const prevPos = new THREE.Vector3();
+  const curPos = new THREE.Vector3();
+  const respawn = () => {
+    state = createMoveState(TEST_MAP.spawn);
+    input.yaw = TEST_MAP.spawnYaw;
+    input.pitch = 0;
+    prevPos.set(state.pos.x, state.pos.y, state.pos.z);
+    curPos.copy(prevPos);
+  };
+  respawn();
+
+  // Valori ammorbiditi per la telecamera
+  let eye = settings.movement.standEyeHeight;
+  let fov = settings.view.fov;
+
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  // Solo in sviluppo: accesso dalla console del browser per il debug.
+  if (import.meta.env.DEV) Object.assign(window, { __uf: { get state() { return state; }, input, settings } });
+
+  let accumulator = 0;
+  let last = performance.now();
+
+  const frame = (now: number) => {
+    const dt = Math.min((now - last) / 1000, 0.25); // evita la "spirale" dopo una pausa
+    last = now;
+
+    // Tasti "una volta"
+    if (input.consumePressed('F1') || input.consumePressed('KeyP')) {
+      if (gui._hidden) {
+        gui.show();
+        document.exitPointerLock();
+      } else gui.hide();
+    }
+    if (input.consumePressed('KeyR')) respawn();
+
+    // --- Simulazione a passo fisso ---
+    accumulator += dt;
+    while (accumulator >= FIXED_DT) {
+      prevPos.copy(curPos);
+      const cmd = input.locked ? input.moveInput() : { ...input.moveInput(), forward: 0, right: 0, jump: false };
+      stepMovement(state, cmd, FIXED_DT, settings.movement, motor);
+      if (state.pos.y < -30) respawn();
+      curPos.set(state.pos.x, state.pos.y, state.pos.z);
+      accumulator -= FIXED_DT;
+    }
+    const alpha = accumulator / FIXED_DT;
+
+    // --- Telecamera ---
+    const k = 1 - Math.exp(-dt * 14);
+    eye += (eyeHeight(state, settings.movement) - eye) * k;
+    const speed = horizontalSpeed(state.vel);
+    const v = settings.view;
+    const kick = Math.max(0, Math.min(1, (speed - settings.movement.runSpeed) / 8)) * v.speedFovKick;
+    const targetFov = input.aiming ? v.aimFov : v.fov + kick;
+    fov += (targetFov - fov) * (1 - Math.exp(-dt * 12));
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    camera.position.lerpVectors(prevPos, curPos, alpha);
+    camera.position.y += eye;
+    camera.rotation.set(input.pitch, input.yaw, 0);
+
+    renderer.render(scene, camera);
+
+    const stato = state.sliding ? 'scivolata' : !state.grounded ? 'in aria' : state.crouching ? 'accovacciato' : 'a terra';
+    hud.setLocked(input.locked);
+    hud.update(dt, { speed, state: stato, pos: state.pos, aiming: input.aiming });
+
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+main().catch((err) => {
+  console.error(err);
+  document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f88;padding:20px">${String(err)}</pre>`);
+});

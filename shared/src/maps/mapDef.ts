@@ -1,0 +1,36 @@
+/**
+ * Descrizione dati di una mappa: la stessa lista di forme serve
+ * al client (per disegnarla) e alla fisica (per le collisioni).
+ */
+import type { Vec3 } from '../math.js';
+
+export interface BoxDef {
+  /** Centro della scatola. */
+  pos: Vec3;
+  /** Dimensioni complete (larghezza, altezza, profondità). */
+  size: Vec3;
+  /** Rotazione in radianti, ordine XYZ (come Three.js). */
+  rot?: Vec3;
+  /** Colore in esadecimale, solo per la grafica. */
+  color: number;
+}
+
+export interface MapDef {
+  name: string;
+  spawn: Vec3;
+  /** Rotazione iniziale della visuale (radianti). */
+  spawnYaw: number;
+  boxes: BoxDef[];
+}
+
+/** Quaternione da angoli di Eulero in ordine XYZ (stessa formula di Three.js). */
+export function quatFromEulerXYZ(r: Vec3): { x: number; y: number; z: number; w: number } {
+  const c1 = Math.cos(r.x / 2), c2 = Math.cos(r.y / 2), c3 = Math.cos(r.z / 2);
+  const s1 = Math.sin(r.x / 2), s2 = Math.sin(r.y / 2), s3 = Math.sin(r.z / 2);
+  return {
+    x: s1 * c2 * c3 + c1 * s2 * s3,
+    y: c1 * s2 * c3 - s1 * c2 * s3,
+    z: c1 * c2 * s3 + s1 * s2 * c3,
+    w: c1 * c2 * c3 - s1 * s2 * s3,
+  };
+}

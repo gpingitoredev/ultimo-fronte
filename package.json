@@ -1,0 +1,11 @@
+{
+  "name": "ultimo-fronte",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @uf/client dev",
+    "build": "pnpm --filter @uf/client build",
+    "test": "pnpm --filter @uf/shared test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
