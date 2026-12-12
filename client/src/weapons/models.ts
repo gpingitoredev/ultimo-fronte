@@ -2,7 +2,7 @@
 import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { villageItems } from '@uf/shared';
+import { ATELIER44, villageItems } from '@uf/shared';
 import metaJson from './weapons.meta.json';
 
 export interface WeaponMeta {
@@ -17,7 +17,13 @@ export interface WeaponMeta {
   scope: boolean;
 }
 
-export const WEAPON_META = metaJson as unknown as Record<string, WeaponMeta>;
+const baseMeta = metaJson as unknown as Record<string, WeaponMeta>;
+export const WEAPON_META: Record<string, WeaponMeta> = { ...baseMeta };
+const atelierIds = new Set<string>();
+for (const { id, base } of ATELIER44) {
+  WEAPON_META[id] = baseMeta[base]!;
+  atelierIds.add(id);
+}
 
 // La scena di sviluppo dei soldati usa le stesse finiture della Normandia.
 // Le altre mappe conservano il catalogo originale e la propria cache.
@@ -28,11 +34,12 @@ export function usePeriodArt(enabled: boolean): void {
 const periodIds = new Set(villageItems);
 const displayAliases: Record<string, string> = {
   // Modelli usati dai figuranti del poligono e dal visualizzatore.
-  assaultrifle_2: 'assaultrifle_4',
-  submachinegun_3: 'submachinegun_2',
+  assaultrifle_2: 'uf_vire',
+  submachinegun_3: 'uf_ecume',
 };
 export function periodPath(id: string): string | null {
-  const visual = displayAliases[id] ?? id;
+  const visual = periodArt ? displayAliases[id] ?? id : id;
+  if (atelierIds.has(visual)) return asset(`models/atelier44/${visual}`);
   return periodArt && periodIds.has(visual) ? asset(`models/period44/${visual}`) : null;
 }
 

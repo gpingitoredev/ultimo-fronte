@@ -15,6 +15,8 @@ export class Lobby {
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   private readonly holder = new THREE.Group();
   private mixer: THREE.AnimationMixer | null = null;
+  private revision = 0;
+  private held: THREE.Object3D | null = null;
   private readonly cache = new Map<Faction, Promise<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] }>>();
   private turn = 0;
   private targetTurn = -0.42;
@@ -47,18 +49,23 @@ export class Lobby {
     this.scene.environmentIntensity = 0.35;
   }
 
-  async show(f: Faction): Promise<void> {
+  async show(f: Faction, primary?: string): Promise<void> {
+    const revision = ++this.revision;
     let p = this.cache.get(f);
     if (!p) {
-      p = new GLTFLoader()
-        .loadAsync(asset(`models/soldiers/${f}.glb`))
-        .then(async (g) => {
-          attachWeapon(g.scene, await loadWeaponModel({ us: 'assaultrifle2_1', de: 'assaultrifle_4', ru: 'submachinegun_2' }[f]));
-          return { scene: g.scene, clips: g.animations };
-        });
+      p = new GLTFLoader().loadAsync(asset(`models/soldiers/${f}.glb`))
+        .then(g => ({ scene: g.scene, clips: g.animations }));
       this.cache.set(f, p);
+      p.catch(() => this.cache.delete(f));
     }
-    const { scene, clips } = await p;
+    const id = primary ?? { us: 'assaultrifle2_1', de: 'assaultrifle_4', ru: 'submachinegun_2' }[f];
+    const [{ scene, clips }, model] = await Promise.all([p, loadWeaponModel(id)]);
+    if (revision !== this.revision) return;
+    this.held?.removeFromParent();
+    attachWeapon(scene, model);
+    this.held = model;
+    if (scene.parent === this.holder) return;
+    this.mixer?.stopAllAction();
     this.holder.clear();
     this.holder.add(scene);
     this.mixer = new THREE.AnimationMixer(scene);

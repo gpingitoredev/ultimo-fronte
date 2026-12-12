@@ -178,7 +178,7 @@ function weapon(model: string, name: string, family: WeaponFamily, t: Tweak = {}
   } as WeaponDef;
 }
 
-/** L'arsenale completo: tutte le 40 armi del pacchetto. */
+/** Catalogo base da 40 voci, conservato sulle altre mappe. */
 export const WEAPONS: readonly WeaponDef[] = [
   // --- pistole
   weapon('pistol_1', 'Pistola d’ordinanza', 'pistola'),
@@ -230,7 +230,28 @@ export const WEAPONS: readonly WeaponDef[] = [
   weapon('sniperrifle_6', 'Fucile di precisione da caccia', 'precisione', { damage: 88, rpm: 52, ads: { zoom: 3.5 } }),
 ];
 
-export const WEAPONS_BY_ID: ReadonlyMap<string, WeaponDef> = new Map(WEAPONS.map((w) => [w.id, w]));
+// Modelli originali della Normandia. Ogni voce eredita un profilo di gioco
+// esistente e ha un identificatore distinto, condiviso anche nelle partite LAN.
+export const ATELIER44: readonly { id: string; name: string; base: string; finish: string }[] = [
+  { id: 'uf_bocage', name: 'Bocage', base: 'assaultrifle2_1', finish: 'Noce e acciaio brunito' },
+  { id: 'uf_vire', name: 'Vire', base: 'assaultrifle2_3', finish: 'Frassino e cuoio' },
+  { id: 'uf_orage', name: 'Orage', base: 'submachinegun_1', finish: 'Lamiera grigioverde' },
+  { id: 'uf_ecume', name: 'Écume', base: 'submachinegun_2', finish: 'Mogano e acciaio blu' },
+  { id: 'uf_ronce', name: 'Ronce', base: 'submachinegun_5', finish: 'Rovere e tela militare' },
+  { id: 'uf_vigie', name: 'Vigie', base: 'sniperrifle_1', finish: 'Noce scuro e stoffa oliva' },
+  { id: 'uf_verger', name: 'Verger', base: 'shotgun_sawedoff', finish: 'Ciliegio e ottone' },
+  { id: 'uf_orne', name: 'Orne', base: 'pistol_1', finish: 'Bachelite e acciaio' },
+  { id: 'uf_aigle', name: 'Aigle', base: 'pistol_6', finish: 'Faggio e metallo fumé' },
+  { id: 'uf_galet', name: 'Galet', base: 'revolver_4', finish: 'Palissandro e nichel' },
+];
+
+const registry = new Map(WEAPONS.map((w) => [w.id, w]));
+for (const { id, name, base } of ATELIER44) {
+  const parent = registry.get(base);
+  if (!parent || registry.has(id)) throw new Error(`Modello non valido in Atelier 44 — ${id}`);
+  registry.set(id, { ...parent, id, model: id, name });
+}
+export const WEAPONS_BY_ID: ReadonlyMap<string, WeaponDef> = registry;
 
 export function getWeapon(id: string): WeaponDef {
   const w = WEAPONS_BY_ID.get(id);

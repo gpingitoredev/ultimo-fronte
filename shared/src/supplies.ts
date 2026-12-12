@@ -1,12 +1,14 @@
 import type { MapDef } from './maps/mapDef.js';
 import type { Vec3 } from './math.js';
 import type { WeaponState } from './weapons/weaponState.js';
-import { getWeapon } from './config/weapons.js';
+import { ATELIER44, getWeapon } from './config/weapons.js';
 import { Rng } from './maps/borgo/rng.js';
 
 /** Selezione stilistica per la Normandia. Gli altri scenari conservano il catalogo completo. */
-const main = ['assaultrifle2_1', 'assaultrifle_4', 'submachinegun_2', 'shotgun_3', 'shotgun_2', 'sniperrifle_6'];
-const side = ['pistol_1', 'revolver_1', 'revolver_5'];
+const originals = (slot: 'primaria' | 'secondaria') =>
+  ATELIER44.map(({ id }) => id).filter(id => getWeapon(id).slot === slot);
+const main = [...originals('primaria'), 'assaultrifle2_1', 'assaultrifle_4', 'submachinegun_2', 'shotgun_3', 'shotgun_2', 'sniperrifle_6'];
+const side = [...originals('secondaria'), 'pistol_1', 'revolver_1', 'revolver_5'];
 export const villageItems: readonly string[] = [...main, ...side];
 export function villageLoadout(ids: readonly string[] = [], rng?: Rng): string[] {
   return [main, side].map((set, i) => (set.includes(ids[i]!) ? ids[i]! : rng ? rng.pick(set) : set[0]!));

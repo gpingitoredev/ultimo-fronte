@@ -7,8 +7,10 @@
  */
 import './arsenal.css';
 import * as THREE from 'three';
-import { WEAPONS, type WeaponDef } from '@uf/shared';
+import { ATELIER44, WEAPONS, type WeaponDef } from '@uf/shared';
 import { loadWeaponModel } from '../weapons/models';
+
+const series = new Map(ATELIER44.map((obj, index) => [obj.id, { ...obj, index: index + 1 }]));
 
 const GROUPS: { title: string; families: string[] }[] = [
   { title: 'Fucili d’assalto', families: ['fucile_assalto', 'carabina', 'bullpup'] },
@@ -49,6 +51,8 @@ class Preview {
   private readonly holder = new THREE.Group();
   private yaw = -1.32;
   private spin = 0;
+  private tilt = .12;
+  private manual = false;
   private size = 1;
   private depth = 1;
   private revision = 0;
@@ -69,10 +73,13 @@ class Preview {
     this.canvas.addEventListener('pointerdown', (e) => {
       this.canvas.setPointerCapture(e.pointerId);
       this.dragging = true;
+      this.manual = true;
     });
     this.canvas.addEventListener('lostpointercapture', () => (this.dragging = false));
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.dragging) this.yaw += e.movementX * 0.01;
+      if (!this.dragging) return;
+      this.yaw += e.movementX * 0.01;
+      this.tilt = THREE.MathUtils.clamp(this.tilt + e.movementY * .01, -.8, .8);
     });
   }
 
@@ -93,6 +100,8 @@ class Preview {
     this.mount(model);
     this.yaw = -1.32;
     this.spin = 0;
+    this.tilt = .12;
+    this.manual = false;
   }
 
   private paint(w: number, h: number, thumb: boolean): void {
@@ -114,7 +123,7 @@ class Preview {
     const model = await loadWeaponModel(id);
     const old = this.holder.children[0], size = this.size, depth = this.depth;
     this.mount(model);
-    this.holder.rotation.set(0, -Math.PI / 2, 0);
+    this.holder.rotation.set(0, -Math.PI / 2, 0, 'YXZ');
     this.paint(220, 90, true);
     const src = this.canvas.toDataURL('image/png');
     this.holder.clear();
@@ -125,8 +134,8 @@ class Preview {
   }
 
   frame(dt: number, w: number, h: number): void {
-    if (!this.dragging) this.spin += Math.min(dt, .1) * .63;
-    this.holder.rotation.set(.08, this.yaw + Math.sin(this.spin) * .24, -.032);
+    if (!this.manual) this.spin += Math.min(dt, .1) * .63;
+    this.holder.rotation.set(this.tilt, this.yaw + Math.sin(this.spin) * .2, -.032, 'YXZ');
     this.paint(w, h, false);
   }
 }
@@ -135,6 +144,7 @@ export class Arsenal {
   private readonly el: HTMLDivElement;
   private readonly preview = new Preview();
   private thumbs = new Map<string, string>();
+  private previews?: Promise<void>;
   private selected: WeaponDef;
   isOpen = false;
   private raf = 0;
@@ -143,7 +153,7 @@ export class Arsenal {
     root: HTMLElement,
     private readonly onPick: (id: string) => void,
     private readonly current: () => string[],
-    private readonly items:readonly WeaponDef[]=WEAPONS,
+    private readonly items: readonly WeaponDef[] = WEAPONS,
   ) {
     this.el = document.createElement('div');
     this.el.className = 'armory';
@@ -153,6 +163,7 @@ export class Arsenal {
   }
 
   async open(): Promise<void> {
+    if (this.isOpen) return;
     this.isOpen = true;
     this.el.classList.add('open');
     document.exitPointerLock();
@@ -172,10 +183,16 @@ export class Arsenal {
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
-    if (this.thumbs.size === 0) {
-      await Promise.all(this.items.map(async w => {
-        this.thumbs.set(w.id, await this.preview.thumb(w.model));
-      }));
+    if (this.thumbs.size < this.items.length) {
+      this.previews ??= Promise.all(this.items.map(async w => {
+        if (this.thumbs.has(w.id)) return;
+        try {
+          this.thumbs.set(w.id, await this.preview.thumb(w.model));
+        } catch {
+          console.warn('Miniatura non disponibile', w.name);
+        }
+      })).then(() => { this.previews = undefined; });
+      await this.previews;
       if (this.isOpen) this.render();
     }
   }
@@ -200,6 +217,15 @@ export class Arsenal {
   private render(): void {
     const eq = this.current();
     const w = this.selected;
+    const original = series.get(w.id);
+    const oldList = this.el.querySelector('.a-list');
+    const scroll = oldList?.scrollTop ?? 0;
+    const atelier = this.items.filter(x => series.has(x.id));
+    const classic = this.items.filter(x => !series.has(x.id));
+    const item = (x: WeaponDef) => `<button type="button" class="a-item ${x.id === w.id ? 'sel' : ''} ${eq.includes(x.id) ? 'eq' : ''}"
+      data-id="${x.id}" aria-pressed="${x.id === w.id}" aria-label="${x.name}">
+        ${this.thumbs.get(x.id) ? `<img src="${this.thumbs.get(x.id)}" alt="">` : '<span class="ph"></span>'}
+        <span>${x.name}</span>${original ? `<small>${FAMILY[x.family]}</small>` : ''}</button>`;
     const slotCard = (i: number) => {
       const def = this.items.find((x) => x.id === eq[i]);
       return `<div class="a-slot ${i === (w.slot === 'primaria' ? 0 : 1) ? 'target' : ''}">
@@ -213,18 +239,21 @@ export class Arsenal {
         <div class="a-slots">${slotCard(0)}${slotCard(1)}</div>
         <button class="a-close"><i class="kbd">Esc</i>Chiudi</button>
       </header>
-      <aside class="a-list">
-        ${GROUPS.filter(g=>this.items.some(w=>g.families.includes(w.family))).map(
-          (g) => `<h4>${this.items!==WEAPONS && g.families.includes('carabina')?'Carabine':g.title}</h4>${this.items.filter((x) => g.families.includes(x.family))
-            .map(
-              (x) => `<button class="a-item ${x.id === w.id ? 'sel' : ''} ${eq.includes(x.id) ? 'eq' : ''}" data-id="${x.id}">
-                ${this.thumbs.get(x.id) ? `<img src="${this.thumbs.get(x.id)}" alt="">` : '<span class="ph"></span>'}
-                <span>${x.name}</span></button>`,
-            )
-            .join('')}`,
-        ).join('')}
+      <aside class="a-list ${original ? 'a-series' : ''}">
+        ${atelier.length ? `<div class="a-filter">
+          <button data-set="atelier" aria-pressed="${!!original}">Serie 44 <b>${atelier.length}</b></button>
+          <button data-set="classic" aria-pressed="${!original}">Classici <b>${classic.length}</b></button>
+        </div>` : ''}
+        ${original ? atelier.map(item).join('') : GROUPS.map(g => {
+          const group = classic.filter(x => g.families.includes(x.family));
+          if (!group.length) return '';
+          const label = atelier.length && g.families.includes('carabina') ? 'Carabine' : g.title;
+          return `<h4>${label}</h4>${group.map(item).join('')}`;
+        }).join('')}
       </aside>
       <section class="a-stage">
+        ${original ? `<div class="a-plate"><b>N° ${String(original.index).padStart(2, '0')}</b>
+          <span>${original.finish}</span></div>` : ''}
         <div class="a-stage-hint">Trascina per ruotare</div>
       </section>
       <section class="a-info">
@@ -237,9 +266,21 @@ export class Arsenal {
         <div class="a-extra">Testa ×${w.headMul} · gambe ×${w.limbMul} · ingrandimento ${w.ads.zoom}× ${w.ads.scope ? '(cannocchiale)' : ''} · proiettile ${w.bulletSpeed} m/s</div>
         <button class="a-equip ${equipped ? 'done' : ''}">${equipped ? 'Equipaggiata' : `Equipaggia come ${w.slot}`}</button>
       </section>`;
+    const list = this.el.querySelector<HTMLElement>('.a-list')!;
+    list.scrollTop = scroll;
+    list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+    list.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.getAttribute('aria-pressed') === 'true') return;
+        const choices = btn.dataset.set === 'atelier' ? atelier : classic;
+        list.scrollTop = 0;
+        this.select((choices.find(x => eq.includes(x.id)) ?? choices[0]!).id);
+      };
+    });
     this.el.querySelector<HTMLButtonElement>('.a-close')!.onclick = () => this.close();
     this.el.querySelectorAll<HTMLButtonElement>('.a-item').forEach((b) => (b.onclick = () => this.select(b.dataset.id!)));
     this.el.querySelector<HTMLButtonElement>('.a-equip')!.onclick = () => {
+      if (equipped) return;
       this.onPick(w.id);
       this.render();
     };

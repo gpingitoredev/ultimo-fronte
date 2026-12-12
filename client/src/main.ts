@@ -196,7 +196,7 @@ async function main(): Promise<void> {
   lobby.setEnvironment(scene.environment);
   const setFaction = (f: Faction) => {
     viewmodel.setSleeveColor(SLEEVES[f]);
-    void lobby.show(f);
+    void lobby.show(f, map.supplies ? starting[0] : undefined);
   };
   setFaction(settings.profile.faction);
 
@@ -363,6 +363,7 @@ async function main(): Promise<void> {
     }
   };
   onEquip = (ids) => {
+    if (map.supplies && weapons.active === 0) void lobby.show(settings.profile.faction, ids[0]);
     if (mode === 'lan' && !net.inMatch) net.setLoadout(ids);
   };
   const lanLobby = new LanLobby(document.body, {
