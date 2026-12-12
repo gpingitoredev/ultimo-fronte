@@ -38,37 +38,37 @@ export const DOG_GREEN: Mission = {
     from: [44, 35.5, 113], to: [30, 46, 96], look: [2, 0, -150],
   },
   stages: [
-    { id: 'acqua', start: { x: 8, z: -148.5, yaw: Math.PI }, objective: 'Raggiungi gli ostacoli', goal: { type: 'reach', area: { x: 10, z: -118, r: 9 } }, lines: ['m1_09'] },
-    { id: 'sabbia', start: { x: 10, z: -116, yaw: Math.PI }, objective: 'Raggiungi il muro', goal: { type: 'reach', area: { x: 10, z: -4, r: 7 } }, lines: ['m1_11', 'm1_12'] },
+    { id: 'acqua', tip: 'Corri al riparo segnato in verde. Dietro gli ostacoli tieni premuto C per accovacciarti.', start: { x: 8, z: -148.5, yaw: Math.PI }, objective: 'Raggiungi gli ostacoli', goal: { type: 'reach', area: { x: 10, z: -118, r: 9 } }, lines: ['m1_09'] },
+    { id: 'sabbia', tip: 'Vai da un riparo verde al successivo. Parti quando la mitragliatrice smette di sparare.', start: { x: 10, z: -116, yaw: Math.PI }, objective: 'Raggiungi il muro', goal: { type: 'reach', area: { x: 10, z: -4, r: 7 } }, lines: ['m1_11', 'm1_12'] },
     {
-      id: 'muro', checkpoint: 'Al muro', start: { x: 10, z: -4, yaw: -Math.PI / 2 }, objective: 'Segui il muro verso est, chinato',
+      id: 'muro', tip: 'Sotto il muro stai basso: tieni premuto C mentre cammini.', checkpoint: 'Al muro', start: { x: 10, z: -4, yaw: -Math.PI / 2 }, objective: 'Segui il muro verso est, chinato',
       goal: { type: 'reach', area: { x: 17, z: -4, r: 3 } }, lines: ['m1_13', 'm1_14'], limitZ: -2,
     },
     {
-      id: 'ferito', start: { x: 17, z: -4, yaw: 0 }, objective: 'Aiuta Whitlock a portare il ferito al muro',
+      id: 'ferito', tip: 'Vai dal ferito e premi E. Portandolo vai piano: parti quando non sparano.', start: { x: 17, z: -4, yaw: 0 }, objective: 'Aiuta Whitlock a portare il ferito al muro',
       goal: { type: 'carry', from: { x: 18, z: -14, r: 2.4 }, to: { x: 20, z: -2.6, r: 2.2 } }, lines: ['m1_15'], limitZ: -2,
       posts: [{ id: 14, x: 19.3, z: -13.4 }],
       cues: [{ at: 0, lines: ['m1_16'], posts: [{ id: 14, x: 21.5, z: -2.6 }] }],
     },
     {
-      id: 'varco', checkpoint: 'Davanti al varco', start: { x: 20, z: -3.4, yaw: Math.PI }, objective: 'Copri Carter: spara alle postazioni sul bordo',
+      id: 'varco', tip: 'Tieni premuto il tasto destro e spara ai segni rossi sul bordo: se colpisci vicino, smettono.', checkpoint: 'Davanti al varco', start: { x: 20, z: -3.4, yaw: Math.PI }, objective: 'Copri Carter: spara alle postazioni sul bordo',
       goal: { type: 'hold', area: { x: 20, z: -4, r: 6 }, seconds: 15 }, lines: ['m1_17'], limitZ: -2,
       posts: [{ id: 13, x: 29, z: -2 }, { id: 15, x: 23.5, z: -2.4 }],
       cues: [{ at: 11.5, lines: ['m1_18'], posts: [{ id: 13, x: 18, z: -2.4 }] }],
     },
     {
-      id: 'piana', checkpoint: 'Il varco è aperto', start: { x: 22, z: -4, yaw: Math.PI }, objective: 'Attraversa la piana fino al fumo',
+      id: 'piana', tip: 'Passa dal varco e corri verso il fumo: lì dentro non ti vedono.', checkpoint: 'Il varco è aperto', start: { x: 22, z: -4, yaw: Math.PI }, objective: 'Attraversa la piana fino al fumo',
       goal: { type: 'reach', area: { x: 50, z: 64, r: 7 } }, lines: ['m1_19'],
     },
     {
-      id: 'scarpata', checkpoint: 'Sotto la scarpata', start: { x: 50, z: 62, yaw: Math.PI }, objective: 'Sali e prendi la mitragliatrice',
+      id: 'scarpata', tip: 'Sali nel fumo. La mitragliatrice è più in alto, sulla destra: prendila di fianco.', checkpoint: 'Sotto la scarpata', start: { x: 50, z: 62, yaw: Math.PI }, objective: 'Sali e prendi la mitragliatrice',
       goal: { type: 'eliminate', group: 'postazione' }, lines: ['m1_23'],
       enemies: [
         { group: 'postazione', x: 40, z: 112, loadout: ['uf_vire', 'uf_orne'], guard: 4 },
       ],
     },
     {
-      id: 'cima', checkpoint: 'Postazione presa', start: { x: 40, z: 106, yaw: Math.PI }, objective: 'Libera la trincea',
+      id: 'cima', tip: 'I tedeschi sono nella trincea. Premi F per mandare avanti la squadra, poi avanza.', checkpoint: 'Postazione presa', start: { x: 40, z: 106, yaw: Math.PI }, objective: 'Libera la trincea',
       goal: { type: 'eliminate', group: 'trincea' }, lines: ['m1_24'],
       enemies: [
         { group: 'trincea', x: 48, z: 128, loadout: ['uf_ecume', 'uf_orne'], guard: 6 },

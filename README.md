@@ -155,6 +155,7 @@ Progetto e copione stanno in `docs/campagna/`. Una missione è una scheda di sol
 - `shared/src/campaign/director.ts` la esegue (logica pura, con i test in `shared/test/campaign.test.ts`);
 - `client/src/campaign/game.ts` la mostra, dice le battute e salva i checkpoint nel browser;
 - `emplacement.ts` dà il ritmo alle mitragliatrici (preavviso, raffica, pausa: tabella `RHYTHM`), `squad.ts` muove i compagni di riparo in riparo;
+- ogni tratto ha un consiglio per chi gioca (`tip` nella scheda); quelli urgenti li sceglie `client/src/campaign/advice.ts`;
 - `client/src/campaign/scenes.ts` contiene le scene (sbarco e chiusura): la partita si ferma, la scena muove telecamera e figure; nella scheda si accendono con `landing` e `closing`;
 - per aggiungerne una: nuovo file accanto a `prova.ts`, poi la si mette in `missions/index.ts`.
   I test controllano da soli che gruppi e armi esistano.

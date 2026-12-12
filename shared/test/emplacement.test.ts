@@ -50,10 +50,12 @@ describe('mitragliatrici', () => {
 
   it('avvisa prima di colpire, ma chi resta fermo allo scoperto muore', () => {
     for (const [d, warn] of [['recluta', 1.5], ['veterano', 1.1], ['eroe', 0.8]] as const) {
-      const r = run(setup(6, -70, false, d, [-38, -24, -8].map((x) => ({ ...GUN, x, z: 116 }))), 30);
+      const r = run(setup(6, -70, false, d, [-38, -24, -8].map((x) => ({ ...GUN, x, z: 116 }))), 60);
       expect(r.shot, d).toBeLessThan(6);
       expect(r.hit - r.shot, `${d}: preavviso`).toBeGreaterThan(warn);
-      expect(r.dead, d).toBeLessThan(d === 'recluta' ? 30 : 15);
+      // la recluta viene ferita ma ha il tempo di ripararsi; salendo di livello restare fermi costa la vita
+      expect(r.hit, d).toBeLessThan(30);
+      if (d !== 'recluta') expect(r.dead, d).toBeLessThan(d === 'veterano' ? 60 : 20);
     }
   });
 
@@ -67,7 +69,7 @@ describe('mitragliatrici', () => {
 
   it('solo alcune postazioni insieme puntano chi gioca, e dopo tante cadute diventano più lente', () => {
     const guns = [-38, -24, -8, 66].map((x) => ({ ...GUN, x, z: x === 66 ? 118.4 : 116 }));
-    const s = setup(2, -70, false, 'veterano', guns);
+    const s = setup(2, -70, false, 'eroe', guns);
     let most = 0;
     for (let i = 0; i < 60 * 12; i++) {
       s.m.get(1)!.health = 100;

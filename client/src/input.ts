@@ -10,6 +10,8 @@ export interface InputSettings {
   /** Moltiplicatore della sensibilità mentre si mira. */
   aimSensitivityMul: number;
   invertY: boolean;
+  /** mira assistita, 0..1 (mai nelle partite in rete) */
+  aimAssist: number;
 }
 
 export class Input {
@@ -109,6 +111,12 @@ export class Input {
     this.pitch -= e.movementY * s * (this.settings.invertY ? -1 : 1);
     const lim = Math.PI / 2 - 0.01;
     this.pitch = Math.max(-lim, Math.min(lim, this.pitch));
+  }
+
+  /** Piccola correzione della visuale (mira assistita). */
+  nudge(yaw: number, pitch: number): void {
+    this.yaw += yaw;
+    this.pitch = Math.max(-1.56, Math.min(1.56, this.pitch + pitch));
   }
 
   /** Movimento del mouse dall'ultima chiamata (per l'inerzia dell'arma). */

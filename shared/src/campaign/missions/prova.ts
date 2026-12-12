@@ -9,6 +9,7 @@ export const PROVA: Mission = {
   stages: [
     {
       id: 'spiaggia',
+      tip: 'Segui il segno giallo. Corri con W, salta con Spazio, accovacciati con C.',
       start: { x: 0, z: 56, yaw: 0 },
       objective: 'Raggiungi il piede della gola',
       goal: { type: 'reach', area: { x: 0, z: 41, r: 5 } },
@@ -16,6 +17,7 @@ export const PROVA: Mission = {
     },
     {
       id: 'gola',
+      tip: 'Tieni premuto il tasto destro per mirare. La squadra qui non c’è: usa i ripari.',
       checkpoint: 'Piede della gola',
       start: { x: 0, z: 42, yaw: 0 },
       objective: 'Elimina le sentinelle della gola',
@@ -28,6 +30,7 @@ export const PROVA: Mission = {
     },
     {
       id: 'salita',
+      tip: 'Ricarica con R prima di salire.',
       checkpoint: 'Gola libera',
       start: { x: 0, z: 30, yaw: 0 },
       objective: 'Sali fino alla strada del villaggio',
@@ -36,6 +39,7 @@ export const PROVA: Mission = {
     },
     {
       id: 'contrattacco',
+      tip: 'Resta nella zona segnata e mettiti con le spalle a un muro.',
       checkpoint: 'Ingresso del villaggio',
       start: { x: 0, z: 10, yaw: 0 },
       objective: 'Resisti al contrattacco',

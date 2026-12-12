@@ -79,6 +79,8 @@ export class WeaponController {
   onFire: ((def: WeaponDef, eye: Vec3) => void) | null = null;
   /** se nell'ultimo passo è stata chiesta la ricarica (per il multiplayer) */
   lastReload = false;
+  /** 0..1: quanto l'aiuto alla mira frena il rinculo (0 in rete) */
+  steady = 0;
   /** con chi si scontrano i proiettili (si cambia a seconda della modalità) */
   targets: ShootTargets | null;
 
@@ -185,12 +187,15 @@ export class WeaponController {
     this.adsRaw = Math.max(0, Math.min(1, this.adsRaw + (canAds ? 1 : -1) * (dt / d.ads.time)));
     this.ads = smooth(this.adsRaw);
 
+    const kick = w.recoilPitch;
     const ev = tickWeapon(
       w,
       { trigger: c.trigger, reload: this.reloadPressed, ads: this.ads, moveFrac: c.moveFrac, grounded: c.grounded, yaw: c.yaw, pitch: c.pitch },
       dt,
       this.rng,
     );
+    // con la mira assistita l'arma sale un po' meno mentre si mira
+    if (w.recoilPitch > kick) w.recoilPitch = kick + (w.recoilPitch - kick) * (1 - 0.5 * this.steady * this.ads);
     this.lastReload = this.reloadPressed;
     this.reloadPressed = false;
 

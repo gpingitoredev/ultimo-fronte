@@ -8,12 +8,13 @@ import './game.css';
 import * as THREE from 'three';
 import {
   Battery, Director, Squad, emptySave, parseSave, withCheckpoint, withCompleted,
-  type CampaignSave, type Checkpoint, type Difficulty, type BotBrain, type DirectorEvent, type EnemyDef, type GunnerBrain, type MatePost, type Mission, type Vec3,
+  type CampaignSave, type Checkpoint, type Difficulty, type BotBrain, type CoverSpot, type DirectorEvent, type EnemyDef, type GunnerBrain, type MatePost, type Mission, type Vec3,
 } from '@uf/shared';
 import { asset } from '../asset';
 import { PLAYER_ID, type Battle } from '../game/battle';
 import type { WeaponController } from '../weapons/controller';
 import copione from './copione.json';
+import { advise } from './advice';
 import { Closing, Landing, type Scene, type Stagecraft } from './scenes';
 
 const KEY = 'uf.campagna';
@@ -90,13 +91,23 @@ export class CampaignGame {
   private loss: { phase: 'wait' | 'count' | 'burst' | 'after'; t: number; shots: number } | null = null;
   private extras: { brain: BotBrain; path: [number, number][]; wait: number; id: number }[] = [];
   private ending = false;
+  private covers: readonly CoverSpot[] = [];
+  /** riparo consigliato in questo momento */
+  private refuge: CoverSpot | null = null;
+  private exposed = false;
+  private lookIn = 0;
+  private adviceFor = 0;
+  private readonly gunMarks = new Map<number, HTMLElement>();
 
   constructor(parent: HTMLElement, private readonly host: CampaignHost) {
     this.el.className = 'cg';
     this.el.hidden = true;
     this.el.innerHTML = `
       <div class="cg-goal" role="status"><small>Obiettivo</small><b></b><span></span><i><u></u></i></div>
-      <div class="cg-mark"><i></i><span></span></div>
+      <div class="cg-guns"></div>
+      <div class="cg-mark cover"><i></i><span></span></div>
+      <div class="cg-mark goal"><i></i><span></span></div>
+      <div class="cg-advice" role="status"><small>Cosa fare</small><p></p></div>
       <div class="cg-under"><i></i><i></i><i></i><i></i><i></i></div>
       <div class="cg-black"></div>
       <p class="cg-caption"></p>
@@ -269,6 +280,10 @@ export class CampaignGame {
     const ease = this.falls.stage === index && this.falls.count >= 3 ? 1.5 : 1;
     const battery = new Battery(this.host.difficulty(), PLAYER_ID, m.ghosts ?? [], ease);
     this.battery = battery;
+    this.covers = b.covers(m.guns ?? []);
+    this.refuge = null;
+    this.gunMarks.clear();
+    this.q('.cg-guns').replaceChildren();
     for (const g of m.guns ?? []) {
       if (taken.has(g.group)) continue;
       const gun = b.addGun(g, battery);
@@ -285,7 +300,7 @@ export class CampaignGame {
     });
     if (!m.squad) return;
     const lost = m.loss && m.stages.findIndex((s) => s.id === m.loss!.stage) < index ? m.loss.mate : -1;
-    this.squad = new Squad(b.match!, b.grid, b.covers(m.guns ?? []), PLAYER_ID);
+    this.squad = new Squad(b.match!, b.grid, this.covers, PLAYER_ID);
     const sn = Math.sin(start.yaw), cs = Math.cos(start.yaw);
     m.squad.forEach((d, i) => {
       // due file dietro e ai lati
@@ -338,6 +353,83 @@ export class CampaignGame {
       if (!this.queue.length) this.say(['m1_10']);
     }
     this.hadAim = aimed;
+    for (const k of this.guns.filter((x) => !m.get(x.id)?.alive)) {
+      this.guns = this.guns.filter((x) => x !== k);
+      this.gunMarks.get(k.id)?.remove();
+      this.toast('Mitragliatrice eliminata');
+    }
+  }
+
+  /** Siamo allo scoperto? Qual è il riparo migliore? Si guarda qualche volta al secondo. */
+  private survey(dt: number, pos: Vec3): void {
+    this.lookIn -= dt;
+    if (this.lookIn > 0) return;
+    this.lookIn = 0.2;
+    const b = this.host.battle, m = b.match!, me = m.get(PLAYER_ID)!;
+    const chest = { x: pos.x, y: pos.y + (me.move.crouching ? 0.7 : 1.15), z: pos.z };
+    this.exposed = this.guns.some((g) => {
+      const s = m.get(g.id);
+      return !!s?.alive && b.inSight(m.eye(s), chest);
+    });
+    const goal = this.director!.target;
+    const dist = (c: { x: number; z: number }) => Math.hypot(c.x - pos.x, c.z - pos.z);
+    const left = (c: { x: number; z: number }) => (goal ? Math.hypot(goal.x - c.x, goal.z - c.z) : 0);
+    const hunted = this.exposed && this.threat() !== 'no';
+    const here = left(pos);
+    // se ci mirano, il più vicino; altrimenti il prossimo andando avanti
+    const worth = (c: CoverSpot) => dist(c) + (hunted ? Math.max(0, left(c) - here) * 0.5 : Math.max(0, left(c) - here + 5) * 4);
+    let best: CoverSpot | null = null, w = 34;
+    for (const c of this.covers) {
+      const k = worth(c) - (c === this.refuge && dist(c) > 1.2 ? 4 : 0); // non cambia idea a ogni passo
+      if (dist(c) < 30 && k < w) { w = k; best = c; }
+    }
+    this.refuge = best;
+  }
+
+  /** Qualche postazione ci ha nel mirino? */
+  private threat(): 'no' | 'warn' | 'beat' {
+    const on = this.guns.filter((g) => g.brain.target === PLAYER_ID && g.brain.phase !== 'rest' && this.host.battle.match?.get(g.id)?.alive);
+    return on.some((g) => g.brain.phase === 'beat') ? 'beat' : on.length ? 'warn' : 'no';
+  }
+
+  private showAdvice(dt: number): void {
+    const me = this.host.battle.player, d = this.director!, w = this.host.weapons.current;
+    if (!me) return;
+    const near = this.covers.reduce((k, c) => Math.min(k, Math.hypot(c.x - me.move.pos.x, c.z - me.move.pos.z)), Infinity);
+    const a = advise({
+      health: me.health, exposed: this.exposed, aimed: this.threat(), crouching: me.move.crouching, cover: near,
+      ammo: w.ammo, magazine: w.def.magazine, reserve: w.reserve, reloading: w.reloading > 0, carrying: d.carrying,
+      inRange: this.guns.some((g) => { const p = this.host.battle.match!.get(g.id)!.move.pos; return g.brain.target === PLAYER_ID && Math.hypot(p.x - me.move.pos.x, p.z - me.move.pos.z) < 135; }),
+      stage: d.stage.tip ?? '',
+    });
+    const box = this.q('.cg-advice'), p = box.lastElementChild!;
+    this.adviceFor += dt;
+    // una frase resta abbastanza da leggerla; solo quelle urgenti passano avanti
+    if (p.textContent === a.text || (this.adviceFor < 1.8 && !(a.urgent && !box.classList.contains('urgent')))) return;
+    this.adviceFor = 0;
+    p.textContent = a.text;
+    box.classList.toggle('urgent', a.urgent);
+    box.hidden = a.text === '';
+  }
+
+  /** Segni rossi sulle postazioni che sparano: più forti su quella che ha scelto noi. */
+  private showGuns(camera: THREE.PerspectiveCamera): void {
+    const m = this.host.battle.match!;
+    for (const g of this.guns) {
+      let el = this.gunMarks.get(g.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'cg-mark gun';
+        el.innerHTML = '<i></i><span></span>';
+        this.q('.cg-guns').append(el);
+        this.gunMarks.set(g.id, el);
+      }
+      const s = m.get(g.id), mine = g.brain.target === PLAYER_ID && g.brain.phase !== 'rest';
+      const wanted = this.director!.stage.goal;
+      const show = !!s?.alive && (mine || s.firedAt > m.time - 5 || (wanted.type === 'eliminate' && this.groups.get(wanted.group)?.includes(g.id)));
+      this.mark(el, show ? { x: s!.move.pos.x, y: s!.move.pos.y + 2.4, z: s!.move.pos.z } : null, camera);
+      el.classList.toggle('on-me', mine);
+    }
   }
 
   /** Gli altri della compagnia: da un riparo all'altro, finché ci riescono. */
@@ -403,7 +495,7 @@ export class CampaignGame {
       if (L.t < 1 || !silent) return;
       this.loss = { phase: 'burst', t: 0, shots: 0 };
     } else if (L.phase === 'burst') {
-      const gun = (this.groups.get(def.gun) ?? []).find((id) => m.get(id)?.alive);
+      const gun = [...(this.groups.get(def.gun) ?? []), ...this.guns.map((g) => g.id)].find((id) => m.get(id)?.alive);
       while (L.shots < Math.min(10, L.t / 0.075)) {
         if (gun !== undefined) this.host.battle.burst(gun, s.move.pos, L.shots < 3 ? 2.5 : 0.8);
         if (++L.shots === 6) {
@@ -466,6 +558,7 @@ export class CampaignGame {
     }
     this.time += dt;
     this.team(dt, pos);
+    this.survey(dt, pos);
     this.company(dt);
     this.fallOf(dt);
     if (d.carrying) this.drag(pos, yaw);
@@ -609,6 +702,8 @@ export class CampaignGame {
     this.toastLeft -= dt;
     this.q('.cg-toast').classList.toggle('on', this.toastLeft > 0);
     if (d.done || s) return;
+    this.showAdvice(dt);
+    this.showGuns(camera);
     const order = this.q('.cg-order');
     order.hidden = !this.squad;
     const said = this.squad?.order.type === 'go' ? 'Squadra: con me' : 'Squadra: avanti lì';
@@ -638,12 +733,13 @@ export class CampaignGame {
     }
     const span = this.q('.cg-goal > span');
     if (span.textContent !== detail) span.textContent = detail;
-    this.mark(at, camera);
+    this.mark(this.q('.cg-mark.goal'), at, camera);
+    const r = g.type === 'eliminate' || d.carrying || !this.exposed ? null : this.refuge;
+    this.mark(this.q('.cg-mark.cover'), r ? { x: r.x, y: this.host.groundHeight(r.x, r.z) + 0.9, z: r.z } : null, camera);
   }
 
   /** Segnaposto sul punto da raggiungere; se è fuori dallo schermo resta sul bordo. */
-  private mark(at: { x: number; y: number; z: number } | null, camera: THREE.PerspectiveCamera): void {
-    const el = this.q('.cg-mark');
+  private mark(el: HTMLElement, at: { x: number; y: number; z: number } | null, camera: THREE.PerspectiveCamera): void {
     el.hidden = !at;
     if (!at) return;
     const p = new THREE.Vector3(at.x, at.y, at.z);
@@ -657,7 +753,7 @@ export class CampaignGame {
     if (out) { x /= k || 1; y /= k || 1; }
     el.style.transform = `translate(${(((x + 1) / 2) * 100).toFixed(2)}vw, ${(((1 - y) / 2) * 100).toFixed(2)}vh)`;
     el.classList.toggle('edge', out);
-    const t = `${Math.round(dist)} m`;
+    const t = el.classList.contains('cover') ? `riparo · ${Math.round(dist)} m` : `${Math.round(dist)} m`;
     const label = el.lastElementChild!;
     if (label.textContent !== t) label.textContent = t;
   }

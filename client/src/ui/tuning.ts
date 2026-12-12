@@ -38,7 +38,7 @@ export interface AudioSettings {
 
 export const DEFAULT_AUDIO: AudioSettings = { musicVolume: 0.5, sfxVolume: 0.8, ambienceVolume: 0.6 };
 export const DEFAULT_VIEW: ViewSettings = { fov: 78, aimFov: 55, speedFovKick: 3, cameraMotion: 0.75 };
-export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0013, aimSensitivityMul: 1, invertY: false };
+export const DEFAULT_INPUT: InputSettings = { sensitivity: 0.0013, aimSensitivityMul: 1, invertY: false, aimAssist: 0.5 };
 
 const KEY_MOVE = 'uf.movement';
 const KEY_VIEW = 'uf.view';

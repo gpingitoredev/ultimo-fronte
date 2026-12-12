@@ -86,6 +86,8 @@ export interface Stage {
   enemies?: EnemyDef[];
   /** battute del copione (id) dette entrando nel tratto */
   lines?: string[];
+  /** consiglio per chi gioca: che cosa fare, in una o due frasi */
+  tip?: string;
   /** compagni con un posto fisso in questo tratto */
   posts?: MatePost[];
   cues?: Cue[];

@@ -17,6 +17,7 @@ import {
   TEST_MAP,
   buildBorgo,
   buildNormandy,
+  aimAssist,
   buildOmaha,
   createMoveState,
   eyeHeight,
@@ -779,6 +780,17 @@ async function main(): Promise<void> {
     }
     // sensibilità proporzionale allo zoom: mirando il bersaglio "scorre" sullo schermo alla stessa velocità
     input.sensScale = (Math.tan((fov * DEG) / 2) / Math.tan((v.fov * DEG) / 2)) * (weapons.ads > 0.01 ? settings.input.aimSensitivityMul : 1);
+    // mira assistita: solo contro i bot, mai in rete
+    weapons.steady = isLocal() ? settings.input.aimAssist : 0;
+    if (playing && isLocal() && !burdened) {
+      const r = weapons.recoil;
+      const help = aimAssist(
+        camera.position, input.yaw + r.yaw, input.pitch + r.pitch, battle.assistTargets(), settings.input.aimAssist,
+        weapons.ads > 0.4 ? 1 : input.firing ? 0.45 : 0, dt, (t) => battle.inSight(camera.position, t.point),
+      );
+      input.nudge(help.yaw, help.pitch);
+      input.sensScale *= help.slow;
+    }
     if (gameState === 'menu') {
       // menu: lenta ripresa aerea della mappa, il soldato della lobby in primo piano
       menuAngle += dt * 0.035;

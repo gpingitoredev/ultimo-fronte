@@ -35,6 +35,7 @@ import {
   type GunDef,
   type MateDef,
   type MatchWorld,
+  type AssistTarget,
 } from '@uf/shared';
 import type { Sfx } from '../audio/sfx';
 import type { ShootTargets } from '../weapons/controller';
@@ -243,7 +244,9 @@ export class Battle implements ShootTargets {
     const id = this.nextEnemy++;
     const brain = new GunnerBrain(def, battery, new Rng(Math.floor(Math.random() * 1e9)));
     const y = (this.map.terrain?.height(def.x, def.z) ?? 0) + 0.05;
-    const s = this.match!.addSoldier({ id, name: 'Mitragliere', faction: 'de', bot: 'veterano', brain, team: 2, loadout: [EMPLACED_GUN], pos: { x: def.x, y, z: def.z }, yaw: def.yaw });
+    const s = this.match!.addSoldier({ id, name: 'Mitragliere', faction: 'de', bot: 'veterano', brain, team: 2, loadout: [EMPLACED_GUN], pos: { x: def.x, y, z: def.z }, yaw: def.yaw,
+      // spunta solo la testa, da lontano: tre colpi a segno bastano
+      armor: 2.4 });
     this.view.add(s);
     return { id, brain };
   }
@@ -560,6 +563,21 @@ export class Battle implements ShootTargets {
     if (!best) return;
     const p = best.s.move.pos;
     if (this.physics.segmentClear({ x: cam.x, y: cam.y, z: cam.z }, { x: p.x, y: p.y + 1.2, z: p.z })) this.view.reveal(best.s.id, 0.5);
+  }
+
+  /** Nemici per la mira assistita: il punto che si vede di ognuno. */
+  assistTargets(): AssistTarget[] {
+    const m = this.match, mine = m?.get(PLAYER_ID);
+    if (!m || !mine) return [];
+    return m.soldiers.filter((s) => s.alive && !s.down && s.team !== mine.team).map((s) => {
+      // dei mitraglieri spuntano solo testa e spalle
+      const h = s.weapons[0]?.def.id === EMPLACED_GUN ? 1.5 : s.move.crouching ? 0.75 : 1.25;
+      return { point: { x: s.move.pos.x, y: s.move.pos.y + h, z: s.move.pos.z }, radius: 0.35 };
+    });
+  }
+
+  inSight(a: Vec3, b: Vec3): boolean {
+    return this.physics.segmentClear(a, b);
   }
 
   /** Compagno vivo da seguire con la visuale dopo essere stati eliminati. */

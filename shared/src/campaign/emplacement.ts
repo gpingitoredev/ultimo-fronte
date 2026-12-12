@@ -37,9 +37,9 @@ interface Rhythm {
 }
 
 export const RHYTHM: Record<Difficulty, Rhythm> = {
-  recluta: { warn: 2.1, beat: 1.2, rest: 3.2, lag: 0.42, onPrey: 1, damageMul: 0.55 },
-  veterano: { warn: 1.6, beat: 1.6, rest: 2.4, lag: 0.32, onPrey: 2, damageMul: 0.75 },
-  eroe: { warn: 1.2, beat: 2.0, rest: 1.7, lag: 0.2, onPrey: 3, damageMul: 1 },
+  recluta: { warn: 2.4, beat: 1.1, rest: 4.2, lag: 0.5, onPrey: 1, damageMul: 0.22 },
+  veterano: { warn: 2.0, beat: 1.4, rest: 3.4, lag: 0.4, onPrey: 1, damageMul: 0.42 },
+  eroe: { warn: 1.4, beat: 1.8, rest: 2.0, lag: 0.24, onPrey: 2, damageMul: 0.65 },
 };
 
 /** Tutte le postazioni della missione: si dividono i bersagli. */
@@ -56,7 +56,7 @@ export class Battery {
    */
   constructor(difficulty: Difficulty, readonly prey: number, readonly ghosts: readonly Area[], readonly ease = 1) {
     const r = RHYTHM[difficulty];
-    this.rhythm = { ...r, warn: r.warn * ease, rest: r.rest * ease, onPrey: ease > 1 ? 1 : r.onPrey };
+    this.rhythm = { ...r, warn: r.warn * ease, rest: r.rest * ease, onPrey: ease > 1 ? 1 : r.onPrey, damageMul: r.damageMul / ease };
   }
 
   claim(g: GunnerBrain): boolean {

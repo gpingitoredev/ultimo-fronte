@@ -256,6 +256,7 @@ export class Menu {
         return [
           this.slider('Sensibilità del mouse', s.input, 'sensitivity', 0.0004, 0.006, 0.0001, 'controls', (v) => (v * 1000).toFixed(1).replace('.', ',')),
           this.slider('Sensibilità in mira', s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05, 'controls', (v) => (v.toFixed(2).replace('.', ',') + '×')),
+          this.slider('Mira assistita (non in LAN)', s.input, 'aimAssist', 0, 1, 0.05, 'controls', (v) => (v === 0 ? 'spenta' : pct(v))),
           this.slider('Campo visivo', s.view, 'fov', 70, 110, 1, 'controls', (v) => `${v}°`),
           this.slider('Movimento della visuale', s.view, 'cameraMotion', 0, 1.5, 0.05, 'controls', (v) => (v === 0 ? 'spento' : `${Math.round(v * 100)}%`)),
           this.toggle('Inverti asse verticale', s.input, 'invertY', 'controls'),
@@ -282,7 +283,7 @@ export class Menu {
   private bind(): void {
     const r = this.root;
     const fmtFor = (key: string, kind: string, v: number) =>
-      key === 'sensitivity' ? (v * 1000).toFixed(1).replace('.', ',') : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v.toFixed(2).replace('.', ',') + '×';
+      key === 'aimAssist' ? (v === 0 ? 'spenta' : `${Math.round(v * 100)}%`) : key === 'sensitivity' ? (v * 1000).toFixed(1).replace('.', ',') : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v.toFixed(2).replace('.', ',') + '×';
     r.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
       b.onclick = () => {
         this.showMenu(b.dataset.tab as MenuTab);
