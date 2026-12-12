@@ -214,7 +214,8 @@ prima si fa una volta per bene, poi si scrive la ricetta.
 Dopo ogni passo: si prova, si salva su GitHub e si aspetta l'ok.
 
 1. ✅ **Regia e salvataggio** — missione di prova sulla mappa attuale, con un obiettivo, un checkpoint e la ripresa.
-2. **Spiaggia di Dog Green** — anteprime in Blender da approvare, poi nel gioco.
+2. **Spiaggia di Dog Green** — anteprime pronte (`docs/previews/omaha_*.jpg`), **da approvare**; poi nel gioco.
+   Disposizione in `shared/src/maps/omaha/layout.ts`, pezzi in `tools/blender/borgo/omaha.py`.
 3. **Squadra e postazioni** — i cinque compagni, le mitragliatrici, i ripari.
 4. **Missione 1 completa** — barca, testi, scene, suoni; regolazione della difficoltà.
 5. **Tavolo di guerra** — mappa 3D e progressi.

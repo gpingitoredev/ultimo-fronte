@@ -39,6 +39,7 @@ def setup_materials(tex):
         'roof': (0.75, 1.0), 'wood': (0.8, 0.8), 'shutter': (0.75, 0.6), 'rubble': (0.95, 1.0),
         'burlap': (0.95, 0.6), 'paint': (0.55, 0.0), 'burnt': (0.8, 0.8), 'foliage': (0.9, 0.8),
         'cobble': (0.9, 1.0), 'concrete': (0.9, 0.7), 'dirt': (0.95, 0.8), 'sand': (0.95, 0.5),
+        'granite': (0.88, 1.0),
     }
     for name, (rough, nstr) in spec.items():
         if name not in tex:
@@ -54,6 +55,9 @@ def setup_materials(tex):
     _MATS['olive_leaf'] = geo.make_material('olive_leaf', '#7d8a5c', 0.9)
     _MATS['glass'] = geo.make_material('glass', '#2b3238', 0.2, 0.3)
     _MATS['light'] = geo.make_material('light', '#d8d2b0', 0.3, 0.2)
+    _MATS['water_dark'] = geo.make_material('water_dark', '#4b5552', 0.12, 0.1)
+    _MATS['dry_grass'] = geo.make_material('dry_grass', '#8d8a55', 0.95)
+    _MATS['reed'] = geo.make_material('reed', '#7b8050', 0.95)
     return _MATS
 
 
