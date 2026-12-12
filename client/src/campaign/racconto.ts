@@ -157,6 +157,8 @@ export class Racconto {
     if (p) {
       // la battuta finisce quando finisce la voce, non prima
       const parla = !this.voce.paused && !this.voce.ended && this.voce.readyState > 2;
+      // se il computer rallenta, le immagini recuperano: il tempo giusto è quello della voce
+      if (this.voce.currentTime > 0) this.t = Math.max(this.t, this.voce.ended ? this.durata : this.voce.currentTime);
       if (p.scena === 'carta') this.disegnaCarta(p);
       else this.disegnaLettera(p);
       if (!parla && this.t > this.durata + (p.pausa ?? 0.5)) this.passo(this.i + 1);
