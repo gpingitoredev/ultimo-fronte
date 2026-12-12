@@ -68,7 +68,7 @@ export class Racconto {
       <div class="rc-sotto" aria-live="polite"><small></small><p></p></div>
       <button class="rc-salta"><i class="kbd">Spazio</i><span>Tieni premuto per saltare</span><u></u></button>
       <div class="rc-fine"><small>Costa della Normandia — 6 giugno 1944, ore 6:30</small><b>Dog Green</b>
-        <p>La missione è in costruzione.</p><button class="rc-esci">Torna al menu</button></div>`;
+        <button class="rc-esci">Continua</button></div>`;
     parent.appendChild(this.el);
     this.carta = new Carta(this.q<HTMLCanvasElement>('.rc-carta'));
     this.mare = this.q<HTMLCanvasElement>('.rc-mare').getContext('2d')!;

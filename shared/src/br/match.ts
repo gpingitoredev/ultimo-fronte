@@ -17,7 +17,7 @@ import { fireBullet, stepBullet, type Bullet, type BulletTarget, type WorldHit }
 import type { HitZone } from '../weapons/hitbox.js';
 import { createWeaponState, damageAt, tickWeapon, type WeaponState } from '../weapons/weaponState.js';
 import { zoneMultiplier } from '../weapons/hitbox.js';
-import { BotBrain, SKILLS, type Difficulty } from './bot.js';
+import { BotBrain, SKILLS, type Difficulty, type Guard } from './bot.js';
 import type { NavGrid } from './navgrid.js';
 import { Zone, type Circle } from './zone.js';
 
@@ -43,6 +43,8 @@ export interface SoldierInit {
   loadout: string[];
   pos: Vec3;
   yaw: number;
+  /** bot: posto da sorvegliare, da cui non si allontana */
+  guard?: Guard;
 }
 
 export interface Soldier {
@@ -99,6 +101,16 @@ export type MatchEvent =
 
 const ZONE_ATTACKER = -1;
 
+/**
+ * 'br': zona che si stringe, vince l'ultima squadra in piedi.
+ * 'campaign': niente zona né vincitore (decide la regia della missione) e chi gioca recupera la vita.
+ */
+export type MatchRules = 'br' | 'campaign';
+
+/** Recupero della vita nella campagna: secondi senza colpi, poi punti al secondo. */
+const REGEN_DELAY = 4.5;
+const REGEN_RATE = 22;
+
 export class Match {
   readonly soldiers: Soldier[] = [];
   readonly zone: Zone;
@@ -122,37 +134,46 @@ export class Match {
     private readonly world: MatchWorld,
     inits: SoldierInit[],
     zoneStart: Circle,
-    seed: number,
+    private readonly seed: number,
     zoneValid?: (x: number, z: number) => boolean,
+    readonly rules: MatchRules = 'br',
   ) {
     this.rng = new Rng(seed);
     this.zone = new Zone(zoneStart, seed ^ 0x5bd1e995, undefined, zoneValid);
-    for (const it of inits) {
-      const brain = it.bot ? new BotBrain(SKILLS[it.bot], new Rng(seed + it.id * 7919), it.id) : null;
-      if (brain) brain.yaw = it.yaw;
-      this.soldiers.push({
-        id: it.id,
-        name: it.name,
-        faction: it.faction,
-        bot: brain,
-        move: createMoveState(it.pos),
-        motor: it.bot || it.remote ? world.makeMotor() : null,
-        yaw: it.yaw,
-        pitch: 0,
-        weapons: it.loadout.map((w) => createWeaponState(getWeapon(w))),
-        active: 0,
-        ads: 0,
-        health: 100,
-        alive: true,
-        kills: 0,
-        place: 0,
-        team: it.team ?? it.id,
-        lastHit: null,
-        heard: [],
-        firedAt: -1,
-        lastSeq: -1,
-      });
+    for (const it of inits) this.addSoldier(it);
+  }
+
+  /** Mette in campo un soldato (anche a partita iniziata: i rinforzi della campagna). */
+  addSoldier(it: SoldierInit): Soldier {
+    const brain = it.bot ? new BotBrain(SKILLS[it.bot], new Rng(this.seed + it.id * 7919), it.id) : null;
+    if (brain) {
+      brain.yaw = it.yaw;
+      if (this.rules === 'campaign') brain.enlist(it.guard ?? null);
     }
+    const s: Soldier = {
+      id: it.id,
+      name: it.name,
+      faction: it.faction,
+      bot: brain,
+      move: createMoveState(it.pos),
+      motor: it.bot || it.remote ? this.world.makeMotor() : null,
+      yaw: it.yaw,
+      pitch: 0,
+      weapons: it.loadout.map((w) => createWeaponState(getWeapon(w))),
+      active: 0,
+      ads: 0,
+      health: 100,
+      alive: true,
+      kills: 0,
+      place: 0,
+      team: it.team ?? it.id,
+      lastHit: null,
+      heard: [],
+      firedAt: -1,
+      lastSeq: -1,
+    };
+    this.soldiers.push(s);
+    return s;
   }
 
   get alive(): Soldier[] {
@@ -222,7 +243,7 @@ export class Match {
     if (k && k !== v) k.kills++;
     this.events.push({ type: 'kill', victim: v.id, attacker: killer, weapon, head, place: v.place });
     const left = this.alive;
-    if (this.winner === null && left.length > 0 && this.aliveTeams().size === 1) {
+    if (this.rules === 'br' && this.winner === null && left.length > 0 && this.aliveTeams().size === 1) {
       this.winner = left[0]!.id;
       this.winnerTeam = left[0]!.team;
       for (const m of this.soldiers) if (m.team === this.winnerTeam) m.place = 1;
@@ -236,7 +257,8 @@ export class Match {
       return;
     }
     this.time += dt;
-    this.zone.step(dt);
+    if (this.rules === 'br') this.zone.step(dt);
+    else this.recover(dt);
 
     for (const s of this.soldiers) {
       if (!s.alive || !s.bot || !s.motor) continue;
@@ -251,9 +273,17 @@ export class Match {
         this.damage(s.id, 999, ZONE_ATTACKER, 'zona', s.move.pos);
         continue;
       }
-      if (this.zone.outside(s.move.pos.x, s.move.pos.z) > 0) this.damage(s.id, this.zone.dps * dt, ZONE_ATTACKER, 'zona', s.move.pos, 'zona');
+      if (this.rules === 'br' && this.zone.outside(s.move.pos.x, s.move.pos.z) > 0) this.damage(s.id, this.zone.dps * dt, ZONE_ATTACKER, 'zona', s.move.pos, 'zona');
     }
     for (const s of this.soldiers) if (s.lastHit && this.time - s.lastHit.at > 2.5 && s.bot) s.lastHit = null;
+  }
+
+  /** Campagna: dopo qualche secondo al riparo chi gioca torna in forze. */
+  private recover(dt: number): void {
+    for (const s of this.soldiers) {
+      if (s.bot || !s.alive || s.health >= 100) continue;
+      if (!s.lastHit || this.time - s.lastHit.at > REGEN_DELAY) s.health = Math.min(100, s.health + REGEN_RATE * dt);
+    }
   }
 
   private stepBot(s: Soldier, dt: number): void {

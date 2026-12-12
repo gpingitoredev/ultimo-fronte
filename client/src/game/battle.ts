@@ -24,6 +24,8 @@ import {
   type Circle,
   type MatchEvent,
   type Soldier,
+  type EnemyDef,
+  type MatchWorld,
 } from '@uf/shared';
 import type { Sfx } from '../audio/sfx';
 import type { ShootTargets } from '../weapons/controller';
@@ -78,6 +80,7 @@ export class Battle implements ShootTargets {
   private readonly tracers = new Map<number, { t: number; last: THREE.Vector3 }>();
   private lastStage = '';
   private ended = false;
+  private nextEnemy = 100;
   /** metri percorsi da ogni soldato dall'ultimo passo (per i passi dei bot) */
   private readonly strides = new Map<number, number>();
   /** proiettili che ci sono già passati vicino */
@@ -102,19 +105,75 @@ export class Battle implements ShootTargets {
     return this.match !== null;
   }
 
+  /** Il mondo fisico visto dalla partita. La griglia dei percorsi si calcola una volta sola per mappa. */
+  private world(): MatchWorld {
+    const probe = this.physics.navProbe(this.map.terrain?.seaLevel);
+    this.nav ??= new NavGrid(this.map.terrain?.half ?? 40, 2, probe);
+    return {
+      raycast: (o, d, t) => this.physics.raycast(o, d, t),
+      clear: probe.clear,
+      nav: this.nav,
+      makeMotor: () => new RapierMotor(this.physics, this.movement),
+      movement: this.movement,
+    };
+  }
+
+  /** Il punto a terra più vicino in cui si può stare in piedi. */
+  private ground(x: number, z: number): Vec3 {
+    const cell = this.nav!.nearestWalkable(x, z, 8);
+    if (cell < 0) throw new Error(`nessun punto percorribile vicino a ${x}, ${z}`);
+    const p = this.nav!.point(cell);
+    return { x: p.x, y: p.y + 0.1, z: p.z };
+  }
+
+  /** Campagna: in campo c'è solo chi gioca; i nemici li fa arrivare la regia con `addEnemy`. */
+  async startMission(opts: { name: string; loadout: string[]; start: { x: number; z: number; yaw: number } }): Promise<{ pos: Vec3; yaw: number }> {
+    this.stop();
+    await this.view.load();
+    const world = this.world();
+    const pos = this.ground(opts.start.x, opts.start.z);
+    this.match = new Match(
+      world,
+      [{ id: PLAYER_ID, name: opts.name, faction: 'us', bot: null, team: 1, loadout: opts.loadout, pos, yaw: opts.start.yaw }],
+      { x: 0, z: 0, r: 1e4 },
+      Math.floor(Math.random() * 1e9),
+      undefined,
+      'campaign',
+    );
+    this.ended = false;
+    this.lastStage = 'wait';
+    this.nextEnemy = 100;
+    return { pos: { ...pos }, yaw: opts.start.yaw };
+  }
+
+  /** Fa arrivare un nemico della missione. Ritorna il suo numero. */
+  addEnemy(def: EnemyDef, difficulty: Difficulty): number {
+    const m = this.match!;
+    const id = this.nextEnemy++;
+    const names = NAMES.de!;
+    const p = m.get(PLAYER_ID)!.move.pos;
+    const s = m.addSoldier({
+      id, name: names[id % names.length]!, faction: 'de', bot: difficulty, team: 2, loadout: def.loadout,
+      pos: this.ground(def.x, def.z),
+      yaw: Math.atan2(-(p.x - def.x), -(p.z - def.z)),
+      ...(def.guard ? { guard: { x: def.x, z: def.z, r: def.guard } } : {}),
+    });
+    this.view.add(s);
+    return id;
+  }
+
   /** Prepara una nuova partita. Ritorna dove parte il giocatore. */
   async start(opts: { difficulty: Difficulty; faction: string; name: string; loadout: string[]; seed?: number }): Promise<{ pos: Vec3; yaw: number }> {
     this.stop();
     await this.view.load();
-    const probe = this.physics.navProbe(this.map.terrain?.seaLevel);
-    // la griglia si calcola una volta sola per mappa (circa due decimi di secondo)
-    this.nav ??= new NavGrid(this.map.terrain?.half ?? 40, 2, probe);
+    const world = this.world();
+    const nav = world.nav;
     const seed = opts.seed ?? Math.floor(Math.random() * 1e9);
     const rng = new Rng(seed);
     const half = this.map.terrain?.half ?? 40;
     const circle = { x: 0, z: -4, r: half * 1.04 };
     // partenze lontane e nascoste l'una all'altra
-    const spawns = spreadSpawns(this.nav, 12, rng, { x: 0, z: 0, r: half - 4 }, 32, (a, b) => this.physics.segmentClear(a, b));
+    const spawns = spreadSpawns(nav, 12, rng, { x: 0, z: 0, r: half - 4 }, 32, (a, b) => this.physics.segmentClear(a, b));
     const used = new Set<string>();
     const inits = spawns.map((pos, i) => {
       const faction = i === 0 ? opts.faction : rng.pick(FACTIONS);
@@ -136,18 +195,12 @@ export class Battle implements ShootTargets {
     });
     const sea = this.map.terrain?.seaLevel;
     this.match = new Match(
-      {
-        raycast: (o, d, t) => this.physics.raycast(o, d, t),
-        clear: probe.clear,
-        nav: this.nav,
-        makeMotor: () => new RapierMotor(this.physics, this.movement),
-        movement: this.movement,
-      },
+      world,
       inits,
       circle,
       seed,
       // il cerchio finale non finisce in mare
-      (x, z) => (this.map.terrain ? this.map.terrain.height(x, z) > (sea ?? -99) + 0.5 : true) && this.nav!.nearestWalkable(x, z, 3) >= 0,
+      (x, z) => (this.map.terrain ? this.map.terrain.height(x, z) > (sea ?? -99) + 0.5 : true) && nav.nearestWalkable(x, z, 3) >= 0,
     );
     this.lastStage = 'wait';
     this.ended = false;
@@ -341,7 +394,7 @@ export class Battle implements ShootTargets {
     const m = this.match;
     if (!m) return;
     this.view.frame(dt, alpha, m.soldiers);
-    this.zone.update(dt, m.zone.current);
+    this.zone.update(dt, m.rules === 'br' ? m.zone.current : null);
   }
 
   // --- partita che arriva dalla rete: la simula il server, qui la si mostra soltanto

@@ -10,7 +10,7 @@
 import './ui/theme.css';
 import * as THREE from 'three';
 import {
-  villageItems, villageLoadout, getWeapon,
+  villageItems, villageLoadout, getWeapon, getMission,
   FIXED_DT,
   PhysicsWorld,
   RapierMotor,
@@ -28,6 +28,8 @@ import {
 } from '@uf/shared';
 import { Supplies } from './supplyView';
 import { PROLOGO, Racconto } from './campaign/racconto';
+import { CampaignGame } from './campaign/game';
+import { CampaignPanel } from './campaign/panel';
 import { Music } from './audio/music';
 import { Battle } from './game/battle';
 import { NetGame } from './net/netGame';
@@ -204,7 +206,9 @@ async function main(): Promise<void> {
   // --- stati: menu → partita ⇄ pausa; "over" = fine del battle royale (schermata dei risultati)
   type GameState = 'menu' | 'playing' | 'paused' | 'over';
   let gameState: GameState = 'menu';
-  let mode: 'poligono' | 'br' | 'lan' = 'poligono';
+  let mode: 'poligono' | 'br' | 'lan' | 'storia' = 'poligono';
+  /** partita simulata qui nel browser: battle royale o missione della campagna */
+  const isLocal = () => mode === 'br' || mode === 'storia';
   let kills = 0;
   let playTime = 0;
   /** secondi dalla propria eliminazione (-1 = vivo) */
@@ -219,8 +223,16 @@ async function main(): Promise<void> {
       gameHud.hurt(zone ? null : -rel, dmg);
     },
     feed: (html) => gameHud.killFeed(html),
-    playerKill: () => kills++,
+    playerKill: () => {
+      kills++;
+      if (mode === 'storia') campaign.kills++;
+    },
     playerOut: (r: ResultData) => {
+      if (mode === 'storia') {
+        deadTime = 0;
+        campaign.fallen();
+        return;
+      }
       if (!r.won) deadTime = 0;
       setTimeout(() => {
         if (mode === 'br' ? !battle.active : mode === 'lan' ? !net.inMatch : true) return;
@@ -238,6 +250,8 @@ async function main(): Promise<void> {
   });
   const leaveBattle = () => {
     spectating = null;
+    campaign.stop();
+    if (mode === 'storia') viewmodel.setSleeveColor(SLEEVES[settings.profile.faction]);
     battle.stop();
     if(weapons.ids.some((id,i)=>id!==starting[i]))resetInventory();
     if (mode === 'lan') {
@@ -252,6 +266,58 @@ async function main(): Promise<void> {
     weapons.targets = targets;
     gameHud.setZone(null);
     gameHud.clearFeed();
+  };
+  // --- campagna: la regia, i checkpoint e l'interfaccia della missione stanno in campaign/
+  const toMenu = () => {
+    leaveBattle();
+    gameState = 'menu';
+    input.allowLock = false;
+    document.exitPointerLock();
+    menu.showMenu('gioca');
+  };
+  const campaign = new CampaignGame(document.body, {
+    battle,
+    weapons,
+    audio: settings.audio,
+    difficulty: () => settings.profile.difficulty,
+    playerName: () => 'Tom',
+    groundHeight: (x, z) => map.terrain?.height(x, z) ?? 0,
+    equip: (ids) => resetInventory(ids),
+    place: (p) => {
+      state = createMoveState(p.pos);
+      input.yaw = p.yaw;
+      input.pitch = 0;
+      prevPos.set(p.pos.x, p.pos.y, p.pos.z);
+      curPos.copy(prevPos);
+      deadTime = -1;
+    },
+    finished: () => {
+      gameState = 'over';
+      input.allowLock = false;
+      document.exitPointerLock();
+    },
+  });
+  campaign.onMenu(() => {
+    toMenu();
+    campaignPanel.show();
+  });
+  const startMission = async (id: string, resume: boolean) => {
+    const mission = getMission(id);
+    if (!mission || mission.map !== mapId) return;
+    results.hide();
+    gameHud.clearFeed();
+    gameHud.setZone(null);
+    menu.hide();
+    mode = 'storia';
+    targets.group.visible = false;
+    weapons.targets = battle;
+    viewmodel.setSleeveColor(SLEEVES.us);
+    kills = 0;
+    playTime = 0;
+    if (!(await campaign.start(mission, resume))) return;
+    gameState = 'playing';
+    input.allowLock = true;
+    input.lock();
   };
   const startBattle = async () => {
     results.hide();
@@ -386,12 +452,22 @@ async function main(): Promise<void> {
     },
   });
   const racconto = new Racconto(document.body, settings.audio);
+  const campaignPanel = new CampaignPanel(document.body, campaign, getMission('prova')!, {
+    prologue: () => {
+      // la musica della sala d'attesa resta sotto le voci
+      music.sotto = 0.22;
+      racconto.avvia(PROLOGO, () => {
+        music.sotto = 1;
+        campaignPanel.show();
+      });
+    },
+    play: (m, resume) => void startMission(m.id, resume),
+    back: () => undefined,
+  });
   const menu = new Menu(document.body, settings, {
     play: (m) => {
       if (m === 'storia') {
-        // la musica della sala d'attesa resta sotto le voci
-        music.sotto = 0.22;
-        racconto.avvia(PROLOGO, () => (music.sotto = 1));
+        campaignPanel.show();
         return;
       }
       if (m === 'lan') {
@@ -436,7 +512,7 @@ async function main(): Promise<void> {
   });
   input.allowLock = false;
   weapons.onFire = (def, eye) => {
-    if (mode === 'br') battle.playerFired(def, eye);
+    if (isLocal()) battle.playerFired(def, eye);
     // in rete gli spari li simula il server: qui solo effetti
     // ogni colpo dà una piccola scossa, più forte per le armi pesanti
     addShake(Math.min(0.35, 0.03 + def.recoil.pitch * 0.025 + (def.pellets > 1 ? 0.12 : 0)));
@@ -528,7 +604,7 @@ async function main(): Promise<void> {
   // Solo in sviluppo: accesso dalla console del browser per il debug.
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __uf: { battle, startBattle, net, showLan, get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, racconto, get gameState() { return gameState; } },
+      __uf: { battle, startBattle, net, showLan, get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, racconto, campaign, startMission, get mode() { return mode; }, get gameState() { return gameState; } },
     });
   }
 
@@ -571,7 +647,7 @@ async function main(): Promise<void> {
     if (input.consumePressed('KeyK') && mode === 'poligono' && gameState==='playing' && !arsenal.isOpen) respawn();
     weapons.handleKeys(input);
 
-    const alive = mode === 'br' ? (battle.player?.alive ?? false) : mode === 'lan' ? (net.inMatch && (net.get(net.me)?.alive ?? false)) : true;
+    const alive = isLocal() ? (battle.player?.alive ?? false) : mode === 'lan' ? (net.inMatch && (net.get(net.me)?.alive ?? false)) : true;
     const playing = gameState === 'playing' && input.locked && !arsenal.isOpen && alive;
     supplies.update(state,input.yaw,playing,input.consumePressed('KeyE'),mode==='lan'?id=>net.collect(id):undefined);
     const w = weapons.current.def;
@@ -594,8 +670,9 @@ async function main(): Promise<void> {
       if (state.pos.y < -30 && mode === 'poligono') respawn();
       curPos.set(state.pos.x, state.pos.y, state.pos.z);
       // battle royale: la partita va avanti solo mentre si gioca (in pausa si ferma tutto)
-      if (mode === 'br' && battle.active && (gameState === 'playing' || gameState === 'over')) {
+      if (isLocal() && battle.active && (gameState === 'playing' || (gameState === 'over' && mode === 'br'))) {
         battle.fixedStep(FIXED_DT, state, input.yaw, input.pitch, camera.position);
+        if (mode === 'storia') campaign.step(FIXED_DT, state.pos);
       }
 
       eyePos.set(state.pos.x, state.pos.y + eye, state.pos.z);
@@ -723,11 +800,15 @@ async function main(): Promise<void> {
     }
     // barra della vita del nemico inquadrato
     if (gameState === 'playing' && alive) {
-      if (mode === 'br' && battle.match) battle.aimReveal(camera, battle.match.soldiers, 1);
+      if (isLocal() && battle.match) battle.aimReveal(camera, battle.match.soldiers, 1);
       else if (mode === 'lan' && net.inMatch) battle.aimReveal(camera, net.soldiers, net.me);
     }
+    if (isLocal()) battle.frame(dt, alpha);
+    if (mode === 'storia') {
+      campaign.pause(gameState === 'paused');
+      if (gameState !== 'paused') campaign.frame(dt, camera);
+    }
     if (mode === 'br') {
-      battle.frame(dt, alpha);
       const m = battle.match;
       gameHud.setZone(m ? { current: m.zone.current, next: m.zone.next, stage: m.zone.stage, timeLeft: m.zone.timeLeft, outside: m.zone.outside(state.pos.x, state.pos.z) } : null);
     }
@@ -752,7 +833,7 @@ async function main(): Promise<void> {
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
     gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
     gameHud.setPrompt(gameState === 'playing' && !input.locked && !arsenal.isOpen && alive);
-    gameHud.update(dt, { spectating, mates: mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: mode === 'br' ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: playTime, showFps: settings.graphics.showFps });
+    gameHud.update(dt, { spectating, mates: mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: isLocal() ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : mode === 'storia' ? campaign.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: mode === 'storia' ? campaign.time : playTime, showFps: settings.graphics.showFps });
 
     requestAnimationFrame(frame);
   };

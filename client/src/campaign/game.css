@@ -1,0 +1,72 @@
+.cg { position: fixed; inset: 0; z-index: 12; pointer-events: none; color: var(--c-text); font-family: var(--font-ui) }
+.cg [hidden], .cg[hidden], .cg.paused { display: none !important }
+
+.cg-goal {
+  position: absolute;
+  left: 50%;
+  top: clamp(58px, 8.6vh, 84px);
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 9px 22px 10px;
+  background: linear-gradient(90deg, transparent, #0a151dd9 22% 78%, transparent);
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+.cg-goal small, .cg-line small, .cg-end small { font: 700 11px/1 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--gold) }
+.cg-goal b { font: 700 22px/1.05 var(--font-title); letter-spacing: .04em; text-transform: uppercase }
+.cg-goal span { font: 600 13px/1 var(--font-ui); color: var(--c-dim); font-variant-numeric: tabular-nums }
+.cg-goal i { width: 210px; height: 4px; margin-top: 4px; background: #ffffff2b }
+.cg-goal u { display: block; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left }
+
+.cg-mark { position: absolute; left: 0; top: 0; will-change: transform }
+.cg-mark i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 0 2px #0a151dcc, 0 0 14px #ffc25288 }
+.cg-mark span { position: absolute; top: 15px; translate: -50% 0; white-space: nowrap; font: 700 13px/1 var(--font-ui); text-shadow: 0 0 3px #000, 0 1px 4px #000; font-variant-numeric: tabular-nums }
+.cg-mark.edge i { opacity: .75; scale: .8 }
+
+.cg-toast {
+  position: absolute;
+  left: 50%;
+  top: 27%;
+  translate: -50% 12px;
+  padding: 10px 20px;
+  color: var(--ink);
+  background: var(--action);
+  font: 700 18px/1 var(--font-title);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity .3s, translate .3s;
+}
+.cg-toast.on { opacity: 1; translate: -50% 0 }
+
+.cg-line { position: absolute; left: 50%; bottom: 25%; translate: -50% 0; width: min(680px, 62vw); text-align: center; text-shadow: 0 0 4px #000, 0 2px 8px #000; opacity: 0; transition: opacity .2s }
+.cg-line.on { opacity: 1 }
+.cg-line p { margin: 5px 0 0; font-size: 20px; line-height: 1.35; text-wrap: balance }
+
+.cg-fall, .cg-end { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; opacity: 0; visibility: hidden }
+.cg-fall { background: #060305; transition: opacity 1.6s .5s }
+.cg-fall b, .cg-end > b { font: 700 clamp(44px, 8vw, 100px)/.95 var(--font-title); letter-spacing: .04em; text-transform: uppercase }
+.cg-fall span { color: var(--c-dim) }
+.cg.fallen .cg-fall { opacity: 1; visibility: visible }
+.cg.fallen :is(.cg-goal, .cg-mark), .cg.ended :is(.cg-goal, .cg-mark, .cg-toast) { display: none }
+
+.cg-end { background: radial-gradient(#0a151dcc, #05090cf2); transition: opacity .9s 1.2s, visibility 0s 1.2s }
+.cg.ended .cg-end { opacity: 1; visibility: visible; pointer-events: auto }
+.cg.ended .cg-line { z-index: 1; bottom: 9% }
+.cg-end > div { display: flex; gap: 46px; margin: 8px 0 }
+.cg-end div b { display: block; font: 700 46px/1 var(--font-num) }
+.cg-end em { font-style: normal; font-size: 13px; color: var(--c-dim) }
+.cg-end button, .cp button { padding: 13px 26px; border: 0; color: var(--ink); background: var(--action); font: 700 18px/1 var(--font-title); letter-spacing: .06em; text-transform: uppercase; cursor: pointer }
+
+/* scelta: prologo, comincia, riprendi */
+.cp { position: fixed; inset: 0; z-index: 55; display: grid; place-content: center; background: radial-gradient(#122430f2, #060c11fa); color: var(--c-text); font-family: var(--font-ui) }
+.cp[hidden] { display: none }
+.cp-box { width: min(560px, 90vw); display: grid; gap: 12px }
+.cp-box h2 { margin: 0; font: 700 clamp(40px, 6vw, 64px)/1 var(--font-title); letter-spacing: .04em; text-transform: uppercase }
+.cp-box p { margin: 0 0 8px; color: var(--c-dim); line-height: 1.5 }
+.cp button { display: flex; justify-content: space-between; align-items: center; gap: 16px; text-align: left }
+.cp button small { font: 600 13px/1.2 var(--font-ui); letter-spacing: 0; text-transform: none; opacity: .8 }
+.cp button.plain { color: var(--c-text); background: #1b303d; box-shadow: var(--edge) }
+.cp button:focus-visible, .cg-end button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }

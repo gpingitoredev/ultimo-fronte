@@ -148,6 +148,14 @@ Come funziona:
 Se il Mac chiede di consentire le connessioni in entrata per "node", rispondere di sì, altrimenti gli
 altri PC non riescono a collegarsi.
 
+## Campagna
+Progetto e copione stanno in `docs/campagna/`. Una missione è una scheda di soli dati in
+`shared/src/campaign/missions/`: tratti, obiettivi (`reach`, `eliminate`, `hold`), nemici, checkpoint e battute.
+- `shared/src/campaign/director.ts` la esegue (logica pura, con i test in `shared/test/campaign.test.ts`);
+- `client/src/campaign/game.ts` la mostra, dice le battute e salva i checkpoint nel browser;
+- per aggiungerne una: nuovo file accanto a `prova.ts`, poi la si mette in `missions/index.ts`.
+  I test controllano da soli che gruppi e armi esistano.
+
 ## Pubblicazione su GitHub Pages
 Il workflow `.github/workflows/pages.yml` si avvia a mano (Actions → Pages → Run workflow): prova i test,
 compila e pubblica `client/dist`. Online ci sono poligono e battle royale contro i bot; il multiplayer

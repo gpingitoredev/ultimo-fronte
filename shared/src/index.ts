@@ -17,3 +17,7 @@ export * from './br/navgrid.js';
 export * from './br/bot.js';
 export * from './br/match.js';
 export * from './net/protocol.js';
+export * from './campaign/mission.js';
+export * from './campaign/director.js';
+export * from './campaign/save.js';
+export * from './campaign/missions/index.js';

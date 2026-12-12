@@ -90,6 +90,13 @@ export interface BotCommand {
 
 type Mode = 'roam' | 'combat' | 'search';
 
+/** Posto da sorvegliare: centro e raggio (m). */
+export interface Guard {
+  x: number;
+  z: number;
+  r: number;
+}
+
 export class BotBrain {
   mode: Mode = 'roam';
   targetId: number | null = null;
@@ -121,6 +128,8 @@ export class BotBrain {
   private held = false;
   yaw = 0;
   pitch = 0;
+  private guard: Guard | null = null;
+  private hunter = false;
 
   constructor(
     readonly skill: BotSkill,
@@ -131,6 +140,22 @@ export class BotBrain {
     // a inizio partita ognuno si orienta per un po' prima di muoversi
     this.hold = 8 + rng.next() * 17;
     this.held = true;
+  }
+
+  /**
+   * Campagna: niente attesa iniziale. Con un posto di guardia il bot non se ne allontana;
+   * senza, dà la caccia a chi gioca.
+   */
+  enlist(guard: Guard | null): void {
+    this.guard = guard;
+    this.hunter = !guard;
+    this.hold = guard ? 1 + this.rng.next() * 3 : 0;
+  }
+
+  /** Oltre questa distanza dal suo posto, chi è di guardia torna indietro. */
+  private strayed(p: { x: number; z: number }): boolean {
+    const g = this.guard;
+    return g !== null && Math.hypot(p.x - g.x, p.z - g.z) > g.r;
   }
 
   think(s: BotSenses, dt: number): BotCommand {
@@ -186,6 +211,12 @@ export class BotBrain {
         const step = this.follow(s, target.pos, dt);
         if (step) wantDir = { x: step.x + -fz * this.strafe * 0.3, z: step.z + fx * this.strafe * 0.3 };
       }
+      if (this.strayed(me.pos)) {
+        // di guardia: si combatte dal proprio posto, senza inseguire
+        const g = this.guard!;
+        const l = Math.hypot(g.x - me.pos.x, g.z - me.pos.z) || 1;
+        wantDir = { x: (g.x - me.pos.x) / l, z: (g.z - me.pos.z) / l };
+      }
       // in combattimento si muove come un soldato che spara: piano (2,5-4 m/s), di corsa solo per avvicinarsi
       speedScale = along > 0.9 ? 0.6 : this.skill.strafeSpeed;
       cmd.ads = dist > 12 && !s.weapon.reloading;
@@ -209,7 +240,7 @@ export class BotBrain {
     } else {
       if (this.mode === 'search' && this.lastSeen) {
         this.lostFor += dt;
-        const step = this.follow(s, this.lastSeen, dt);
+        const step = this.strayed(me.pos) ? null : this.follow(s, this.lastSeen, dt);
         wantDir = step;
         lookAt = { x: this.lastSeen.x, y: this.lastSeen.y + 1.4, z: this.lastSeen.z };
         if (this.lostFor > 6 || Math.hypot(this.lastSeen.x - me.pos.x, this.lastSeen.z - me.pos.z) < 2) {
@@ -407,7 +438,14 @@ export class BotBrain {
   private roam(s: BotSenses, dt: number): { x: number; z: number } | null {
     const me = s.self;
     const z = s.zone;
-    const goalOk = this.routeGoal && Math.hypot(this.routeGoal.x - z.next.x, this.routeGoal.z - z.next.z) < z.next.r * 0.85;
+    const g = this.guard;
+    const prey = this.hunter ? s.others[0] : undefined;
+    if (prey && Math.hypot(prey.pos.x - me.pos.x, prey.pos.z - me.pos.z) > 6) {
+      // a caccia: sa più o meno da che parte si combatte
+      this.hold = 0;
+      return this.follow(s, prey.pos, dt);
+    }
+    const goalOk = g ? this.routeGoal && !this.strayed(this.routeGoal) : this.routeGoal && Math.hypot(this.routeGoal.x - z.next.x, this.routeGoal.z - z.next.z) < z.next.r * 0.85;
     const reached = this.routeGoal && Math.hypot(this.routeGoal.x - me.pos.x, this.routeGoal.z - me.pos.z) < 2.5;
     if (reached && goalOk && this.hold <= 0 && !this.held) {
       // arrivato: tiene la posizione e osserva prima di spostarsi di nuovo
@@ -431,6 +469,14 @@ export class BotBrain {
     const inNext = Math.hypot(me.x - z.next.x, me.z - z.next.z) < z.next.r * 0.85;
     // in squadra: se il compagno più vicino è lontano, si va verso di lui
     const mate = (s.mates ?? []).slice().sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+    if (this.guard) {
+      for (let i = 0; i < 12; i++) {
+        const a = this.rng.next() * Math.PI * 2, r = Math.sqrt(this.rng.next()) * this.guard.r * 0.8;
+        const cell = s.nav.nearestWalkable(this.guard.x + Math.cos(a) * r, this.guard.z + Math.sin(a) * r, 3);
+        if (cell >= 0 && !this.strayed(s.nav.point(cell))) return s.nav.point(cell);
+      }
+      return null;
+    }
     for (let i = 0; i < 25; i++) {
       let x: number, zz: number;
       if (inNext && mate && Math.hypot(mate.x - me.x, mate.z - me.z) > 14) {
