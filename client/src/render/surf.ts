@@ -9,7 +9,7 @@ export class Surf {
   private ripples = Array.from({ length: 10 }, () => new T.Vector4(0, 0, -5, 0));
   private cursor = 0;
 
-  constructor(t: TerrainDef) {
+  constructor(t: TerrainDef, colors = { shallow: 0x3a7f8c, deep: 0x184460, foam: 0xe6f1e6 }) {
     const level = t.seaLevel!;
     const geo = waterGrid(t, level);
     const normal = new T.TextureLoader().load(asset('textures/water_n.png'));
@@ -22,6 +22,7 @@ export class Surf {
     mat.onBeforeCompile = shader => {
       shader.uniforms.uSurfTime = this.clock;
       shader.uniforms.uRipples = { value: this.ripples };
+      for (const [k, v] of Object.entries(colors)) shader.uniforms[`u_${k}`] = { value: new T.Color(v) };
       const common = `
         uniform float uSurfTime;
         varying vec2 vCoast;
@@ -55,7 +56,7 @@ export class Surf {
           vCrest = (swell * .61 + chop * .22 + breaker * .17) * amplitude;
         `);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + common + 'uniform vec4 uRipples[10];')
+        .replace('#include <common>', '#include <common>\n' + common + 'uniform vec4 uRipples[10];\nuniform vec3 u_shallow;\nuniform vec3 u_deep;\nuniform vec3 u_foam;')
         .replace('#include <map_fragment>', `
           float t = uSurfTime;
           vec2 uv1 = vCoast * vec2(.117, .19) + t * vec2(.012, .039);
@@ -83,8 +84,8 @@ export class Surf {
             }
           }
           froth = clamp(froth, 0., 1.);
-          vec3 sea = mix(vec3(.043,.212,.264), vec3(.009,.058,.118), smoothstep(.04, 2.8, edge));
-          diffuseColor.rgb = mix(sea, vec3(.79,.88,.79), froth);
+          vec3 sea = mix(u_shallow, u_deep, smoothstep(.04, 2.8, edge));
+          diffuseColor.rgb = mix(sea, u_foam, froth);
           diffuseColor.a = mix(.39, .985, smoothstep(.01, 1.08, vDepth));
           diffuseColor.a = mix(diffuseColor.a, .97, froth) * smoothstep(-.018, .027, vDepth);
         `)

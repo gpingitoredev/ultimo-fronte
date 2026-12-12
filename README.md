@@ -61,6 +61,7 @@ Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:517
 - Il gioco parte in **Normandia, giugno 1944** (150 x 150 m): spiaggia con ostacoli e mezzi da sbarco,
   scogliera con bunker, trincee e filo spinato, villaggio normanno con chiesa, campi chiusi da siepi.
   Pianta in `shared/src/maps/normandia/`.
+- **Dog Green** (missione 1 della campagna) su `?map=omaha&missione=dog_green`; pezzi e disposizione: `tools/blender/build_omaha.py`, `shared/src/maps/omaha/`.
 - Altre mappe: il borgo italiano su http://localhost:5173/?map=borgo, la mappa di prova su ?map=test.
 - Le piante sono generate da un seme fisso (sempre uguali): la stessa pianta serve a grafica e collisioni.
 - Qualità grafica nel pannello (F1 / P → Grafica): **basso** (niente occlusione ambientale e bloom),

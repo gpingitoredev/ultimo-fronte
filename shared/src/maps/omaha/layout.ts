@@ -14,10 +14,12 @@
  *   z   62 …  118  scarpata, alta circa 30 m, con pieghe che riparano
  *   z  118 …  165  altopiano: trincee sul bordo, cartelli delle mine, campi
  */
-import type { Placement } from '../mapDef.js';
-import type { Vec3 } from '../../math.js';
+import type { Placement, SmokeSource } from '../mapDef.js';
 import { Rng } from '../borgo/rng.js';
 import { fbm } from '../borgo/terrain.js';
+
+/** tratto di muro (4 m) in cui si apre il varco */
+export const BREACH_X = 28;
 
 export const OMAHA = {
   x0: -100, x1: 100, z0: -175, z1: 165,
@@ -135,7 +137,7 @@ export function omahaSurface(x: number, z: number): OmahaSurface {
 
 export interface OmahaLayout {
   placements: Placement[];
-  smoke: Vec3[];
+  smoke: SmokeSource[];
   /** postazioni delle mitragliatrici: posizione e direzione di tiro */
   guns: { x: number; z: number; ry: number; name: string }[];
 }
@@ -173,11 +175,10 @@ export function omahaLayout(): OmahaLayout {
 
   // --- muro e filo spinato; il varco si apre durante la missione
   for (let x = -100; x < 100; x += 4) {
-    const inDraw = Math.abs(x + 2 - OMAHA.drawX) < 5;
-    if (!inDraw) put(x < 16 ? 'masonry_wall' : 'timber_wall', x, 0, 0, 0);
-    placements[placements.length - 1]!.y = inDraw ? placements[placements.length - 1]!.y : 2.9;
-    if (!inDraw) placements.push({ m: 'concertina', x, y: 4.35, z: 2.1, ry: 0 });
-    if (!inDraw && x >= 16) placements.push({ m: 'concertina', x: x + 0.6, y: 4.35, z: 9.4, ry: 0 });
+    if (Math.abs(x + 2 - OMAHA.drawX) < 5 || x === BREACH_X) continue;
+    placements.push({ m: x < 16 ? 'masonry_wall' : 'timber_wall', x, y: 2.9, z: 0, ry: 0 });
+    placements.push({ m: 'concertina', x, y: 4.35, z: 2.1, ry: 0 });
+    if (x >= 16) placements.push({ m: 'concertina', x: x + 0.6, y: 4.35, z: 9.4, ry: 0 });
   }
   // sbarramento alla bocca della gola
   for (const x of [-67, -64.4, -61.8, -59.2, -56.8]) put('roadblock', x, 11.5 + rng.range(-0.3, 0.3), rng.range(-0.2, 0.2));
@@ -200,7 +201,7 @@ export function omahaLayout(): OmahaLayout {
       const ry = Math.atan2(-(bz - az), bx - ax);
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n;
-        put('trench_boards', mix(ax, bx, t), mix(az, bz, t), ry);
+        put('trench_boards', mix(ax, bx, t), mix(az, bz, t), ry, -0.28);
       }
     }
   }
@@ -232,8 +233,11 @@ export function omahaLayout(): OmahaLayout {
   }
   for (let x = -20; x < 98; x += 4) if (Math.abs(x - 46) > 5) put('hedge', x, 158, 0, -0.2);
 
-  const at = (x: number, z: number, dy = 0.5): Vec3 => ({ x, y: omahaHeight(x, z) + dy, z });
-  // erba in fiamme: il fumo che copre la salita, più i relitti
-  const smoke = [at(34, 74), at(44, 82), at(52, 70), at(60, 88), at(70, 76), at(66, -98, 2), at(-17, -151, 2), at(3, 20, 4)];
+  const at = (x: number, z: number, kind: SmokeSource['kind'], dy = 0.5): SmokeSource => ({ x, y: omahaHeight(x, z) + dy, z, kind });
+  // erba in fiamme: il fumo che copre la salita; più i relitti e una villa
+  const smoke = [
+    ...[[26, 72], [32, 66], [38, 80], [44, 70], [50, 88], [56, 74], [62, 82], [68, 68], [46, 98], [60, 96], [76, 80], [84, 72]].map(([x, z]) => at(x!, z!, 'grass')),
+    at(66, -98, 'oil', 2), at(-17, -151, 'oil', 2), at(3, 20, 'oil', 4),
+  ];
   return { placements, smoke, guns };
 }

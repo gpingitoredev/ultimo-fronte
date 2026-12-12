@@ -14,6 +14,7 @@
 | Soldati americano, tedesco e sovietico, elmetti, animazioni | creati con gli script in `tools/blender/` | originali del progetto |
 | Kit modulare del borgo e oggetti della Normandia (muri, tetti, bunker, ostacoli, mezzi da sbarco, siepi…) | `tools/blender/build_borgo_modules.py` | originali del progetto |
 | Texture (intonaco, pietra, coppi, legno, ciottolato…) | generate proceduralmente da `tools/blender/borgo/textures.py` | originali del progetto |
+| Pezzi della spiaggia di Dog Green (`client/public/models/omaha/`): ostacoli, mezzo da sbarco, carri, casamatte, trincee, ville | `tools/blender/build_omaha.py` | originali del progetto |
 | Armi "Serie 44" (10 modelli in `client/public/models/atelier44/`) | `tools/blender/Normandia_Atelier_44.blend` | originali del progetto |
 | Cielo HDRI | renderizzato con il cielo fisico di Blender (`tools/blender/build_sky.py`) | originale del progetto |
 | 40 armi (pistole, revolver, mitra, fucili, fucili a pompa, fucili di precisione) | [Quaternius – Ultimate Gun Pack](https://quaternius.com/packs/ultimategun.html), convertite con `tools/blender/build_weapons.py` | CC0 1.0 |

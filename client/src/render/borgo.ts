@@ -12,13 +12,13 @@ import { coastKit, headland } from './coast';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MapDef, TerrainDef } from '@uf/shared';
 
-interface ModulePart {
+export interface ModulePart {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
 }
 
 /** Materiali del kit con texture (stesso nome del file in /textures) e quali hanno la mappa delle normali. */
-const KIT_TEXTURES = new Set(['wood', 'foliage', 'paint', 'burnt', 'concrete', 'sand', 'plaster', 'stone', 'brick', 'dirt', 'plaster_in', 'roof', 'rubble', 'burlap', 'shutter']);
+const KIT_TEXTURES = new Set(['wood', 'foliage', 'paint', 'burnt', 'concrete', 'sand', 'plaster', 'stone', 'brick', 'dirt', 'plaster_in', 'roof', 'rubble', 'burlap', 'shutter', 'granite']);
 const KIT_NORMALS = new Set([...KIT_TEXTURES].filter((n) => n !== 'paint' && n !== 'plaster_in'));
 const kitCache = new Map<string, THREE.Texture>();
 
@@ -37,7 +37,7 @@ function kitTexture(url: string, srgb: boolean, anisotropy: number): THREE.Textu
 }
 
 /** Carica modules.glb e restituisce, per ogni modulo, le sue parti (una per materiale). */
-async function loadKit(url: string, anisotropy: number): Promise<Map<string, ModulePart[]>> {
+export async function loadKit(url: string, anisotropy: number): Promise<Map<string, ModulePart[]>> {
   const gltf = await new GLTFLoader().loadAsync(asset(url));
   const kit = new Map<string, ModulePart[]>();
   gltf.scene.updateMatrixWorld(true);
@@ -75,9 +75,20 @@ export async function buildBorgoMeshes(map: MapDef, renderer: THREE.WebGLRendere
     group.add(headland(), groundShadows(map));
   }
 
+  instancePlacements(group, kit, map.placements ?? [], NO_SHADOW);
+
+  if (map.terrain) group.add(buildTerrain(map.terrain), buildValley(map.terrain));
+  return group;
+}
+
+/** Pezzi piccoli o sottili: la loro ombra costa più di quanto si veda. */
+const NO_SHADOW: ReadonlySet<string> = new Set(['shingle','marram','crop','wild','skyline','cable','drain','ropeBuoy']);
+
+/** Disegna i pezzi piazzati: una InstancedMesh per modulo e materiale. */
+export function instancePlacements(group: THREE.Group, kit: Map<string, ModulePart[]>, placements: NonNullable<MapDef['placements']>, noShadow: ReadonlySet<string>): void {
   // raggruppa i piazzamenti per modulo e stile
   const byModule = new Map<string, NonNullable<MapDef['placements']>>();
-  for (const p of map.placements ?? []) {
+  for (const p of placements) {
     // L'insegna usa un disegno distinto per bottega, gli infissi il colore per istanza.
     const key = p.m === 'shop' ? 'shop' + p.tint : p.style ? `${p.m}|${p.style}` : p.m;
     let list = byModule.get(key);
@@ -111,15 +122,12 @@ export async function buildBorgoMeshes(map: MapDef, renderer: THREE.WebGLRendere
         inst.setMatrixAt(i, m4.compose(pos, q, one));
         if (tinted) inst.setColorAt(i, color.setHex(p.tint ?? 0xffffff));
       });
-      inst.castShadow = !['shingle','marram','crop','wild','skyline','cable','drain','ropeBuoy'].includes(name);
+      inst.castShadow = !noShadow.has(name);
       inst.receiveShadow = true;
       inst.computeBoundingSphere();
       group.add(inst);
     }
   }
-
-  if (map.terrain) group.add(buildTerrain(map.terrain), buildValley(map.terrain));
-  return group;
 }
 
 /** Materiali alternativi per stile: 'norman' = muri in granito e tetti d'ardesia. */
@@ -153,7 +161,7 @@ function styleMaterials(): Record<string, (m: THREE.Material) => THREE.Material 
 
 // ------------------------------------------------------------------ terreno
 
-function loadTexture(url: string, repeat = true, srgb = true): THREE.Texture {
+export function loadTexture(url: string, repeat = true, srgb = true): THREE.Texture {
   const t = new THREE.TextureLoader().load(asset(url));
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;

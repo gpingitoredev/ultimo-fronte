@@ -1,18 +1,18 @@
-/** Scelta della campagna: prologo, inizio, ripresa. Più avanti qui ci sarà il tavolo di guerra in 3D. */
+/** Scelta della campagna: la missione 1 e la prova. Più avanti qui ci sarà il tavolo di guerra in 3D. */
 import './game.css';
 import type { Mission } from '@uf/shared';
 import type { CampaignGame } from './game';
 
 export interface PanelActions {
-  prologue(): void;
   play(m: Mission, resume: boolean): void;
-  back(): void;
 }
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export class CampaignPanel {
   private readonly el = document.createElement('div');
 
-  constructor(parent: HTMLElement, private readonly game: CampaignGame, private readonly mission: Mission, private readonly act: PanelActions) {
+  constructor(parent: HTMLElement, private readonly game: CampaignGame, private readonly missions: { mission: Mission; trial: Mission }, private readonly act: PanelActions) {
     this.el.className = 'cp';
     this.el.hidden = true;
     parent.appendChild(this.el);
@@ -20,41 +20,44 @@ export class CampaignPanel {
       if (this.el.hidden) return;
       // il menu che sta sotto non deve ricevere i tasti
       e.stopImmediatePropagation();
-      if (e.code === 'Escape') this.hide(() => this.act.back());
+      if (e.code === 'Escape') this.el.hidden = true;
     }, true);
   }
 
-  private hide(then: () => void): void {
-    this.el.hidden = true;
-    then();
+  private button(box: HTMLElement, label: string, note: string, plain: boolean, click: (b: HTMLButtonElement) => void): void {
+    const b = document.createElement('button');
+    b.classList.toggle('plain', plain);
+    b.append(document.createElement('span'), document.createElement('small'));
+    b.firstElementChild!.textContent = label;
+    b.lastElementChild!.textContent = note;
+    b.onclick = () => click(b);
+    box.append(b);
   }
 
   show(): void {
-    const c = this.game.checkpointFor(this.mission), done = this.game.completed(this.mission);
-    const time = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const { mission, trial } = this.missions;
+    const saved = this.game.checkpointFor(mission), done = this.game.completed(mission);
+    this.el.innerHTML = `<div class="cp-box"><h2>${mission.title}</h2>
+      <p>Omaha Beach, 6 giugno 1944, ore 6:30. Missione in costruzione: si può già attraversare tutta la spiaggia,
+      mancano ancora la squadra e le mitragliatrici.${done ? ` Completata in ${clock(done.time)}.` : ''}</p></div>`;
+    const box = this.el.firstElementChild as HTMLElement;
+    const go = (m: Mission, resume: boolean) => {
+      this.el.hidden = true;
+      this.act.play(m, resume);
+    };
+    if (saved) this.button(box, 'Riprendi', `${saved.name} · ${clock(saved.time)}`, false, () => go(mission, true));
     let sure = false;
-    this.el.innerHTML = `<div class="cp-box">
-      <h2>Campagna</h2>
-      <p>Il prologo della missione 1 è pronto. La missione vera è in costruzione: intanto puoi provare obiettivi,
-        checkpoint e salvataggio con un’azione breve sulla spiaggia.${done ? ` Già completata in ${time(done.time)}.` : ''}</p>
-      ${c ? `<button data-a="resume"><span>Riprendi</span><small></small></button>` : ''}
-      <button data-a="new" class="${c ? 'plain' : ''}"><span>${c ? 'Ricomincia la prova' : 'Comincia la prova'}</span><small></small></button>
-      <button data-a="prologue" class="plain"><span>Guarda il prologo</span><small>Dog Green · 1:40</small></button>
-      <button data-a="back" class="plain"><span>Indietro</span><small>Esc</small></button></div>`;
-    const b = (a: string) => this.el.querySelector<HTMLButtonElement>(`[data-a="${a}"]`);
-    if (c) b('resume')!.lastElementChild!.textContent = `${c.name} · ${time(c.time)}`;
-    if (c) b('resume')!.onclick = () => this.hide(() => this.act.play(this.mission, true));
-    b('new')!.onclick = () => {
+    this.button(box, saved ? 'Ricomincia' : 'Comincia', 'con il prologo', !!saved, (b) => {
       // ricominciare cancella il checkpoint: serve un secondo clic
-      if (c && !sure) {
+      if (saved && !sure) {
         sure = true;
-        b('new')!.lastElementChild!.textContent = 'Perdi il checkpoint: clicca ancora';
+        b.lastElementChild!.textContent = 'Perdi il checkpoint: clicca ancora';
         return;
       }
-      this.hide(() => this.act.play(this.mission, false));
-    };
-    b('prologue')!.onclick = () => this.hide(() => this.act.prologue());
-    b('back')!.onclick = () => this.hide(() => this.act.back());
+      go(mission, false);
+    });
+    this.button(box, trial.title, 'azione breve sull’altra mappa', true, () => go(trial, false));
+    this.button(box, 'Indietro', 'Esc', true, () => (this.el.hidden = true));
     this.el.hidden = false;
     this.el.querySelector('button')!.focus();
   }

@@ -21,6 +21,7 @@ export function initPhysics(): Promise<void> {
 
 /** Tipo di superficie di un modulo (per particelle e suoni degli impatti). */
 export function surfaceOf(module: string, category?: string): string {
+  if (category === 'filo') return 'wire';
   if (category === 'legno') return 'wood';
   if (category==='veicoli' || category==='ferro' || /truck|barrel/.test(module)) return 'metal';
   if (/sandbag/.test(module)) return 'sand';
@@ -68,22 +69,24 @@ export class PhysicsWorld {
   /** Terreno come maglia di triangoli (1 m di passo) sull'area di gioco. */
   private addTerrain(map: MapDef): void {
     const t = map.terrain!;
-    const half = t.half + 2;
-    const n = Math.round(half * 2) + 1;
-    const verts = new Float32Array(n * n * 3);
-    for (let iz = 0; iz < n; iz++) {
+    const b0 = t.bounds ?? { x0: -t.half, x1: t.half, z0: -t.half, z1: t.half };
+    const x0 = b0.x0 - 2, z0 = b0.z0 - 2;
+    const n = Math.round(b0.x1 + 2 - x0) + 1;
+    const rows = Math.round(b0.z1 + 2 - z0) + 1;
+    const verts = new Float32Array(n * rows * 3);
+    for (let iz = 0; iz < rows; iz++) {
       for (let ix = 0; ix < n; ix++) {
-        const x = -half + ix;
-        const z = -half + iz;
+        const x = x0 + ix;
+        const z = z0 + iz;
         const k = (iz * n + ix) * 3;
         verts[k] = x;
         verts[k + 1] = t.height(x, z);
         verts[k + 2] = z;
       }
     }
-    const idx = new Uint32Array((n - 1) * (n - 1) * 6);
+    const idx = new Uint32Array((n - 1) * (rows - 1) * 6);
     let k = 0;
-    for (let iz = 0; iz < n - 1; iz++) {
+    for (let iz = 0; iz < rows - 1; iz++) {
       for (let ix = 0; ix < n - 1; ix++) {
         const a = iz * n + ix;
         const b = a + 1;
@@ -127,12 +130,16 @@ export class PhysicsWorld {
     }
   }
 
-  /** Primo impatto lungo il raggio o + d*t (d normalizzato), entro maxT. Ignora i personaggi e i confini. */
-  raycast(o: Vec3, d: Vec3, maxT: number): RayHit | null {
+  /**
+   * Primo impatto lungo il raggio o + d*t (d normalizzato), entro maxT. Ignora i personaggi e i confini.
+   * Il filo spinato ferma chi cammina ma non colpi e sguardi: conta solo con `wire`.
+   */
+  raycast(o: Vec3, d: Vec3, maxT: number, wire = false): RayHit | null {
     const ray = new RAPIER.Ray(o, d);
     const hit = this.world.castRayAndGetNormal(ray, maxT, true, undefined, undefined, undefined, undefined, (c) => {
       if (this.characterColliders.has(c.handle)) return false;
-      return this.surfaces.get(c.handle) !== 'none';
+      const s = this.surfaces.get(c.handle);
+      return s !== 'none' && (wire || s !== 'wire');
     });
     if (!hit) return null;
     const t = hit.timeOfImpact;
@@ -165,11 +172,11 @@ export class PhysicsWorld {
   }
 
   /** true se il segmento a→b non tocca niente (personaggi esclusi). */
-  segmentClear(a: Vec3, b: Vec3): boolean {
+  segmentClear(a: Vec3, b: Vec3, wire = false): boolean {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const len = Math.hypot(dx, dy, dz);
     if (len < 1e-4) return true;
-    return this.raycast(a, { x: dx / len, y: dy / len, z: dz / len }, len) === null;
+    return this.raycast(a, { x: dx / len, y: dy / len, z: dz / len }, len, wire) === null;
   }
 
   /**
@@ -193,8 +200,8 @@ export class PhysicsWorld {
         return blocked ? null : y;
       },
       clear: (ax, ay, az, bx, by, bz) =>
-        this.segmentClear({ x: ax, y: ay + 0.55, z: az }, { x: bx, y: by + 0.55, z: bz }) &&
-        this.segmentClear({ x: ax, y: ay + 1.3, z: az }, { x: bx, y: by + 1.3, z: bz }),
+        this.segmentClear({ x: ax, y: ay + 0.55, z: az }, { x: bx, y: by + 0.55, z: bz }, true) &&
+        this.segmentClear({ x: ax, y: ay + 1.3, z: az }, { x: bx, y: by + 1.3, z: bz }, true),
     };
   }
 

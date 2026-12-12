@@ -3,7 +3,7 @@
  * e polvere sospesa nell'aria attorno al giocatore.
  */
 import * as THREE from 'three';
-import type { Vec3 } from '@uf/shared';
+import type { SmokeSource, Vec3 } from '@uf/shared';
 
 /** Texture di uno "sbuffo": cerchio sfumato con un po' di rumore. */
 function puffTexture(): THREE.Texture {
@@ -68,7 +68,8 @@ const SMOKE_FRAG = /* glsl */ `
     vec4 t = texture2D(map, vUv);
     // in basso più scuro e caldo (brace), in alto più chiaro
     vec3 col = mix(dark, light, clamp(vUv.y * 0.6 + (1.0 - vHeat) * 0.5, 0.0, 1.0));
-    col += vec3(0.35, 0.12, 0.02) * vHeat * vHeat;
+    float ember = max(vHeat, 0.0);
+    col += vec3(0.35, 0.12, 0.02) * ember * ember;
     float fog = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
     col = mix(col, fogColor, fog);
     gl_FragColor = vec4(col, t.a * vAlpha);
@@ -78,6 +79,7 @@ interface Source {
   pos: Vec3;
   phase: number;
   strength: number;
+  grass: boolean;
 }
 
 export class Particles {
@@ -93,9 +95,9 @@ export class Particles {
 
   constructor(
     private readonly scene: THREE.Scene,
-    smokeSources: Vec3[],
+    smokeSources: SmokeSource[],
   ) {
-    this.sources = smokeSources.map((p, i) => ({ pos: p, phase: i * 1.37, strength: 0.7 + ((i * 7) % 5) * 0.12 }));
+    this.sources = smokeSources.map((p, i) => ({ pos: p, phase: i * 1.37, strength: 0.7 + ((i * 7) % 5) * 0.12, grass: p.kind === 'grass' }));
     scene.add(this.group);
   }
 
@@ -166,6 +168,15 @@ export class Particles {
       for (const s of this.sources) {
         for (let i = 0; i < this.perSource; i++, k++) {
           const age = ((t + s.phase + (i / this.perSource) * life) % life) / life; // 0..1
+          if (s.grass) {
+            // erba bagnata che brucia: fumo chiaro, basso, che striscia sul pendio verso est
+            aOffset.setXYZ(k, s.pos.x + age * 26 + Math.sin(t * 0.21 + i * 2.1) * 3, s.pos.y + 2 + age * 14, s.pos.z + Math.cos(t * 0.17 + i * 1.3) * 4 + age * 5);
+            aSize.setX(k, 8 + age * 20);
+            aAlpha.setX(k, Math.min(1, age * 5) * (1 - age) * 0.95);
+            aRot.setX(k, i * 2.4 + t * 0.05 * (i % 2 ? 1 : -1));
+            aHeat.setX(k, -1.4);
+            continue;
+          }
           const h = age * 14 * s.strength;
           // il vento piega il pennacchio verso est
           const wx = age * age * 9 + Math.sin(t * 0.3 + i) * 0.4 * age;

@@ -12,6 +12,7 @@ export * from './weapons/hitbox.js';
 export * from './weapons/ballistics.js';
 export { Rng } from './maps/borgo/rng.js';
 export * from './maps/normandia/index.js';
+export * from './maps/omaha/index.js';
 export * from './br/zone.js';
 export * from './br/navgrid.js';
 export * from './br/bot.js';

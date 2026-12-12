@@ -2,6 +2,7 @@
 Spiaggia di Dog Green, 6 giugno 1944: pezzi nuovi e anteprime della mappa intera.
 
 Uso (dalla cartella del progetto):
+  … build_omaha.py -- --esporta        pezzi per il gioco (modello e collisioni)
   pnpm --filter @uf/server exec tsx "$PWD/tools/blender/dump_omaha.ts" /tmp/omaha.json
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
       -P tools/blender/build_omaha.py -- /tmp/omaha.json [--pezzi] [--viste nome,nome] [--blend]
@@ -79,6 +80,22 @@ def pezzi(by):
     render.contact_sheet(shots, OUT / 'omaha_pezzi.png', cols=5)
     for p in shots:
         p.unlink()
+
+
+def esporta():
+    """Pezzi nuovi nel gioco: un nodo per pezzo, senza immagini (stanno in /textures), più le scatole di collisione."""
+    mods = [fn() for fn in omaha.ALL]
+    info = {m.name: {'category': m.category, 'colliders': m.colliders_threejs()} for m in mods}
+    for o in bpy.data.objects:
+        o.select_set(False)
+    for m in mods:
+        m.build().select_set(True)
+    glb = ROOT / 'client/public/models/omaha/pezzi.glb'
+    glb.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=str(glb), use_selection=True, export_format='GLB', export_yup=True, export_apply=True,
+                              export_materials='EXPORT', export_animations=False, export_image_format='NONE')
+    (ROOT / 'shared/src/maps/omaha/pezzi.colliders.json').write_text(json.dumps(info, separators=(',', ':')))
+    print(f'[esporta] {glb.stat().st_size // 1024} KB, {len(info)} pezzi')
 
 
 # ------------------------------------------------------------------ scena
@@ -424,6 +441,9 @@ def main():
     global sc
     bpy.ops.wm.read_factory_settings(use_empty=True)
     kit.setup_materials(textures())
+    if '--esporta' in ARGS:
+        esporta()
+        return
     by = modules()
     if '--pezzi' in ARGS:
         pezzi(by)

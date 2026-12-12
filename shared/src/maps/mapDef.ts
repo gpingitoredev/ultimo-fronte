@@ -49,6 +49,8 @@ export interface ModuleInfo {
 export interface TerrainDef {
   /** metà lato dell'area di gioco */
   half: number;
+  /** area di gioco vera, se non è un quadrato centrato: fisica e grafica si limitano a questa */
+  bounds?: { x0: number; x1: number; z0: number; z1: number };
   height(x: number, z: number): number;
   paved(x: number, z: number): number;
   /** 0..1 sabbia (facoltativo) */
@@ -75,7 +77,12 @@ export interface MapDef {
   modules?: Record<string, ModuleInfo>;
   terrain?: TerrainDef;
   /** sorgenti di fumo (rovine, tetti in fiamme) */
-  smoke?: Vec3[];
+  smoke?: SmokeSource[];
+}
+
+/** 'oil' (se manca) = colonna scura; 'grass' = fumo chiaro e basso che si allarga col vento. */
+export interface SmokeSource extends Vec3 {
+  kind?: 'oil' | 'grass';
 }
 
 /** Quaternione da angoli di Eulero in ordine XYZ (stessa formula di Three.js). */

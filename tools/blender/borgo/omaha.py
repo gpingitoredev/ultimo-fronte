@@ -110,6 +110,7 @@ def lca():
     m.add(geo.box((0, y1 - 1.5, H + 0.02), (2.75, 2.9, 0.08), 0.0), 'paint')
     for k in range(5):
         m.box(-0.8, 0.8, y1 - 2.4 + k * 0.28, y1 - 2.28 + k * 0.28, H + 0.06, H + 0.1, 'metal')
+    m.box(-1.24, 1.24, y1 - 0.12, y1, 0.28, H, 'paint')  # specchio di poppa
     m.box(0.55, 1.4, y0 + 1.0, y0 + 1.95, H - 0.1, H + 0.75, 'paint')
     m.box(0.7, 1.25, y0 + 0.97, y0 + 1.0, H + 0.42, H + 0.52, 'dark')
     m.box(-1.4, -0.6, y0 + 1.0, y0 + 1.9, H - 0.1, H + 0.62, 'paint')
@@ -219,7 +220,7 @@ def timber_wall():
 
 def concertina():
     """Filo spinato a spirale, 4 m, tre rotoli a piramide."""
-    m = Module('concertina', 'difese')
+    m = Module('concertina', 'filo')  # i colpi passano, le persone no
     for (y, z) in ((-0.36, 0.34), (0.36, 0.34), (0, 0.88)):
         n, turns = 84, 9
         pts = [(4.0 * i / n, y + 0.36 * math.cos(2 * math.pi * turns * i / n), z + 0.34 * math.sin(2 * math.pi * turns * i / n)) for i in range(n + 1)]
@@ -227,7 +228,7 @@ def concertina():
             m.add(geo.cyl(a, b, 0.011, None, 3, cap=False), 'metal')
     for x in (0.0, 2.0):
         m.add(geo.cyl((x, 0, -0.3), (x, 0, 1.2), 0.03, None, 5), 'metal')
-    m.collider((2.0, 0, 0.6), (4.0, 1.1, 1.2))
+    m.collider((2.0, 0, 2.2), (4.0, 1.1, 4.4))  # alto: non si scavalca saltando dal muro
     return m
 
 

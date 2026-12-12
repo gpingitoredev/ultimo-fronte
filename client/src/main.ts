@@ -17,6 +17,7 @@ import {
   TEST_MAP,
   buildBorgo,
   buildNormandy,
+  buildOmaha,
   createMoveState,
   eyeHeight,
   horizontalSpeed,
@@ -44,6 +45,7 @@ import { Input } from './input';
 import { buildBorgoMeshes } from './render/borgo';
 import { createEnvironment, type Environment } from './render/environment';
 import { Surf } from './render/surf';
+import { OmahaSea, buildOmahaMeshes, createOvercast } from './render/omaha';
 import { Particles } from './render/particles';
 import { PostFX } from './render/post';
 import { buildMapMeshes, createRenderer, createScene } from './render/scene';
@@ -60,11 +62,12 @@ import { Viewmodel } from './weapons/viewmodel';
 
 const DEG = Math.PI / 180;
 
-type MapId = 'normandia' | 'borgo' | 'test';
+type MapId = 'normandia' | 'borgo' | 'omaha' | 'test';
 
 /** Dove mettere i bersagli di prova (guardano verso la prima partenza). */
 function dummyPoints(map: MapDef, id: MapId): { pos: Vec3; yaw: number }[] {
   const ground = (x: number, z: number) => map.terrain?.height(x, z) ?? 0;
+  if (id === 'omaha') return [];
   const pts =
     id === 'test'
       ? [[-3, -2], [3, -8], [-2, -16], [4, -28], [0, -40]].map(([x, z]) => ({ x: x!, z: z! + 20, yaw: Math.PI }))
@@ -106,10 +109,10 @@ async function main(): Promise<void> {
   await initPhysics();
   loading(0.15, 'Generazione della mappa');
   const param = new URLSearchParams(location.search).get('map');
-  const mapId: MapId = param === 'test' || param === 'borgo' ? param : 'normandia';
-  usePeriodArt(mapId === 'normandia');
+  const mapId: MapId = param === 'test' || param === 'borgo' || param === 'omaha' ? param : 'normandia';
+  usePeriodArt(mapId === 'normandia' || mapId === 'omaha');
   const useTestMap = mapId === 'test';
-  const map: MapDef = mapId === 'test' ? TEST_MAP : mapId === 'borgo' ? buildBorgo() : buildNormandy();
+  const map: MapDef = mapId === 'test' ? TEST_MAP : mapId === 'borgo' ? buildBorgo() : mapId === 'omaha' ? buildOmaha() : buildNormandy();
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = createRenderer(canvas);
@@ -120,10 +123,19 @@ async function main(): Promise<void> {
   let scene: THREE.Scene;
   let env: Environment | null = null;
   let particles: Particles | null = null;
-  let surf: Surf | null = null;
+  let surf: Surf | OmahaSea | null = null;
   if (useTestMap) {
     scene = createScene();
     scene.add(buildMapMeshes(map));
+  } else if (mapId === 'omaha') {
+    scene = new THREE.Scene();
+    loading(0.3, 'Cielo e luce');
+    env = createOvercast(scene, renderer);
+    loading(0.45, 'Spiaggia, ostacoli e difese');
+    scene.add(await buildOmahaMeshes(map, renderer));
+    surf = new OmahaSea(map.terrain!);
+    scene.add(surf.mesh);
+    particles = new Particles(scene, map.smoke ?? []);
   } else {
     scene = new THREE.Scene();
     // in Normandia il sole del tardo pomeriggio sta a sud-ovest, alle spalle di chi sbarca
@@ -269,6 +281,11 @@ async function main(): Promise<void> {
   };
   // --- campagna: la regia, i checkpoint e l'interfaccia della missione stanno in campaign/
   const toMenu = () => {
+    // la campagna sta su altre mappe: al menu si torna ricaricando la pagina
+    if (mapId === 'omaha') {
+      location.assign(`${import.meta.env.BASE_URL}?campagna`);
+      return;
+    }
     leaveBattle();
     gameState = 'menu';
     input.allowLock = false;
@@ -299,11 +316,15 @@ async function main(): Promise<void> {
   });
   campaign.onMenu(() => {
     toMenu();
-    campaignPanel.show();
+    if (mapId !== 'omaha') campaignPanel.show();
   });
   const startMission = async (id: string, resume: boolean) => {
     const mission = getMission(id);
-    if (!mission || mission.map !== mapId) return;
+    if (!mission) return;
+    if (mission.map !== mapId) {
+      location.assign(`${import.meta.env.BASE_URL}?map=${mission.map}&missione=${id}${resume ? '&riprendi' : ''}`);
+      return;
+    }
     results.hide();
     gameHud.clearFeed();
     gameHud.setZone(null);
@@ -452,17 +473,19 @@ async function main(): Promise<void> {
     },
   });
   const racconto = new Racconto(document.body, settings.audio);
-  const campaignPanel = new CampaignPanel(document.body, campaign, getMission('prova')!, {
-    prologue: () => {
-      // la musica della sala d'attesa resta sotto le voci
+  const campaignPanel = new CampaignPanel(document.body, campaign, { mission: getMission('dog_green')!, trial: getMission('prova')! }, {
+    play: (m, resume) => {
+      if (resume || m.id !== 'dog_green') {
+        void startMission(m.id, resume);
+        return;
+      }
+      // prima il prologo; la musica della sala d'attesa resta sotto le voci
       music.sotto = 0.22;
       racconto.avvia(PROLOGO, () => {
         music.sotto = 1;
-        campaignPanel.show();
+        void startMission(m.id, false);
       });
     },
-    play: (m, resume) => void startMission(m.id, resume),
-    back: () => undefined,
   });
   const menu = new Menu(document.body, settings, {
     play: (m) => {
@@ -495,13 +518,7 @@ async function main(): Promise<void> {
       input.allowLock = true;
       input.lock();
     },
-    quitToMenu: () => {
-      leaveBattle();
-      gameState = 'menu';
-      input.allowLock = false;
-      document.exitPointerLock();
-      menu.showMenu('gioca');
-    },
+    quitToMenu: () => toMenu(),
     canEquip:()=> gameState==='menu'||mode==='poligono',
     openArsenal: () => void arsenal.open(),
     faction: (f) => setFaction(f),
@@ -611,7 +628,16 @@ async function main(): Promise<void> {
   let accumulator = 0;
   let last = performance.now();
   loading(1, 'Pronto');
-  if (new URLSearchParams(location.search).has('armeria')) void arsenal.open();
+  const query = new URLSearchParams(location.search);
+  if (query.has('armeria')) void arsenal.open();
+  if (query.has('campagna')) campaignPanel.show();
+  const direct = query.get('missione');
+  if (direct) {
+    void startMission(direct, query.has('riprendi'));
+    // ricaricando la pagina si riparte dal checkpoint, non da capo
+    query.set('riprendi', '1');
+    history.replaceState(null, '', `?${query}`);
+  }
 
   const frame = (now: number) => {
     // limitato tra 0 e 0.25 s: il primo timestamp può essere prima di `last`, e dopo una pausa evitiamo la "spirale"
@@ -829,7 +855,8 @@ async function main(): Promise<void> {
     music.setMood(gameState === 'menu' ? 'lobby' : 'none');
     music.update(dt);
     // la risacca si sente vicino alla spiaggia
-    sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, (camera.position.z - 19) / 39)) : 0;
+    const toSea = mapId === 'omaha' ? (-camera.position.z - 45) / 70 : (camera.position.z - 19) / 39;
+    sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, toSea)) : 0;
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
     gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
     gameHud.setPrompt(gameState === 'playing' && !input.locked && !arsenal.isOpen && alive);

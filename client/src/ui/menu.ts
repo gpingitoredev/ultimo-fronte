@@ -51,7 +51,7 @@ const MODES: ModeTile[] = [
   { id: 'poligono', title: 'Poligono', info: 'Allenamento libero su tutta la mappa' },
   { id: 'br', title: 'Battle royale', info: 'In solitaria contro 11 bot' },
   { id: 'lan', title: 'Multiplayer LAN', info: 'Fino a 12 giocatori sulla stessa rete', ...(STATIC_SITE ? { locked: 'Solo in locale' } : {}) },
-  { id: 'storia', title: 'Campagna', info: 'Missione 1 · Dog Green — il prologo' },
+  { id: 'storia', title: 'Campagna', info: 'Missione 1 · Dog Green' },
 ];
 
 export class Menu {
