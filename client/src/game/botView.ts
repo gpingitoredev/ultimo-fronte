@@ -6,6 +6,7 @@
  * La simulazione va a 60 Hz; qui la posizione e la rotazione vengono interpolate tra gli
  * ultimi due passi, così il movimento resta fluido a qualsiasi frequenza dello schermo.
  */
+import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Soldier } from '@uf/shared';
@@ -67,7 +68,7 @@ export class BotView {
   async load(): Promise<void> {
     if (this.models) return;
     const loader = new GLTFLoader();
-    const [us, de, ru] = await Promise.all(['us', 'de', 'ru'].map((f) => loader.loadAsync(`/models/soldiers/${f}.glb`)));
+    const [us, de, ru] = await Promise.all(['us', 'de', 'ru'].map((f) => loader.loadAsync(asset(`models/soldiers/${f}.glb`))));
     this.models = { us: us!, de: de!, ru: ru! };
   }
 

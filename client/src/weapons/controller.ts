@@ -109,11 +109,11 @@ export class WeaponController {
 
   private async showActive(): Promise<void> {
     const w = this.current;
+    this.hud.setWeapon(w.def, this.active, this.slots.map((s) => s.def));
     const token = ++this.loading;
     const model = await loadWeaponModel(w.def.model);
     if (token !== this.loading) return; // nel frattempo è stata scelta un'altra arma
     this.vm.setWeapon(w.def, model, WEAPON_META[w.def.model]!);
-    this.hud.setWeapon(w.def, this.active, this.slots.map((s) => s.def.name));
     this.sfx.draw();
   }
 
@@ -249,8 +249,7 @@ export class WeaponController {
           this.hud.damageNumber(p, res.damage, head);
           this.sfx.hit(head, r.killed);
           if (r.killed) {
-            this.hud.medal('Eliminazione', 100, true);
-            if (head) this.hud.medal('Colpo alla testa', 50);
+            this.hud.elimination(head);
             this.onKill?.(head, d.name);
           }
         }

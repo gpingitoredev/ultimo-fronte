@@ -3,6 +3,7 @@
  * Un file con più suoni in fila (passi, raffica) viene diviso automaticamente
  * nei singoli eventi, trovando gli "attacchi" (i punti dove il volume sale di colpo).
  */
+import { asset } from '../asset';
 
 export interface SampleSet {
   pistol: AudioBuffer[];
@@ -17,7 +18,7 @@ export interface SampleSet {
 
 async function load(ctx: BaseAudioContext, file: string): Promise<AudioBuffer | null> {
   try {
-    const res = await fetch(`/audio/sfx/${file}`);
+    const res = await fetch(asset(`audio/sfx/${file}`));
     if (!res.ok) return null;
     return await ctx.decodeAudioData(await res.arrayBuffer());
   } catch {

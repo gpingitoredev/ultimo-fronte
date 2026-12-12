@@ -9,7 +9,7 @@ import {
   NavGrid,
   RapierMotor,
   Rng,
-  randomLoadout,
+  randomLoadout, villageLoadout,
   spreadSpawns,
   type Difficulty,
   type HitZone,
@@ -129,7 +129,7 @@ export class Battle implements ShootTargets {
         name,
         faction,
         bot: i === 0 ? null : opts.difficulty,
-        loadout: i === 0 ? opts.loadout : randomLoadout(rng, opts.difficulty),
+        loadout: i === 0 ? opts.loadout : this.map.supplies ? villageLoadout([],rng) : randomLoadout(rng, opts.difficulty),
         pos,
         yaw: rng.next() * Math.PI * 2,
       };

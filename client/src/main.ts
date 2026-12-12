@@ -10,6 +10,7 @@
 import './ui/theme.css';
 import * as THREE from 'three';
 import {
+  villageItems, villageLoadout, getWeapon,
   FIXED_DT,
   PhysicsWorld,
   RapierMotor,
@@ -25,6 +26,7 @@ import {
   type MoveState,
   type Vec3,
 } from '@uf/shared';
+import { Supplies } from './supplyView';
 import { Music } from './audio/music';
 import { Battle } from './game/battle';
 import { NetGame } from './net/netGame';
@@ -47,6 +49,7 @@ import { GameHud } from './ui/gameHud';
 import { Lobby, type Faction } from './ui/lobby';
 import { Menu } from './ui/menu';
 import { createTuningPanel, loadSettings, saveSettings } from './ui/tuning';
+import { usePeriodArt } from './weapons/models';
 import { WeaponHud } from './ui/weaponHud';
 import { WeaponController } from './weapons/controller';
 import { Effects } from './weapons/effects';
@@ -69,6 +72,8 @@ function dummyPoints(map: MapDef, id: MapId): { pos: Vec3; yaw: number }[] {
 }
 
 const TIPS = [
+  'Avanza verso una finestra aperta e premi Spazio per scavalcare.',
+  'Cerca le casse segnate in ambra sulla minimappa e premi E per raccogliere.',
   'Mirando, la sensibilità del mouse si riduce in proporzione allo zoom: il bersaglio scorre sempre alla stessa velocità.',
   'Scivolata + salto: lo slide-hop conserva la velocità.',
   'I proiettili hanno una velocità e cadono: con il fucile di precisione, oltre i 200 m mira un po’ più in alto.',
@@ -99,6 +104,7 @@ async function main(): Promise<void> {
   loading(0.15, 'Generazione della mappa');
   const param = new URLSearchParams(location.search).get('map');
   const mapId: MapId = param === 'test' || param === 'borgo' ? param : 'normandia';
+  usePeriodArt(mapId === 'normandia');
   const useTestMap = mapId === 'test';
   const map: MapDef = mapId === 'test' ? TEST_MAP : mapId === 'borgo' ? buildBorgo() : buildNormandy();
 
@@ -159,7 +165,16 @@ async function main(): Promise<void> {
   const weaponHud = new WeaponHud(hudRoot);
   const weapons = new WeaponController(camera, viewmodel, effects, sfx, weaponHud, targets, physics);
   loading(0.8, 'Armi');
-  await weapons.init();
+  await weapons.init(map.supplies?villageLoadout():undefined);
+  const supplies=new Supplies(scene,hudRoot,map.supplies??[],weapons,physics,()=>sfx.uiClick());
+  gameHud.taken=supplies.taken;
+  // La dotazione scelta in armeria resta separata dai ritrovamenti della singola partita.
+  const starting=weapons.ids;
+  const resetInventory=(ids=starting)=>{
+    supplies.reset();
+    ids.forEach((id,i)=>{if(weapons.ids[i]!==id)weapons.equip(id);});
+    weapons.refill();
+  };
   effects.onShellLand = () => sfx.shellDrop();
   const footsteps = new Footsteps();
   if (surf) {
@@ -170,8 +185,10 @@ async function main(): Promise<void> {
   let onEquip = (_ids: string[]) => {};
   const arsenal = new Arsenal(hudRoot, (id) => {
     weapons.equip(id);
-    onEquip(weapons.ids);
-  }, () => weapons.ids);
+    const slot=weapons.active;
+    starting[slot]=id;
+    onEquip(starting);
+  }, () => weapons.ids, map.supplies?villageItems.map(getWeapon):undefined);
 
   // --- colore delle maniche e soldato della lobby secondo la fazione
   const SLEEVES: Record<Faction, number> = { us: 0x696446, de: 0x414f4b, ru: 0x7e6c45 };
@@ -219,7 +236,9 @@ async function main(): Promise<void> {
     },
   });
   const leaveBattle = () => {
+    spectating = null;
     battle.stop();
+    if(weapons.ids.some((id,i)=>id!==starting[i]))resetInventory();
     if (mode === 'lan') {
       net.disconnect();
       battle.endExternal();
@@ -240,7 +259,7 @@ async function main(): Promise<void> {
     mode = 'br';
     targets.group.visible = false;
     weapons.targets = battle;
-    weapons.refill();
+    resetInventory();
     const sp = await battle.start({
       difficulty: settings.profile.difficulty,
       faction: settings.profile.faction,
@@ -278,9 +297,10 @@ async function main(): Promise<void> {
       }
       if (mode === 'lan' && gameState === 'menu' && !results.visible && !menu.visible) lanLobby.update(...lastLobby);
     },
-    start: (spawn) => {
+    collected:(id,grant)=>supplies.collected(id,grant),
+    start: (spawn,ids) => {
       void (async () => {
-        weapons.refill();
+        resetInventory(ids);
         await battle.beginExternal(net.soldiers, net.me);
         battle.labelMates(net);
         spectating = null;
@@ -305,10 +325,7 @@ async function main(): Promise<void> {
       weaponHud.hit(killed ? 'kill' : head ? 'head' : 'body');
       weaponHud.damageNumber(new THREE.Vector3(point.x, point.y, point.z), dmg, head);
       sfx.hit(head, killed);
-      if (killed) {
-        weaponHud.medal('Eliminazione', 100, true);
-        if (head) weaponHud.medal('Colpo alla testa', 50);
-      }
+      if (killed) weaponHud.elimination(head);
     },
     closed: () => {
       if (mode !== 'lan') return;
@@ -340,7 +357,7 @@ async function main(): Promise<void> {
     }
     lanLobby.connecting();
     try {
-      await net.connect({ name: settings.profile.name, faction: settings.profile.faction, loadout: weapons.ids });
+      await net.connect({ name: settings.profile.name, faction: settings.profile.faction, loadout: starting });
     } catch {
       lanLobby.offline();
     }
@@ -381,7 +398,8 @@ async function main(): Promise<void> {
       menu.hide();
       kills = 0;
       playTime = 0;
-      weapons.refill();
+      resetInventory();
+      spawnIndex=0;
       respawn();
       input.allowLock = true;
       input.lock();
@@ -399,6 +417,7 @@ async function main(): Promise<void> {
       document.exitPointerLock();
       menu.showMenu('gioca');
     },
+    canEquip:()=> gameState==='menu'||mode==='poligono',
     openArsenal: () => void arsenal.open(),
     faction: (f) => setFaction(f),
     changed: (kind) => {
@@ -417,13 +436,17 @@ async function main(): Promise<void> {
   weapons.onKill = (head, weaponName) => {
     if (mode !== 'poligono') return; // nelle partite il registro arriva dagli eventi della partita
     kills++;
-    gameHud.killFeed(`<b>${settings.profile.name}</b> ha abbattuto un bersaglio · ${weaponName}${head ? ' · colpo alla testa' : ''}`);
+    gameHud.killFeed(`<b class="me">Tu</b> hai abbattuto un bersaglio · ${weaponName}${head ? ' · colpo alla testa' : ''}`);
+  };
+  const pauseGame = () => {
+    gameState = 'paused';
+    input.allowLock = false;
+    menu.showPause();
   };
   // uscendo dal gioco con Esc si va in pausa (ma non se si apre l'arsenale)
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement && gameState === 'playing' && !arsenal.isOpen) {
-      gameState = 'paused';
-      menu.showPause();
+      pauseGame();
     }
   });
   // trascinando nel menu, il soldato della lobby ruota
@@ -442,7 +465,8 @@ async function main(): Promise<void> {
     const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 3000);
     cam.position.set(...pos);
     cam.lookAt(...target);
-    const w = renderer.domElement.width;
+    // Il fotogramma deve rientrare nel canvas anche su monitor ultrawide.
+    const w = Math.min(renderer.domElement.width, Math.floor(renderer.domElement.height * (16 / 9)));
     const h = Math.round(w * (9 / 16));
     renderer.setViewport(0, 0, w / renderer.getPixelRatio(), h / renderer.getPixelRatio());
     renderer.render(scene, cam);
@@ -502,6 +526,7 @@ async function main(): Promise<void> {
   let accumulator = 0;
   let last = performance.now();
   loading(1, 'Pronto');
+  if (new URLSearchParams(location.search).has('armeria')) void arsenal.open();
 
   const frame = (now: number) => {
     // limitato tra 0 e 0.25 s: il primo timestamp può essere prima di `last`, e dopo una pausa evitiamo la "spirale"
@@ -524,18 +549,23 @@ async function main(): Promise<void> {
       if (arsenal.isOpen) {
         arsenal.close();
         if (gameState === 'playing') input.lock();
+      } else if (gameState === 'playing' && !input.locked) {
+        // Il browser può aver rifiutato la cattura del puntatore all'avvio.
+        pauseGame();
       } else if (!menu.back() && gameState === 'paused') {
         menu.hide();
         gameState = 'playing';
+        input.allowLock = true;
         input.lock();
       }
     }
-    if (input.consumePressed('KeyK') && mode === 'poligono') respawn();
+    if (input.consumePressed('KeyK') && mode === 'poligono' && gameState==='playing' && !arsenal.isOpen) respawn();
     weapons.handleKeys(input);
 
-    const w = weapons.current.def;
     const alive = mode === 'br' ? (battle.player?.alive ?? false) : mode === 'lan' ? (net.inMatch && (net.get(net.me)?.alive ?? false)) : true;
     const playing = gameState === 'playing' && input.locked && !arsenal.isOpen && alive;
+    supplies.update(state,input.yaw,playing,input.consumePressed('KeyE'),mode==='lan'?id=>net.collect(id):undefined);
+    const w = weapons.current.def;
     if (deadTime >= 0) deadTime += dt;
     if (playing) playTime += dt;
 
@@ -633,7 +663,7 @@ async function main(): Promise<void> {
       feel.landY += feel.landV * dt;
       // inclinazione: passo laterale e scivolata
       const moveIn = input.moveInput();
-      const targetRoll = (playing ? -moveIn.right * 0.018 * runK : 0) + (state.sliding ? 0.045 : 0);
+      const targetRoll = (state.vault ? -.055*Math.sin(Math.PI*state.vault.time/.455) : 0) + (playing ? -moveIn.right * 0.018 * runK : 0) + (state.sliding ? 0.045 : 0);
       feel.roll += (targetRoll - feel.roll) * (1 - Math.exp(-dt * 7));
       const right = new THREE.Vector3(Math.cos(input.yaw), 0, -Math.sin(input.yaw));
       camera.position.addScaledVector(right, bobX * cm);

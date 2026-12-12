@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createMovementParams } from '../src/config/movement.js';
 import { buildingRect } from '../src/maps/borgo/building.js';
+import { PIER } from '../src/maps/normandia/coast.js';
 import { buildNormandy } from '../src/maps/normandia/layout.js';
 import { vec3 } from '../src/math.js';
 import { FIXED_DT, createMoveState, emptyInput, stepMovement } from '../src/movement.js';
@@ -115,6 +116,55 @@ describe('collisioni della Normandia', () => {
       if (st.pos.y > p.y + 2.8) up++;
     }
     expect(up / stairs.length).toBeGreaterThan(0.9);
+  });
+});
+
+describe('battigia e pontile', () => {
+  it('il tavolato si raggiunge dalla riva e si attraversa senza cadere in mare', () => {
+    const z = PIER.z - PIER.length / 2 - 1.2;
+    const s = walk(PIER.x, map.terrain!.height(PIER.x, z) + .1, z, Math.PI, 1.8);
+    expect(s.pos.z).toBeGreaterThan(PIER.z + 4);
+    expect(s.pos.y).toBeCloseTo(PIER.top, 1);
+    expect(s.grounded).toBe(true);
+    const floor = phys.raycast(vec3(PIER.x, 3, PIER.z), vec3(0, -1, 0), 6);
+    expect(floor?.surface).toBe('wood');
+    expect(floor?.point.y).toBeCloseTo(PIER.top, 3);
+  });
+
+  it('resta una via di uscita dal mare, rallentata in proporzione alla profondità', () => {
+    const x = 14;
+    const z = 71;
+    const s = walk(x, map.terrain!.height(x, z) + .08, z, 0, 1);
+    expect(s.pos.z).toBeGreaterThan(66);
+    expect(s.pos.z).toBeLessThan(69);
+    expect(s.grounded).toBe(true);
+    const dry = walk(x, map.terrain!.height(x, z) + .08, z, 0, 3.8);
+    expect(dry.pos.z).toBeLessThan(56);
+    expect(dry.pos.y).toBeGreaterThan(0);
+  });
+
+  it('in acqua alta interrompe una scivolata e tiene gli occhi sopra la superficie', () => {
+    const p = createMovementParams();
+    const motor = new RapierMotor(phys, p);
+    const s = createMoveState(vec3(14, map.terrain!.height(14, 70) + .07, 70));
+    s.sliding = s.crouching = s.grounded = true;
+    s.vel.x = 9;
+    const cmd = { ...emptyInput(), crouch: true };
+    for (let i = 0; i < 30; i++) stepMovement(s, cmd, FIXED_DT, p, motor);
+    expect(s.sliding).toBe(false);
+    expect(s.crouching).toBe(false);
+    expect(s.pos.y + p.standEyeHeight).toBeGreaterThan(.2);
+    motor.dispose();
+  });
+
+  it('spawn asciutti, a fondo mappa il fondale si può percorrere in piedi', () => {
+    const t = map.terrain!;
+    for (const pt of map.spawns!) expect(t.height(pt.pos.x, pt.pos.z)).toBeGreaterThan(t.seaLevel!);
+    for (let x = -75; x <= 75; ++x) {
+      expect(t.height(x, t.half)).toBeGreaterThan(-1.3);
+      expect(t.height(x, t.half)).toBeLessThan(-.9);
+    }
+    expect(phys.navProbe(t.seaLevel).ground(14, 70)).toBeNull();
   });
 });
 

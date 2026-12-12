@@ -36,7 +36,8 @@ export class Input {
     readonly settings: InputSettings,
   ) {
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' || e.code === 'F1' || e.code === 'Tab') e.preventDefault();
+      // Nel menu Tab e Spazio devono poter selezionare e attivare i pulsanti.
+      if (e.code === 'F1' || (this.locked && (e.code === 'Space' || e.code === 'Tab'))) e.preventDefault();
       if (!e.repeat) this.pressed.add(e.code);
       this.keys.add(e.code);
     });
@@ -79,10 +80,22 @@ export class Input {
   }
 
   lock(): void {
+    void this.tryLock();
+  }
+
+  private async tryLock(): Promise<void> {
     if (this.locked) return;
     // unadjustedMovement: niente accelerazione del mouse del sistema operativo (se supportato).
-    const req = this.canvas.requestPointerLock({ unadjustedMovement: true }) as unknown;
-    if (req instanceof Promise) req.catch(() => this.canvas.requestPointerLock());
+    try {
+      await this.canvas.requestPointerLock({ unadjustedMovement: true });
+    } catch (error) {
+      // Un documento senza focus richiede un altro clic. Il messaggio nell'HUD resta visibile.
+      if (this.allowLock && error instanceof DOMException && error.name === 'NotSupportedError') {
+        try {
+          await this.canvas.requestPointerLock();
+        } catch { /* Il giocatore può riprovare facendo clic sulla scena. */ }
+      }
+    }
   }
 
   private onMouseMove(e: MouseEvent): void {

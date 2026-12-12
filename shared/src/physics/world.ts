@@ -7,6 +7,8 @@ import type { MapDef } from '../maps/mapDef.js';
 import { quatFromEulerXYZ } from '../maps/mapDef.js';
 import { vec3, type Vec3 } from '../math.js';
 import type { CharacterMotor, MotorResult } from '../movement.js';
+import { vaultPoint, type Vault } from '../movement.js';
+import { CASEMENT } from '../maps/normandia/town.js';
 import type { NavProbe } from '../br/navgrid.js';
 
 let ready: Promise<void> | null = null;
@@ -19,7 +21,8 @@ export function initPhysics(): Promise<void> {
 
 /** Tipo di superficie di un modulo (per particelle e suoni degli impatti). */
 export function surfaceOf(module: string, category?: string): string {
-  if (/truck|barrel/.test(module)) return 'metal';
+  if (category === 'legno') return 'wood';
+  if (category==='veicoli' || category==='ferro' || /truck|barrel/.test(module)) return 'metal';
   if (/sandbag/.test(module)) return 'sand';
   if (/crate|cart|beam|stairs|railing|floor|cypress|olive/.test(module)) return 'wood';
   if (/roof|chimney/.test(module)) return 'tile';
@@ -42,7 +45,11 @@ export class PhysicsWorld {
   /** collider dei personaggi: i proiettili li ignorano (usano le hitbox) */
   readonly characterColliders = new Set<number>();
 
+  readonly seaLevel?: number;
+  readonly windows: { x:number; y:number; z:number; nx:number; nz:number }[]=[];
+
   constructor(map: MapDef) {
+    this.seaLevel = map.terrain?.seaLevel;
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     if (map.terrain) this.addTerrain(map);
     if (map.placements && map.modules) this.addPlacements(map);
@@ -98,6 +105,7 @@ export class PhysicsWorld {
       const surface = surfaceOf(p.m, info.category);
       const cy = Math.cos(p.ry);
       const sy = Math.sin(p.ry);
+      if(p.m==='casement') this.windows.push({x:p.x+1.5*cy,y:p.y,z:p.z-1.5*sy,nx:sy,nz:cy});
       // rotazione attorno a Y come quaternione
       const qy = { x: 0, y: Math.sin(p.ry / 2), z: 0, w: Math.cos(p.ry / 2) };
       for (const c of info.colliders) {
@@ -204,6 +212,10 @@ export class RapierMotor implements CharacterMotor {
   private readonly controller: RAPIER.KinematicCharacterController;
   private currentHeight = 0;
 
+  get seaLevel(): number | undefined {
+    return this.phys.seaLevel;
+  }
+
   constructor(
     private readonly phys: PhysicsWorld,
     /** Riferimento ai parametri "vivi": se cambiano dal pannello, li usiamo subito. */
@@ -263,6 +275,30 @@ export class RapierMotor implements CharacterMotor {
       hitCeiling,
       wallNormals,
     };
+  }
+
+  vault(pos: Vec3, wish: Vec3): Vault | undefined {
+    const p=this.params;
+    for (const w of this.phys.windows) {
+      if(Math.abs(w.y-pos.y)>.37 || Math.abs(pos.x-w.x)>1.85 || Math.abs(pos.z-w.z)>1.85) continue;
+      const n=(pos.x-w.x)*w.nx+(pos.z-w.z)*w.nz;
+      const side=Math.sign(n);
+      const lateral=(pos.x-w.x)*w.nz-(pos.z-w.z)*w.nx;
+      if(Math.abs(n)<.38 || Math.abs(n)>1.6 || Math.abs(lateral)>.62 ||
+          side*(wish.x*w.nx+wish.z*w.nz)>-.62) continue;
+      const offset=Math.max(-.18,Math.min(.18,lateral));
+      const sill=w.y+CASEMENT.sill+.085;
+      const to=vec3(w.x-.93*w.nx*side+offset*w.nz,sill,w.z-.93*w.nz*side-offset*w.nx);
+      const v:Vault={from:{...pos},to,sill,time:0};
+      const shape=new RAPIER.Capsule((p.crouchHeight-2*p.radius)/2,p.radius-.005);
+      for (let i=1;i<=12;i++) {
+        const c=vaultPoint(v,.455*i/12);
+        c.y+=p.crouchHeight/2;
+        if(this.phys.world.intersectionWithShape(c,{x:0,y:0,z:0,w:1},shape,undefined,undefined,this.collider)) return;
+      }
+      return v;
+    }
+    return;
   }
 
   canStand(pos: Vec3): boolean {

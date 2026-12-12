@@ -3,12 +3,13 @@
  * I file stanno in assets/audio/music/ (serviti come /audio/music/...).
  * Se un file manca o il browser blocca l'audio, il gioco continua in silenzio.
  */
+import { asset } from '../asset';
 
 export type MusicMood = 'lobby' | 'battle' | 'none';
 
 const TRACKS: Record<Exclude<MusicMood, 'none'>, string[]> = {
-  lobby: ['/audio/music/lobby.mp3'],
-  battle: ['/audio/music/battle_1.mp3', '/audio/music/battle_2.mp3'],
+  lobby: [asset('audio/music/lobby.mp3')],
+  battle: [asset('audio/music/battle_1.mp3'), asset('audio/music/battle_2.mp3')],
 };
 
 /** Durata della dissolvenza tra un brano e l'altro (secondi). */

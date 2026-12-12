@@ -63,6 +63,8 @@ export interface SpawnPoint {
 }
 
 export interface MapDef {
+  /** Rifornimenti fisici, in ordine stabile anche sulla rete locale. */
+  supplies?: { pos: Vec3; item: string; yaw: number }[];
   name: string;
   spawn: Vec3;
   /** Rotazione iniziale della visuale (radianti). */

@@ -40,6 +40,8 @@ export const emptyInput = (): MoveInput => ({
 
 /** Stato del movimento di un soldato. `pos` è la posizione dei piedi. */
 export interface MoveState {
+  vault?: Vault;
+  releaseAfterVault?: boolean;
   pos: Vec3;
   vel: Vec3;
   grounded: boolean;
@@ -82,7 +84,16 @@ export interface MotorResult {
 }
 
 /** Chi risolve le collisioni: Rapier nel gioco, un pavimento finto nei test. */
+export interface Vault {
+  from: Vec3;
+  to: Vec3;
+  sill: number;
+  time: number;
+}
+
 export interface CharacterMotor {
+  vault?(pos: Vec3, wish: Vec3): Vault | undefined;
+  readonly seaLevel?: number;
   move(pos: Vec3, desired: Vec3, crouching: boolean): MotorResult;
   /** C'è spazio per alzarsi in piedi in questa posizione? */
   canStand(pos: Vec3): boolean;
@@ -151,6 +162,38 @@ function jump(s: MoveState, p: MovementParams): void {
   s.coyote = 0;
 }
 
+/** Profondità reale ai piedi, anche sopra gli oggetti. Le creste delle onde sono solo visive. */
+export function waterDepth(y: number, seaLevel?: number): number {
+  return seaLevel === undefined ? 0 : Math.max(0, seaLevel - y);
+}
+
+const SLIDE_DEPTH = 0.16;
+
+/** Scavalcamento in due tempi: raccolta delle gambe, poi attraversamento del vano. */
+export function vaultPoint(v: Vault, t: number): Vec3 {
+  const ease=(a:number)=> {const u=Math.max(0,Math.min(1,a));return u*u*(3-2*u);};
+  const k=ease((t-.155)/.30);
+  return vec3(v.from.x+(v.to.x-v.from.x)*k,v.from.y+(v.sill-v.from.y)*ease(t/.155),v.from.z+(v.to.z-v.from.z)*k);
+}
+
+function stepVault(s:MoveState, v:Vault, dt:number, motor:CharacterMotor) {
+  const time=v.time+dt;
+  const p=vaultPoint(v,time);
+  const desired=vec3(p.x-s.pos.x,p.y-s.pos.y,p.z-s.pos.z);
+  s.crouching=true;
+  s.releaseAfterVault=s.prevJump;
+  s.sliding=s.grounded=false;
+  s.coyote=s.jumpBuffer=0;
+  s.vel=vec3();
+  const r=motor.move(s.pos,desired,true);
+  s.pos.x+=r.applied.x;
+  s.pos.y+=r.applied.y;
+  s.pos.z+=r.applied.z;
+  // Le collisioni restano attive, anche se qualcuno occupa il vano durante il passaggio.
+  const blocked=Math.hypot(s.pos.x-p.x,s.pos.y-p.y,s.pos.z-p.z)>.10;
+  s.vault = blocked || time>=.455 ? undefined : {...v,time};
+}
+
 /** Fa avanzare il movimento di un passo `dt`. Modifica `s`. */
 export function stepMovement(
   s: MoveState,
@@ -166,18 +209,29 @@ export function stepMovement(
 
   s.slideCooldown = Math.max(0, s.slideCooldown - dt);
   s.jumpBuffer = jumpPressed ? p.jumpBufferTime : Math.max(0, s.jumpBuffer - dt);
-  const wantsJump = s.jumpBuffer > 0 || (p.autoHop && input.jump);
+  if (!input.jump) s.releaseAfterVault = false;
+  const wantsJump = !s.releaseAfterVault && (s.jumpBuffer > 0 || (p.autoHop && input.jump));
+  const wish = wishDirection(input);
+  if (!s.vault && s.grounded && wantsJump && input.forward > 0 && !s.sliding)
+    s.vault = motor.vault?.(s.pos,wish);
+  if (s.vault) return stepVault(s,s.vault,dt,motor);
 
   // --- Accovacciarsi / rialzarsi ---
-  if (input.crouch) {
+  const depth = waterDepth(s.pos.y, motor.seaLevel);
+  const wet = Math.min(1, depth / 1.08);
+  const drag = wet * wet * (3 - 2 * wet);
+  const canSlide = depth < SLIDE_DEPTH;
+  if (!canSlide) {
+    s.slideTime = 0;
+    s.sliding = false;
+  }
+  if (input.crouch && depth < p.crouchEyeHeight - .27) {
     s.crouching = true;
   } else if (s.crouching && motor.canStand(s.pos)) {
     s.crouching = false;
     s.sliding = false;
   }
-  if (s.grounded && crouchPressed) tryStartSlide(s, p);
-
-  const wish = wishDirection(input);
+  if (canSlide && s.grounded && crouchPressed) tryStartSlide(s, p);
 
   // --- Velocità orizzontale ---
   if (s.grounded) {
@@ -199,12 +253,20 @@ export function stepMovement(
     } else {
       applyFriction(s.vel, p.groundFriction, p.stopSpeed, dt);
       const base = s.crouching ? p.crouchSpeed : p.runSpeed;
-      const wishSpeed = base * (input.aim ? p.aimSpeedMul : 1) * (input.speedMul ?? 1);
+      const wishSpeed = base * (1 - .63 * drag) * (input.aim ? p.aimSpeedMul : 1) * (input.speedMul ?? 1);
       accelerate(s.vel, wish, wishSpeed, p.groundAccel, dt);
     }
   } else {
     if (wantsJump && s.coyote > 0) jump(s, p);
     accelerate(s.vel, wish, p.airWishSpeed, p.airAccel, dt);
+  }
+
+  // La resistenza frena anche lo slancio di chi salta dalla sabbia.
+  if (drag > 0) {
+    const resistance = Math.exp(-4.4 * drag * dt);
+    s.vel.x *= resistance;
+    s.vel.z *= resistance;
+    if (s.vel.y > 0) s.vel.y *= Math.exp(-6 * drag * dt);
   }
 
   // Limite di velocità orizzontale
@@ -256,7 +318,9 @@ export function stepMovement(
   }
 
   // Atterraggio con accovacciamento premuto: nuova scivolata (catena di slide-hop).
-  if (!wasGrounded && s.grounded && input.crouch) tryStartSlide(s, p);
+  if (!wasGrounded && s.grounded && input.crouch && waterDepth(s.pos.y, motor.seaLevel) < SLIDE_DEPTH) {
+    tryStartSlide(s, p);
+  }
 }
 
 /** Altezza degli occhi desiderata (il client la ammorbidisce per la telecamera). */

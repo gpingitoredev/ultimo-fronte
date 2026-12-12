@@ -1,12 +1,13 @@
 /**
  * Interfaccia di gioco (disposizione "battle royale", grafica militare originale):
- *  - vita e scudo in basso al centro
+ *  - vita e scudo in basso a sinistra
  *  - minimappa in alto a destra, sotto: rimasti, uccisioni, tempo
  *  - bussola in alto al centro, registro delle uccisioni in alto a sinistra
  */
 import './theme.css';
 import './gameHud.css';
-import type { Circle, MapDef } from '@uf/shared';
+import { skull } from './fieldIcons';
+import { PIER, type Circle, type MapDef } from '@uf/shared';
 
 export interface HudZone {
   current: Circle;
@@ -21,10 +22,12 @@ const MAP_PX = 512;
 
 export class GameHud {
   private readonly el: HTMLDivElement;
+  private readonly vitals: HTMLDivElement;
   private readonly hpBar: HTMLDivElement;
   private readonly hpText: HTMLSpanElement;
   private readonly shBar: HTMLDivElement;
   private readonly shText: HTMLSpanElement;
+  taken=new Set<number>();
   private readonly mini: HTMLCanvasElement;
   private readonly base: HTMLCanvasElement;
   private readonly compass: HTMLDivElement;
@@ -58,11 +61,18 @@ export class GameHud {
             <span><b>TEMPO</b><em class="g-clock">0:00</em></span>
           </div>
         </div>
-        <div class="g-feed"></div>
+        <div class="g-feed" role="log" aria-label="Eliminazioni"></div>
         <div class="g-vitals">
-          <div class="g-bar g-shield"><div></div><span>0</span></div>
-          <div class="g-bar g-health"><div></div><span>100</span></div>
+          <div class="g-shield" hidden><div></div><span>0</span></div>
+          <div class="g-medical">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/></svg>
+            <strong>100</strong><small>/ 100</small><span>Vita</span>
+          </div>
+          <div class="g-health" role="meter" aria-label="Vita" aria-valuemin="0" aria-valuemax="100">
+            <i></i><div></div>
+          </div>
         </div>
+        <div class="g-down" role="status">${skull}Sei stato eliminato</div>
         <div class="g-zone"><b></b><span></span></div>
         <div class="g-hurt"></div>
         <div class="g-spec"></div>
@@ -73,8 +83,9 @@ export class GameHud {
     );
     const q = <T extends Element>(s: string) => parent.querySelector(s) as T;
     this.el = q('.ghud');
+    this.vitals = q('.g-vitals');
     this.hpBar = q('.g-health > div');
-    this.hpText = q('.g-health > span');
+    this.hpText = q('.g-medical strong');
     this.shBar = q('.g-shield > div');
     this.shText = q('.g-shield > span');
     this.mini = q('.g-map canvas');
@@ -112,7 +123,10 @@ export class GameHud {
         if (t) {
           const h = t.height(x, z);
           const shade = Math.max(0.65, Math.min(1.2, 0.9 + (t.height(x - 1, z - 1) - h) * 0.25));
-          if (t.seaLevel !== undefined && h < t.seaLevel) [r, gg, b] = [52, 78, 88];
+          if (t.seaLevel !== undefined && h < t.seaLevel) {
+            const depth = Math.min(1, (t.seaLevel - h) / 1.1);
+            [r, gg, b] = [101 - depth * 58, 139 - depth * 62, 132 - depth * 43];
+          }
           else if ((t.sand?.(x, z) ?? 0) > 0.5) [r, gg, b] = [196, 178, 136];
           else if (t.paved(x, z) > 0.5) [r, gg, b] = [150, 140, 122];
           r *= shade;
@@ -130,6 +144,22 @@ export class GameHud {
     // edifici e oggetti grandi
     const toPx = (v: number) => ((v + this.half) / (2 * this.half)) * MAP_PX;
     for (const p of this.map.placements ?? []) {
+      if (p.m === 'pier' || p.m === 'dory' || p.m === 'granite') {
+        g.save();
+        g.translate(toPx(p.x), toPx(p.z));
+        g.rotate(-p.ry);
+        const unit = MAP_PX / (2 * this.half);
+        g.scale(unit, unit);
+        g.fillStyle = p.m === 'pier' ? '#836643' : p.m === 'dory' ? '#73513a' : '#676257';
+        if (p.m === 'pier') g.fillRect(-PIER.width / 2, -PIER.length / 2, PIER.width, PIER.length);
+        else {
+          g.beginPath();
+          g.ellipse(0, 0, 1, p.m === 'dory' ? 2.32 : 1.16, 0, 0, 2 * Math.PI);
+          g.fill();
+        }
+        g.restore();
+        continue;
+      }
       const big = p.m.startsWith('floor') ? 'rgba(54,46,38,0.9)' : p.m === 'hedge' ? 'rgba(52,70,38,0.95)' : p.m === 'bunker' ? 'rgba(90,90,84,1)' : null;
       if (!big || p.y > (this.map.terrain?.height(p.x, p.z) ?? 0) + 1) continue;
       g.save();
@@ -159,7 +189,9 @@ export class GameHud {
   killFeed(text: string): void {
     const d = document.createElement('div');
     d.className = 'g-kill';
-    d.innerHTML = text;
+    // I nomi di rete arrivano già convertiti in testo da Battle.present.
+    d.innerHTML = `${skull}<div>${text}</div>`;
+    d.classList.toggle('personal', !!d.querySelector('b.me'));
     this.feed.prepend(d);
     setTimeout(() => d.classList.add('out'), 4500);
     setTimeout(() => d.remove(), 5200);
@@ -173,6 +205,7 @@ export class GameHud {
 
   /** Invito a cliccare (la partita è iniziata ma il mouse non è ancora "catturato"). */
   setPrompt(show: boolean): void {
+    this.el.classList.toggle('prompting', show);
     this.prompt.style.display = show ? '' : 'none';
   }
 
@@ -192,12 +225,21 @@ export class GameHud {
 
   update(dt: number, s: { spectating?: string | null; mates?: { x: number; z: number; name: string }[]; x: number; z: number; yaw: number; health: number; shield: number; kills: number; alive: number | null; time: number; showFps: boolean }): void {
     // vita e scudo
-    this.hpBar.style.width = `${Math.max(0, s.health)}%`;
-    this.hpText.textContent = String(Math.ceil(s.health));
-    (this.hpBar.parentElement!.parentElement as HTMLElement).dataset.hp = String(Math.ceil(s.health));
-    this.hpBar.parentElement!.classList.toggle('low', s.health < 30);
-    this.shBar.style.width = `${Math.max(0, s.shield)}%`;
-    this.shText.textContent = String(Math.ceil(s.shield));
+    const hp = Math.min(100, Math.max(0, Math.ceil(s.health)));
+    if (this.vitals.dataset.hp !== String(hp)) {
+      this.vitals.dataset.hp = String(hp);
+      this.hpText.textContent = String(hp);
+      this.hpBar.parentElement!.setAttribute('aria-valuenow', String(hp));
+      this.vitals.style.setProperty('--life', `${hp}%`);
+      this.vitals.classList.toggle('low', hp > 0 && hp <= 25);
+      this.el.classList.toggle('down', hp === 0);
+    }
+    const shield = Math.max(0, Math.min(100, Math.ceil(s.shield)));
+    if (this.shText.textContent !== String(shield)) {
+      this.shBar.parentElement!.hidden = shield === 0;
+      this.shBar.style.width = `${shield}%`;
+      this.shText.textContent = String(shield);
+    }
     this.kills.textContent = String(s.kills);
     this.alive.textContent = s.alive === null ? '—' : String(s.alive);
     const m = Math.floor(s.time / 60);
@@ -269,6 +311,15 @@ export class GameHud {
       }
       g.restore();
     }
+    // Piccoli forzieri in ambra, solo entro il quartiere visibile.
+    const km=W/(span*2)*scale;
+    this.map.supplies?.forEach(({pos},i)=>{
+      if(this.taken.has(i)||Math.hypot(pos.x-s.x,pos.z-s.z)>29)return;
+      const x=Math.round(W/2+(pos.x-s.x)*km),y=Math.round(W/2+(pos.z-s.z)*km);
+      g.fillStyle='#13202a';g.fillRect(x-5,y-4,10,8);
+      g.fillStyle='#ffcb66';g.fillRect(x-4,y-3,8,2);g.fillRect(x-4,y,8,3);
+      g.fillStyle='#593e2c';g.fillRect(x-1,y-1,2,2);
+    });
     // compagni di squadra: punti azzurri
     for (const m of s.mates ?? []) {
       const kk = (W / (span * 2)) * scale;
@@ -283,7 +334,7 @@ export class GameHud {
     }
     // chi si sta seguendo dopo essere stati eliminati
     this.spec.style.display = s.spectating ? '' : 'none';
-    if (s.spectating) this.spec.innerHTML = `Sei stato eliminato · segui <b>${s.spectating.replace(/[<>&]/g, '')}</b>`;
+    if (s.spectating) this.spec.innerHTML = `Segui <b>${s.spectating.replace(/[<>&]/g, '')}</b>`;
     // freccia del giocatore
     g.save();
     g.translate(W / 2, W / 2);

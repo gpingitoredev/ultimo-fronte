@@ -142,7 +142,7 @@ const HYBRID: Record<SoundKind, { sample: 'pistol' | 'smg'; rate: number; sample
   sniper: { sample: 'pistol', rate: 0.6, sampleVol: 0.95, tail: 0.85, tailRate: 0.6, synthVol: 0.45 },
 };
 
-export type StepSurface = 'concrete' | 'sand' | 'dirt' | 'wood';
+export type StepSurface = 'water' | 'concrete' | 'sand' | 'dirt' | 'wood';
 
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -369,6 +369,10 @@ export class Sfx {
     if (!this.ctx || !this.samples) return;
     const d = this.distanceTo(at);
     if (d > 40) return;
+    if (surface === 'water') {
+      this.splash(this.out3d(volume * (1 - d / 40) ** 1.6, at));
+      return;
+    }
     const s = this.samples;
     const pool = surface === 'sand' ? s.stepSand : surface === 'dirt' ? (s.stepDirt.length ? s.stepDirt : s.stepSand) : s.stepConcrete;
     if (!pool.length) return;
@@ -459,8 +463,33 @@ export class Sfx {
     }
   }
 
+  /** Acqua spostata dallo scarpone e ricaduta delle gocce. */
+  private splash(out: AudioNode | null): void {
+    if (!this.ctx || !out) return;
+    const ctx = this.ctx;
+    for (const [delay, hz, duration, gain] of [[0, 530, .19, 1.2], [.043, 2750, .28, .42], [.113, 4900, .16, .19]]) {
+      const t = ctx.currentTime + delay;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(hz * (.86 + Math.random() * .28), t);
+      filter.frequency.exponentialRampToValueAtTime(hz * .46, t + duration);
+      const envelope = ctx.createGain();
+      envelope.gain.setValueAtTime(0, t);
+      envelope.gain.linearRampToValueAtTime(gain, t + .017);
+      envelope.gain.exponentialRampToValueAtTime(.001, t + duration);
+      src.connect(filter).connect(envelope).connect(out);
+      src.start(t, Math.random(), duration);
+    }
+  }
+
   /** Passo. */
   step(surface: StepSurface, volume: number): void {
+    if (surface === 'water') {
+      this.splash(this.out(volume));
+      return;
+    }
     if (!this.ctx || !this.samples) return;
     const s = this.samples;
     const pool = surface === 'sand' ? s.stepSand : surface === 'dirt' ? (s.stepDirt.length ? s.stepDirt : s.stepSand) : s.stepConcrete;

@@ -2,6 +2,7 @@
  * Lobby 3D: il soldato della fazione scelta, in posa, disegnato sopra lo sfondo del menu.
  * Usa la stessa tecnica della "scena sovrapposta" dell'arma in prima persona.
  */
+import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { attachWeapon } from '../game/attachWeapon';
@@ -16,7 +17,7 @@ export class Lobby {
   private mixer: THREE.AnimationMixer | null = null;
   private readonly cache = new Map<Faction, Promise<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] }>>();
   private turn = 0;
-  private targetTurn = 0.45;
+  private targetTurn = -0.42;
 
   constructor() {
     this.scene.add(this.holder);
@@ -50,7 +51,7 @@ export class Lobby {
     let p = this.cache.get(f);
     if (!p) {
       p = new GLTFLoader()
-        .loadAsync(`/models/soldiers/${f}.glb`)
+        .loadAsync(asset(`models/soldiers/${f}.glb`))
         .then(async (g) => {
           attachWeapon(g.scene, await loadWeaponModel({ us: 'assaultrifle2_1', de: 'assaultrifle_4', ru: 'submachinegun_2' }[f]));
           return { scene: g.scene, clips: g.animations };
@@ -63,7 +64,7 @@ export class Lobby {
     this.mixer = new THREE.AnimationMixer(scene);
     const idle = clips.find((c) => c.name === 'idle');
     if (idle) this.mixer.clipAction(idle).play();
-    this.targetTurn = 0.45;
+    this.targetTurn = -0.42;
   }
 
   /** Trascinando col mouse il soldato ruota. */
@@ -75,12 +76,13 @@ export class Lobby {
     this.mixer?.update(dt);
     this.turn += (this.targetTurn - this.turn) * (1 - Math.exp(-dt * 6));
     this.holder.rotation.y = this.turn;
-    // il soldato sta nella parte destra dello schermo
-    // camera spostata a sinistra: il soldato (nell'origine) appare sulla destra dello schermo
-    const off = -1.0 * Math.min(1.8, aspect);
+    // Inquadratura a mezzo busto, ferma al 74% della larghezza anche durante il ridimensionamento.
+    const distance = Math.max(2.94, 3.42 / aspect);
+    const off = -0.48 * Math.tan(Math.PI / 12) * distance * aspect;
+    const height = 1.28 - Math.min(.38, Math.max(0, distance - 2.94) * .22);
     this.camera.aspect = aspect;
-    this.camera.position.set(off, 0.75, 7.2);
-    this.camera.lookAt(off, 0.55, 0);
+    this.camera.position.set(off, height, distance);
+    this.camera.lookAt(off, height, 0);
     this.camera.updateProjectionMatrix();
   }
 }

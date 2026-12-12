@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ultimo Fronte · Prova interfaccia</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    .preview-tools { position:fixed; bottom:var(--hud-y,3.6vh); left:50%; transform:translateX(-50%);
+      display:flex; flex-wrap:wrap; justify-content:center; gap:4px; width:max-content; max-width:calc(100vw - 760px) }
+    .preview-tools > * { cursor:pointer; padding:9px 13px 7px; color:var(--paper); background:var(--plate);
+      box-shadow:var(--edge); clip-path:var(--notch); text-decoration:none; text-transform:uppercase;
+      font:700 16px/1.1 var(--font-title); letter-spacing:.05em; border:none }
+    .preview-tools > *:is(:hover,:focus-visible) { background:var(--action); color:var(--ink) }
+    @media(max-width:1110px) { .preview-tools { bottom:26%; max-width:90% } }
+    @media(max-height:570px),(max-width:570px) { .preview-tools { top:13%; bottom:auto; max-width:48% } .preview-tools > * { padding:6px; font-size:13px } }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud"></div>
+  <nav aria-label="Prova interfaccia" class="preview-tools">
+    <button id="swap">Cambia slot</button>
+    <button id="round">Munizioni</button>
+    <button id="health">Vita</button>
+    <button id="alert">Eliminazione</button>
+    <a href="/">Gioca</a>
+  </nav>
+  <script type="module" src="./hudPreview.ts"></script>
+</body>
+</html>

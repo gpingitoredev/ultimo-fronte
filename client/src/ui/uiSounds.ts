@@ -5,7 +5,7 @@
  */
 import type { Sfx } from '../audio/sfx';
 
-const CLICKABLE = 'button, .tile, [data-diff], .li, .tab, input[type=range]';
+const CLICKABLE = 'button, a.coast-link, input[type=range]';
 const AREAS = '.uf-menu, .results, .armory, .lan';
 
 export function installUiSounds(sfx: Sfx): void {
@@ -17,6 +17,7 @@ export function installUiSounds(sfx: Sfx): void {
     sfx.uiHover();
   });
   document.addEventListener('pointerout', (e) => {
+    if (lastHover && e.relatedTarget instanceof Node && lastHover.contains(e.relatedTarget)) return;
     if ((e.target as Element).closest?.(CLICKABLE) === lastHover) lastHover = null;
   });
   document.addEventListener(

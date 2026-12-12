@@ -1,84 +1,94 @@
-/*
- * Tema grafico di Ultimo Fronte: sparatutto militare moderno, pulito e affilato.
- * Scuri freddi trasparenti, testo bianco, un solo colore d'accento (ambra), linee sottili.
- */
+/* Identità visiva condivisa fra gioco, sala LAN, risultati e viste di sviluppo. */
 :root {
-  --font-title: 'DIN Condensed', 'Bahnschrift', 'Oswald', 'Arial Narrow', sans-serif;
+  --font-title: 'DIN Condensed', 'Bahnschrift', 'Arial Narrow', Impact, sans-serif;
+  --font-display: Impact, 'DIN Condensed', 'Arial Narrow', sans-serif;
   --font-ui: -apple-system, 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-  --font-num: 'DIN Condensed', 'Bahnschrift', -apple-system, sans-serif;
-
-  --c-text: #eef1f3;
-  --c-dim: #9aa3ab;
-  --c-faint: rgba(238, 241, 243, 0.45);
-  --c-accent: #f0a830;
-  --c-accent-2: #ffcb6b;
-  --c-danger: #e8503a;
-  --c-good: #8bd06a;
-  --c-shield: #6fb4f0;
-  --c-line: rgba(255, 255, 255, 0.14);
-  --c-panel: rgba(10, 12, 15, 0.72);
-  --c-panel-2: rgba(18, 21, 26, 0.86);
-
-  /* compatibilità con i nomi usati prima */
-  --gold: var(--c-accent);
+  --font-num: 'DIN Condensed', 'Bahnschrift', sans-serif;
+  --ink: #0a151d;
+  --c-text: #fff9e9;
+  --c-dim: #c2cdd0;
+  --c-faint: #96acb7;
+  --c-accent: #ffc252;
+  --c-accent-2: #ffda8b;
+  --c-danger: #ff826d;
+  --c-good: #98e3be;
+  --c-shield: #8ed3ec;
+  --c-line: rgb(196 221 231 / .21);
+  --c-panel: rgb(9 21 29 / .91);
+  --c-panel-2: #172a35;
   --paper: var(--c-text);
-  --ink: #0b0d10;
+  --gold: var(--c-accent);
+  --action: linear-gradient(110deg, #ffdb8d 0%, #ffc253 53%, #f6a831 100%);
+  --plate: linear-gradient(114deg, #233844ed, #0d1c26f5);
+  --edge: inset 0 1px rgb(255 255 255 / .08), inset 0 -2px rgb(0 0 0 / .24), 0 5px 16px #02090f26;
+  --notch: polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);
 }
-
-/* angoli a "staffa": un dettaglio ricorrente nei pannelli */
-.brackets {
-  position: relative;
-}
-.brackets::before,
-.brackets::after {
-  content: '';
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--c-accent);
-  pointer-events: none;
-}
-.brackets::before {
-  left: -1px;
-  top: -1px;
-  border-right: 0;
-  border-bottom: 0;
-}
-.brackets::after {
-  right: -1px;
-  bottom: -1px;
-  border-left: 0;
-  border-top: 0;
-}
-
-.kbd {
-  display: inline-block;
-  min-width: 22px;
-  padding: 2px 6px;
-  margin-right: 6px;
-  border: 1px solid var(--c-line);
-  border-bottom-width: 2px;
-  font: 600 12px/16px var(--font-ui);
-  text-align: center;
+.uf-icon { width: 20px; height: 20px; flex: none; pointer-events: none }
+:where(.uf-menu,.lan,.results,.armory,.coast) {
   color: var(--c-text);
-  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  scrollbar-color: #81949c #0e202c;
+  scrollbar-width: thin;
 }
-
-@keyframes uf-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+:where(.uf-menu,.lan,.results,.armory,.coast) :where(button,a) {
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+  border: none;
+  background: none;
+  transition: background-color .16s, color .16s, box-shadow .16s, border-color .16s, filter .16s, translate .16s;
 }
-@keyframes uf-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
+:where(.uf-menu,.lan,.results,.armory,.coast) :is(button,a,input):focus-visible {
+  outline: 2px solid #fff3cc;
+  outline-offset: -4px;
+}
+:where(.uf-menu,.lan,.results,.armory,.coast) :is(button:enabled,a):active {
+  translate: 0 2px;
+  filter: brightness(.9);
+  transition-duration: 55ms;
+}
+:where(.uf-menu,.lan,.results,.armory,.coast) button:disabled { cursor: not-allowed }
+:is(.uf-menu,.lan,.results,.armory,.coast) :is(.back,.a-close,.a-equip,.lan-actions button,.r-actions button,#pause,.coast-link) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 43px; padding: 10px 21px 8px; border: 1px solid var(--c-line);
+  background: var(--plate); color: var(--c-text); box-shadow: var(--edge);
+  font: 700 19px/1 var(--font-title); letter-spacing: .075em; text-transform: uppercase;
+  clip-path: var(--notch);
+}
+:is(.uf-menu,.lan,.results,.armory,.coast) :is(.a-equip:not(.done),.lan-actions .primary,.r-actions .primary) {
+  color: var(--ink); background: var(--action); border-color: #ffdc93; min-height: 49px;
+}
+:is(.uf-menu,.lan,.results,.armory,.coast) :is(.back,.a-close,.a-equip:not(.done),.lan-actions button,.r-actions button,#pause,.coast-link):hover:not(:disabled) {
+  filter: brightness(1.13); border-color: var(--gold); box-shadow: inset 3px 0 var(--gold),var(--edge);
+}
+:is(.uf-menu,.lan,.coast) :is(.subtabs,.seg,.t-diff,.lan-diff,nav.views) button {
+  min-height: 36px; padding: 8px 14px; border: 1px solid var(--c-line); background: #0a1720cc;
+  text-transform: uppercase; font: 700 12px/1.1 var(--font-ui); color: var(--c-dim); letter-spacing: .06em;
+}
+:is(.uf-menu,.lan,.coast) :is(.subtabs,.seg,.t-diff,.lan-diff,nav.views) button:hover:enabled:not(.on,[aria-pressed=true]) {
+  background: #345365; border-color: #aec8d7; color: white;
+}
+:is(.uf-menu,.lan,.coast) :is(.subtabs,.seg,.t-diff,.lan-diff,nav.views) button:is(.on,[aria-pressed=true]) {
+  color: var(--ink); background: var(--action); border-color: var(--gold); box-shadow: var(--edge);
+}
+:is(.uf-menu,.lan,.coast) :is(.subtabs,.seg,.t-diff,.lan-diff,nav.views) button:is(.on,[aria-pressed=true]):focus-visible { outline-color: #2a3233 }
+.kbd {
+  display: inline-grid; place-items: center; min-width: 24px; min-height: 23px;
+  padding: 2px 6px; border: 1px solid #7a8a91; border-bottom-width: 2px;
+  border-radius: 4px; background: #20313bd4; font: 650 12px/1 var(--font-ui);
+  color: var(--c-text); letter-spacing: .02em; text-align: center;
+}
+.brackets { position: relative }
+.brackets::before,.brackets::after { content:''; position:absolute; width:14px; height:14px; border:2px solid var(--gold); pointer-events:none }
+.brackets::before { left:-1px; top:-1px; border-width:2px 0 0 2px }
+.brackets::after { right:-1px; bottom:-1px; border-width:0 2px 2px 0 }
+@keyframes uf-in { from { opacity:0; transform:translateY(8px) } to { opacity:1; transform:none } }
+@keyframes uf-fade { from { opacity:0 } to { opacity:1 } }
+@media (prefers-reduced-motion: reduce) {
+  :is(.uf-menu,.lan,.results,.armory,.coast,#loading) *, .uf-menu {
+    animation-duration: .01ms !important; transition-duration: .01ms !important; animation-delay: 0s !important;
   }
 }

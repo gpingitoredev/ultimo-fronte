@@ -4,17 +4,14 @@
  */
 import * as THREE from 'three';
 import type { WeaponDef } from '@uf/shared';
+
+import { skull, slotIcon } from './fieldIcons';
 import { Reticle } from './reticle';
 
-const FAMILY_LABEL: Record<string, string> = {
-  pistola: 'Pistola', revolver: 'Revolver', mitra: 'Mitra', fucile_assalto: 'Fucile d’assalto', carabina: 'Carabina',
-  bullpup: 'Bullpup', semiautomatico: 'Semiautomatico', fucile_pompa: 'Fucile a pompa', doppietta: 'Doppietta', precisione: 'Precisione',
-};
 const MODE_LABEL: Record<string, string> = { auto: 'AUTO', semi: 'SEMI', bolt: 'OTTURATORE', pump: 'POMPA', break: 'DOPPIA' };
 
 export class WeaponHud {
   private readonly el: HTMLDivElement;
-  private readonly name: HTMLDivElement;
   private readonly mag: HTMLSpanElement;
   private readonly reserve: HTMLSpanElement;
   private readonly mode: HTMLDivElement;
@@ -28,22 +25,31 @@ export class WeaponHud {
   private readonly pips: HTMLDivElement;
   private readonly blink: HTMLDivElement;
   private readonly medals: HTMLDivElement;
-  private pipsKey = '';
+  private rounds: HTMLElement[] = [];
+  private previous = -1;
+  private previousReserve = -1;
   private hitTime = 0;
   private readonly floating: { el: HTMLDivElement; pos: THREE.Vector3; life: number }[] = [];
 
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="whud">
-         <div class="whud-slots"></div>
-         <div class="whud-name"></div>
-         <div class="whud-ammo"><span class="whud-mag">0</span><span class="whud-sep">/</span><span class="whud-res">0</span></div>
-         <div class="whud-pips"></div>
-         <div class="whud-mode"></div>
-         <div class="whud-bar"><div></div></div>
+      `<div class="whud" role="group" aria-label="Equipaggiamento">
+         <div class="whud-slots" role="list" aria-label="Slot armi"></div>
+         <div class="whud-panel">
+           <div class="whud-ammo">
+             <span class="whud-mag" aria-label="Colpi disponibili">0</span>
+             <span class="whud-sep" aria-hidden="true"></span>
+             <div><small>Riserva</small><span class="whud-res">0</span></div>
+           </div>
+           <div class="whud-status">
+             <div class="whud-mode"></div>
+             <div class="whud-pips" aria-hidden="true"></div>
+           </div>
+           <div class="whud-bar"><div></div></div>
+         </div>
        </div>
-       <div class="medals"></div>
+       <div class="medals" role="status"></div>
        <div class="whud-hint"></div>
        <div class="hitmark"><i></i><i></i><i></i><i></i></div>
        <div class="scope"><div class="scope-reticle"></div></div>
@@ -52,7 +58,6 @@ export class WeaponHud {
     );
     const q = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
     this.el = q('.whud');
-    this.name = q('.whud-name');
     this.mag = q('.whud-mag');
     this.reserve = q('.whud-res');
     this.mode = q('.whud-mode');
@@ -71,11 +76,46 @@ export class WeaponHud {
     root.querySelector('.crosshair')?.remove();
   }
 
-  setWeapon(def: WeaponDef, slotIndex: number, slotNames: string[]): void {
-    this.name.textContent = `${def.name}`;
+  setWeapon(def: WeaponDef, slotIndex: number, defs: readonly WeaponDef[]): void {
+    this.mode.textContent = MODE_LABEL[def.mode];
     this.reticle.setWeapon(def);
-    this.mode.textContent = `${FAMILY_LABEL[def.family] ?? ''} · ${MODE_LABEL[def.mode]}`;
-    this.slots.innerHTML = slotNames.map((n, i) => `<span class="${i === slotIndex ? 'on' : ''}">${i + 1}<em>${n}</em></span>`).join('');
+    this.slots.replaceChildren(...defs.map((item, i) => {
+      const row = document.createElement('div');
+      row.className = 'whud-slot';
+      row.setAttribute('role', 'listitem');
+      row.setAttribute('aria-current', String(i === slotIndex));
+      row.setAttribute('aria-label', `Slot ${i+1}, ${item.name}${i === slotIndex ? ', in uso' : ''}`);
+      row.innerHTML = `<kbd>${i + 1}</kbd>${slotIcon(item)}<span></span>`;
+      row.lastElementChild!.textContent = item.name;
+      if (item.name.length > 21) row.classList.add('long');
+      return row;
+    }));
+    this.pips.dataset.shape = def.slot === 'secondaria' ? 'short'
+      : def.mode === 'pump' || def.mode === 'break' ? 'wide' : 'regular';
+  }
+
+  /** Una sagoma per colpo. Riusa i nodi durante la partita, anche con una raffica. */
+  private ammo(count: number, reserve: number, capacity: number): void {
+    if (this.rounds.length !== capacity) {
+      this.previous = -1;
+      this.rounds = Array.from({ length: capacity }, () => document.createElement('i'));
+      this.pips.replaceChildren(...this.rounds);
+      const cols = Math.ceil(capacity / Math.ceil(capacity / 20));
+      this.pips.style.setProperty('--cols', String(cols));
+      this.pips.classList.toggle('double', capacity > 20);
+    }
+    if (count !== this.previous) {
+      this.mag.textContent = String(count);
+      this.el.classList.toggle('low', count <= Math.ceil(capacity * 0.25));
+      this.rounds.forEach((round, i) => {
+        if (this.previous < 0 || (i < count) !== (i < this.previous)) round.classList.toggle('out', i >= count);
+      });
+      this.previous = count;
+    }
+    if (reserve !== this.previousReserve) {
+      this.reserve.textContent = String(reserve);
+      this.previousReserve = reserve;
+    }
   }
 
   /**
@@ -84,24 +124,16 @@ export class WeaponHud {
    */
   update(dt: number, s: { ammo: number; reserve: number; magazine: number; spreadPx: number; ads: number; scope: number; reload: number | null; visible: boolean }): void {
     this.el.style.display = s.visible ? '' : 'none';
-    this.mag.textContent = String(s.ammo);
-    this.reserve.textContent = String(s.reserve);
-    this.mag.classList.toggle('low', s.ammo <= Math.ceil(s.magazine * 0.25));
-    // i colpi nel caricatore, uno per uno (fino a 40)
-    const key = `${s.ammo}/${s.magazine}`;
-    if (key !== this.pipsKey) {
-      this.pipsKey = key;
-      const n = Math.min(40, s.magazine);
-      const full = Math.round((s.ammo / s.magazine) * n);
-      this.pips.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < n - full ? 'out' : ''}"></i>`).join('');
-    }
+    this.ammo(s.ammo, s.reserve, s.magazine);
+    this.el.classList.toggle('loading', s.reload !== null);
+    this.medals.hidden = !s.visible;
     this.bar.style.width = s.reload !== null ? `${Math.round(s.reload * 100)}%` : '0%';
     this.bar.parentElement!.style.opacity = s.reload !== null ? '1' : '0';
     let hint = '';
     if (s.reload !== null) hint = 'RICARICA';
     else if (s.ammo === 0 && s.reserve === 0) hint = 'SENZA MUNIZIONI';
-    else if (s.ammo <= Math.ceil(s.magazine * 0.25)) hint = 'R per ricaricare';
-    this.hint.textContent = hint;
+    else if (s.reserve > 0 && s.ammo <= Math.ceil(s.magazine * 0.25)) hint = 'R per ricaricare';
+    if (this.hint.textContent !== hint) this.hint.textContent = hint;
     this.hint.style.opacity = s.visible && hint ? '1' : '0';
 
     this.reticle.update(s);
@@ -113,14 +145,14 @@ export class WeaponHud {
     this.hitmark.style.opacity = this.hitTime > 0 ? String(Math.min(1, this.hitTime / 0.12)) : '0';
   }
 
-  /** Medaglia al centro dello schermo (es. "Colpo alla testa +50"). */
-  medal(text: string, points: number, kill = false): void {
-    const d = document.createElement('div');
-    d.className = `medal${kill ? ' kill' : ''}`;
-    d.innerHTML = `${text} <b>+${points}</b>`;
-    this.medals.appendChild(d);
-    setTimeout(() => d.remove(), 1700);
-    while (this.medals.children.length > 3) this.medals.firstElementChild?.remove();
+  /** Un solo avviso per evento, con l'eventuale bonus incorporato. */
+  elimination(head: boolean): void {
+    const row = document.createElement('div');
+    row.className = 'medal kill';
+    row.innerHTML = `${skull}<div>Eliminazione${head ? '<small>Colpo alla testa</small>' : ''}</div><b>+${head ? 150 : 100}</b>`;
+    this.medals.prepend(row);
+    while (this.medals.childElementCount > 2) this.medals.lastElementChild?.remove();
+    setTimeout(() => row.remove(), 2050);
   }
 
   hit(kind: 'body' | 'head' | 'kill'): void {

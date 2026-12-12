@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Normandia · Ultimo Fronte</title>
+    <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="../ui/theme.css">
+    <link rel="stylesheet" href="./vista.css">
+  </head>
+  <body class="coast">
+    <canvas aria-label="Costa della Normandia in 3D"></canvas>
+    <header>
+      <a href="/" title="Torna al gioco" id="home">Ultimo Fronte</a>
+      <div id="status" role="status">Caricamento della costa…</div>
+      <button id="pause" disabled>Pausa</button>
+    </header>
+    <footer>
+      <div id="info">
+        <div><small>Normandia &nbsp; / &nbsp; 6 giugno 1944</small><h1></h1></div>
+        <span id="hint"></span>
+      </div>
+      <nav class="views" aria-label="Inquadrature"></nav>
+    </footer>
+    <script type="module" src="./vista.ts"></script>
+  </body>
+</html>

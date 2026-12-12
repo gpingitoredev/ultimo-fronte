@@ -3,6 +3,7 @@
  * La direzione del sole viene letta da sky.json (posizione del sole nell'immagine HDR),
  * così la luce e le ombre coincidono con il sole che si vede nel cielo.
  */
+import { asset } from '../asset';
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 
@@ -124,8 +125,8 @@ function horizonColor(tex: THREE.DataTexture): THREE.Color {
  */
 export async function createEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRenderer, rotationY = 0): Promise<Environment> {
   const [hdr, info] = await Promise.all([
-    new HDRLoader().loadAsync('/env/sky.hdr'),
-    fetch('/env/sky.json').then((r) => r.json() as Promise<{ sunU: number; sunV: number }>),
+    new HDRLoader().loadAsync(asset('env/sky.hdr')),
+    fetch(asset('env/sky.json')).then((r) => r.json() as Promise<{ sunU: number; sunV: number }>),
   ]);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   // lo sfondo è una copia "addomesticata": il sole basso e il suo alone abbagliavano tutto in controluce

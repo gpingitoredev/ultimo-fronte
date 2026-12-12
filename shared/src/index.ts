@@ -1,4 +1,5 @@
 export * from './math.js';
+export * from './supplies.js';
 export * from './config/movement.js';
 export * from './movement.js';
 export * from './maps/mapDef.js';

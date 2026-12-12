@@ -10,6 +10,7 @@
  */
 import type { WebSocket } from 'ws';
 import {
+  claimSupply, villageLoadout, createWeaponState, getWeapon,
   F_ALIVE,
   F_CROUCH,
   F_GROUNDED,
@@ -69,6 +70,7 @@ const clean = (s: unknown, max: number, fallback: string) =>
   (typeof s === 'string' ? s.replace(/[<>&"]/g, '').trim().slice(0, max) : '') || fallback;
 
 export class Room {
+  private readonly taken = new Set<number>();
   private readonly clients = new Map<number, Client>();
   private nextId = 1;
   state: RoomState = 'lobby';
@@ -143,6 +145,23 @@ export class Room {
         this.ensureLoop();
         this.broadcastLobby();
         break;
+      case 'collect': {
+        if(this.state!=='playing'||!c.inMatch||!this.match||this.match.winner!==null) return;
+        const s=this.match.get(c.id);
+        if(!s?.alive||s.move.vault)return;
+        const grant=claimSupply(this.map.supplies??[],this.taken,m.id,s.move.pos,s.move.crouching?.95:1.62,
+          (a,b)=>this.physics.segmentClear(a,b),s.weapons,s.active);
+        if(!grant)return;
+        if(grant.equip) {
+          const def=getWeapon(grant.equip);
+          s.active=def.slot==='primaria'?0:1;
+          s.weapons[s.active]=createWeaponState(def);
+        }
+        s.weapons.forEach((w,i)=>w.reserve=grant.reserves[i]!);
+        for(const peer of this.clients.values()) if(peer.inMatch)
+          this.send(peer,{t:'collected',id:m.id,who:c.id,grant:peer===c?grant:undefined});
+        break;
+      }
       case 'hit':
         if (!c.inMatch || c.claims.length > 30) return;
         c.claims.push({ target: Number(m.target), zone: String(m.zone), dist: Number(m.dist) });
@@ -174,13 +193,13 @@ export class Room {
     const inits: SoldierInit[] = spawns.map((pos, i) => {
       const yaw = rng.next() * Math.PI * 2;
       const h = humans[i];
-      if (h) return { id: h.id, name: h.name, faction: h.faction, bot: null, remote: true, loadout: h.loadout, pos, yaw, team: teams[i] };
+      if (h) return { id: h.id, name: h.name, faction: h.faction, bot: null, remote: true, loadout: this.map.supplies ? villageLoadout(h.loadout) : h.loadout, pos, yaw, team: teams[i] };
       const faction = rng.pick(FACTIONS);
       let name: string;
       do name = rng.pick(BOT_NAMES[faction]!);
       while (used.has(name));
       used.add(name);
-      return { id: 1000 + i, name, faction, bot: this.difficulty, loadout: randomLoadout(rng, this.difficulty), pos, yaw, team: teams[i] };
+      return { id: 1000 + i, name, faction, bot: this.difficulty, loadout: this.map.supplies ? villageLoadout([],rng) : randomLoadout(rng, this.difficulty), pos, yaw, team: teams[i] };
     });
     const sea = this.map.terrain?.seaLevel;
     this.match = new Match(
@@ -196,6 +215,7 @@ export class Room {
       seed,
       (x, z) => (this.map.terrain ? this.map.terrain.height(x, z) > (sea ?? -99) + 0.5 : true) && this.nav!.nearestWalkable(x, z, 3) >= 0,
     );
+    this.taken.clear();
     this.match.hitsByClaim = true;
     const roster = inits.map((i) => ({ id: i.id, name: i.name, faction: i.faction, bot: !!i.bot, team: i.team ?? i.id }));
     for (const h of humans) {

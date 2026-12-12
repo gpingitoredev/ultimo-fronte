@@ -3,6 +3,7 @@
  * li mostra affiancati e permette di provare ogni animazione.
  * Serve a controllare che l'export da Blender funzioni anche in Three.js.
  */
+import { asset } from './asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -79,7 +80,7 @@ function play(name: string): void {
 
 const loader = new GLTFLoader();
 const results = await Promise.all(
-  FACTIONS.map((f) => loader.loadAsync(`/models/soldiers/${f.id}.glb`)),
+  FACTIONS.map((f) => loader.loadAsync(asset(`models/soldiers/${f.id}.glb`))),
 );
 results.forEach((gltf, i) => {
   const root = gltf.scene;

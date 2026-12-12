@@ -33,6 +33,7 @@ import {
   type MovementParams,
   type MoveInput,
   type MoveState,
+  type Grant,
   type NetCmd,
   type NetEvent,
   type NetSoldier,
@@ -54,6 +55,7 @@ export interface NetCallbacks {
   start(spawn: { pos: Vec3; yaw: number }, loadout: string[]): void;
   /** un mio colpo è andato a segno (deciso dal server) */
   myHit(zone: HitZone | 'zona', damage: number, killed: boolean, point: Vec3): void;
+  collected(id:number, grant?: Grant):void;
   closed(reason: string): void;
 }
 
@@ -148,6 +150,8 @@ export class NetGame implements ShootTargets, Arena {
     this.send({ t: 'loadout', loadout });
   }
 
+  collect(id:number):void { if(this.inMatch)this.send({t:'collect',id}); }
+
   private send(m: ClientMsg): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
@@ -172,6 +176,9 @@ export class NetGame implements ShootTargets, Arena {
       case 'start':
         this.beginMatch(m.roster, m.loadout);
         this.cb.start({ pos: vec(m.spawn.pos), yaw: m.spawn.yaw }, m.loadout);
+        break;
+      case 'collected':
+        if(this.inMatch)this.cb.collected(m.id,m.who===this.me?m.grant:undefined);
         break;
       case 'snap':
         this.onSnap(m);
@@ -276,7 +283,7 @@ export class NetGame implements ShootTargets, Arena {
     this.serverMove = null;
     this.pending = this.pending.filter((p) => p.seq > this.ack);
     const before = { ...state.pos };
-    Object.assign(state, { ...sm, pos: { ...sm.pos }, vel: { ...sm.vel } });
+    Object.assign(state, { ...sm, vault:sm.vault, pos: { ...sm.pos }, vel: { ...sm.vel } });
     for (const p of this.pending) stepMovement(state, p.move, FIXED_DT, params, motor);
     // differenze minime (arrotondamenti): si tiene la previsione per evitare tremolii
     const err = Math.hypot(state.pos.x - before.x, state.pos.y - before.y, state.pos.z - before.z);

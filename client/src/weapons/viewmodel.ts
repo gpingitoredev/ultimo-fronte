@@ -8,6 +8,7 @@
  * Mirando, l'arma si sposta finché il punto di mira (mirino o cannocchiale) cade
  * esattamente sull'asse della telecamera: il mirino è il centro dello schermo.
  */
+import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { WeaponDef, WeaponFamily } from '@uf/shared';
@@ -162,7 +163,7 @@ export class Viewmodel {
     this.scene.add(new THREE.HemisphereLight(0xd8e4f0, 0x6a5a48, 0.45));
     this.scene.add(this.sun, this.sun.target);
 
-    void new GLTFLoader().loadAsync('/models/hands.glb').then((g) => {
+    void new GLTFLoader().loadAsync(asset('models/hands.glb')).then((g) => {
       for (const [name, grp] of [['hand_r', this.rHand], ['hand_l', this.lHand]] as const) {
         const m = g.scene.getObjectByName(name) as THREE.Mesh | undefined;
         if (!m) continue;

@@ -11,9 +11,10 @@
   font-family: var(--font-ui);
 }
 .lan-box {
-  width: min(620px, 92vw);
-  padding: 30px 38px;
-  background: var(--c-panel);
+  width: min(720px, 92vw);
+  padding: clamp(18px, 3.4vw, 36px);
+  background: linear-gradient(115deg, #162e3cfa, #0b1821fa);
+  box-shadow: 0 25px 100px #020e1a88;
   border-left: 4px solid var(--c-accent);
   animation: uf-in 0.35s both;
 }
@@ -102,7 +103,8 @@
 .lan-diff {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
 .lan-diff small {
@@ -112,42 +114,15 @@
   text-transform: uppercase;
   color: var(--c-dim);
 }
-.lan-diff button,
-.lan-actions button {
-  padding: 9px 16px;
-  border: 1px solid var(--c-line);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--c-text);
-  font: 600 12px var(--font-ui);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.lan-diff button.on {
-  background: var(--c-accent);
-  border-color: var(--c-accent);
-  color: #0b0d10;
-}
-.lan-actions {
-  display: flex;
-  gap: 8px;
-}
-.lan-actions button {
-  padding: 12px 20px;
-}
-.lan-actions button.primary {
-  background: var(--c-accent);
-  border-color: var(--c-accent);
-  color: #0b0d10;
-}
-.lan-actions button:hover:not(:disabled),
-.lan-diff button:hover:not(:disabled) {
-  border-color: var(--c-accent);
-}
-.lan button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
+.lan .lan-diff button { font-size: 11px; padding-inline: 12px }
+.lan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px }
+.lan-actions .primary { flex: 1 1 175px }
+.lan button:disabled { opacity: .53 }
+.lan-share b { overflow-wrap: anywhere }
+.lan-players li b { min-width: 0; overflow-wrap: anywhere }
+.lan-players li small { flex: none }
+.lan-players li.me { background: #e8ad4014 }
+.lan-status, .lan-note { line-height: 1.45 }
 .lan-help {
   margin: 0 0 18px;
   padding-left: 20px;

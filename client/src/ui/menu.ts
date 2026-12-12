@@ -1,17 +1,10 @@
-/**
- * Menu del gioco (stile sparatutto militare moderno, grafica originale).
- *
- *  ┌ ULTIMO FRONTE   GIOCA  SOLDATO  ARMERIA  IMPOSTAZIONI  CLASSIFICA        [scheda giocatore] ┐
- *  │  schede delle modalità con immagini                                 soldato 3D (a destra) │
- *  └ tasti: ESC indietro · INVIO avvia                                              versione     ┘
- *
- * In partita, Esc apre il menu di pausa (con le impostazioni).
- * Lo sfondo è la mappa vera vista da una telecamera che gira lentamente.
- */
+/** Menu principale, profilo, preferenze e pausa. Lo sfondo è la mappa in tempo reale. */
+import { STATIC_SITE } from '../asset';
 import './theme.css';
 import './menu.css';
 import type { Difficulty } from '@uf/shared';
 import type { Faction } from './lobby';
+import { icon } from './icons';
 import { logoHtml } from './logo';
 import type { loadSettings } from './tuning';
 
@@ -23,6 +16,7 @@ export interface MenuActions {
   play(mode: 'poligono' | 'br' | 'lan'): void;
   resume(): void;
   quitToMenu(): void;
+  canEquip(): boolean;
   openArsenal(): void;
   faction(f: Faction): void;
   changed(kind: 'graphics' | 'audio' | 'controls' | 'profile'): void;
@@ -35,29 +29,29 @@ const FACTIONS: { id: Faction; name: string; desc: string; color: string }[] = [
 ];
 
 const CONTROLS: [string, string][] = [
-  ['W A S D', 'Muoversi'], ['Spazio', 'Salto (tenuto: salto continuo)'], ['Shift / C', 'Accovacciarsi · correndo: scivolata'],
+  ['W A S D', 'Muoversi'], ['Spazio', 'Salta, tieni premuto per ripetere'], ['Shift / C', 'Accovacciati o scivola durante la corsa'],
   ['Mouse sinistro', 'Sparare'], ['Mouse destro', 'Mirare'], ['R', 'Ricaricare'], ['1 · 2 · Q · rotellina', 'Cambiare arma'],
-  ['B', 'Armeria'], ['Esc', 'Pausa'], ['K', 'Torna al punto di partenza'],
+  ['E', 'Raccogli oggetto o apri la cassa'], ['Avanti + Spazio', 'Scavalca una finestra aperta'],
+  ['B', 'Armeria'], ['Esc', 'Pausa'], ['K', 'Cambia punto di partenza nel poligono'],
 ];
 
 interface ModeTile {
   id: 'poligono' | 'br' | 'lan' | 'storia';
   title: string;
-  sub: string;
   info: string;
   locked?: string;
 }
-const DIFFS: { id: Difficulty; name: string; desc: string }[] = [
-  { id: 'recluta', name: 'Recluta', desc: 'Reagiscono lenti e mirano male: per imparare' },
-  { id: 'veterano', name: 'Veterano', desc: 'Avversari credibili' },
-  { id: 'eroe', name: 'Eroe', desc: 'Reazioni rapide, mira precisa, compensano il rinculo' },
+const DIFFS: { id: Difficulty; name: string }[] = [
+  { id: 'recluta', name: 'Recluta' },
+  { id: 'veterano', name: 'Veterano' },
+  { id: 'eroe', name: 'Eroe' },
 ];
 
 const MODES: ModeTile[] = [
-  { id: 'poligono', title: 'Poligono', sub: 'Allenamento libero', info: 'Tutta la mappa · 40 armi · bersagli di prova' },
-  { id: 'br', title: 'Battle royale', sub: '12 soldati · ultimo in piedi', info: 'Zona che si restringe · 11 bot' },
-  { id: 'lan', title: 'Multiplayer LAN', sub: 'Con gli amici sulla stessa rete', info: 'Fino a 12 · i posti liberi ai bot' },
-  { id: 'storia', title: 'Campagna', sub: 'Dallo sbarco all’entroterra', info: '5 missioni · sottotitoli · salvataggi', locked: 'Tappa 9' },
+  { id: 'poligono', title: 'Poligono', info: 'Allenamento libero su tutta la mappa' },
+  { id: 'br', title: 'Battle royale', info: 'In solitaria contro 11 bot' },
+  { id: 'lan', title: 'Multiplayer LAN', info: 'Fino a 12 giocatori sulla stessa rete', ...(STATIC_SITE ? { locked: 'Solo in locale' } : {}) },
+  { id: 'storia', title: 'Campagna', info: 'Dallo sbarco all’entroterra', locked: 'In arrivo' },
 ];
 
 export class Menu {
@@ -76,7 +70,12 @@ export class Menu {
     this.root = document.createElement('div');
     parent.appendChild(this.root);
     window.addEventListener('keydown', (e) => {
-      if (this.screen === 'menu' && e.code === 'Enter' && this.tab === 'gioca') this.act.play('poligono');
+      if (!this.visible || e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.armory.open')) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (this.screen === 'menu' && this.tab === 'gioca') {
+        if (e.code === 'Enter' && !(e.target instanceof Element && e.target.closest('button, a, select'))) this.act.play('poligono');
+        if (e.code === 'KeyB') void this.act.openArsenal();
+      }
     });
     this.render();
   }
@@ -87,7 +86,11 @@ export class Menu {
 
   setTileImages(img: Partial<Record<ModeTile['id'], string>>): void {
     this.images = img;
-    this.render();
+    // Le miniature arrivano in ritardo. Non ricreare gli elementi sotto il puntatore.
+    this.root.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) => {
+      const url = img[el.dataset.mode as ModeTile['id']];
+      if (url) el.style.setProperty('--img', `url("${url}")`);
+    });
   }
 
   showMenu(tab: MenuTab = this.tab): void {
@@ -119,15 +122,15 @@ export class Menu {
     if (this.screen === 'pause') {
       r.innerHTML = `
         <div class="pause-wrap">
-          <div class="pause-title"><small>Partita in corso</small>Pausa</div>
+          <div class="pause-title"><small>Ultimo Fronte</small>Pausa</div>
           ${this.pauseTab === 'pausa'
             ? `<nav class="list">
-                ${this.item('Riprendi', 'resume', 'Torna a combattere')}
-                ${this.item('Armeria', 'arsenal', 'Cambia le armi')}
+                ${this.item('Riprendi', 'resume', 'Continua la partita')}
+                ${this.act.canEquip() ? this.item('Armeria', 'arsenal', 'Gestisci l’equipaggiamento') : ''}
                 ${this.item('Impostazioni', 'pause-settings', 'Mouse, audio, grafica')}
-                ${this.item('Abbandona', 'quit', 'Torna al menu principale')}
+                ${this.item('Esci dalla partita', 'quit', 'Torna al menu principale')}
               </nav>`
-            : `<div class="sheet">${this.settingsHtml()}</div>`}
+            : `<div class="sheet"><button class="back" data-a="back">${icon('back')} Pausa</button>${this.settingsHtml()}</div>`}
         </div>
         ${this.footer(this.pauseTab === 'pausa' ? [['Esc', 'Riprendi']] : [['Esc', 'Indietro']])}`;
       this.bind();
@@ -138,14 +141,14 @@ export class Menu {
     r.innerHTML = `
       <header class="topbar">
         ${logoHtml(42)}
-        <nav class="tabs">
-          ${tabs.map(([id, label]) => `<button class="tab ${this.tab === id ? 'on' : ''}" data-tab="${id}">${label}</button>`).join('')}
-          <button class="tab" data-a="arsenal">Armeria</button>
+        <nav class="tabs" aria-label="Menu principale">
+          ${tabs.map(([id, label]) => `<button class="tab ${this.tab === id ? 'on' : ''}" data-tab="${id}" aria-current="${this.tab === id ? 'page' : 'false'}">${icon(id)}${label}</button>`).join('')}
+          <button class="tab" data-a="arsenal">${icon('arsenal')}Armeria</button>
         </nav>
-        <div class="player">
-          <div class="p-emblem" style="--fc:${faction.color}"></div>
-          <div class="p-text"><b>${esc(this.s.profile.name)}</b><small>${faction.name} · livello 1</small></div>
-        </div>
+        <button class="player" data-tab="soldato" title="Modifica profilo">
+          <div class="p-emblem" style="--fc:${faction.color}">${icon('rank')}</div>
+          <div class="p-text"><b>${esc(this.s.profile.name)}</b><small>${faction.name} · Liv. 1</small></div>
+        </button>
       </header>
       <main class="page page-${this.tab}">${this.page()}</main>
       ${this.footer(this.tab === 'gioca' ? [['Invio', 'Avvia poligono'], ['B', 'Armeria']] : [['Esc', 'Indietro']])}`;
@@ -155,48 +158,52 @@ export class Menu {
   private footer(keys: [string, string][]): string {
     return `<footer class="bottombar">
       <div class="keys">${keys.map(([k, l]) => `<span><i class="kbd">${k}</i>${l}</span>`).join('')}</div>
-      <div class="ver">Ultimo Fronte · versione di sviluppo · Normandia, giugno 1944</div>
+      ${import.meta.env.DEV && this.screen === 'menu' && this.tab === 'gioca'
+        ? `<a class="coast-link" href="/src/costa/">${icon('waves')} Esplora la costa ${icon('arrow')}</a>`
+        : '<span class="ver">Ultimo Fronte</span>'}
     </footer>`;
   }
 
   private item(label: string, action: string, sub: string): string {
-    return `<button class="li" data-a="${action}"><b>${label}</b><small>${sub}</small></button>`;
+    const glyph = action === 'resume' ? 'gioca' : action === 'quit' ? 'quit' : action === 'arsenal' ? 'arsenal' : 'impostazioni';
+    return `<button class="li" data-a="${action}">${icon(glyph)}<span><b>${label}</b><small>${sub}</small></span>${icon('arrow')}</button>`;
   }
 
   private page(): string {
     switch (this.tab) {
       case 'gioca':
         return `
-          <div class="hero">
-            <div class="kicker">Normandia · 6 giugno 1944</div>
-            <h1>Ultimo<br><em>Fronte</em></h1>
+          <div class="play-stack">
+            <div class="hero">
+              <div class="kicker">${icon('pin')} Normandia <span></span> 6 giugno 1944</div>
+              <h1>Ultimo <em>Fronte</em></h1>
+            </div>
+            <div class="tiles">
+              ${MODES.map(m => `
+                <div class="mode mode-${m.id}">
+                  <button class="tile" data-mode="${m.id}" ${m.locked ? 'disabled' : ''}
+                    style="${this.images[m.id] ? `--img:url(${this.images[m.id]})` : ''}">
+                    <span class="t-img"></span>
+                    <span class="t-body"><b>${m.title}</b><small>${m.info}</small></span>
+                    <span class="t-go">${m.locked ? `${icon('lock')}${m.locked}` : icon('arrow')}</span>
+                  </button>
+                  ${m.id === 'br' ? `<div class="t-diff" role="group" aria-label="Difficoltà dei bot">
+                    ${DIFFS.map(d => `<button data-diff="${d.id}" aria-pressed="${this.s.profile.difficulty === d.id}">${d.name}</button>`).join('')}
+                  </div>` : ''}
+                </div>`).join('')}
+            </div>
           </div>
-          <div class="tiles">
-            ${MODES.map(
-              (m) => `
-              <button class="tile ${m.locked ? 'locked' : ''} ${m.id === 'poligono' ? 'big' : ''}" data-mode="${m.id}" ${m.locked ? 'disabled' : ''}
-                style="${this.images[m.id] ? `--img:url(${this.images[m.id]})` : ''}">
-                <span class="t-img"></span>
-                <span class="t-body">
-                  <small>${m.sub}</small>
-                  <b>${m.title}</b>
-                  <em>${m.info}</em>
-                  ${m.id === 'br' ? `<span class="t-diff">${DIFFS.map((d) => `<i data-diff="${d.id}" class="${this.s.profile.difficulty === d.id ? 'on' : ''}" title="${d.desc}">${d.name}</i>`).join('')}</span>` : ''}
-                </span>
-                ${m.locked ? `<span class="t-lock">In arrivo · ${m.locked}</span>` : '<span class="t-go">Avvia</span>'}
-              </button>`,
-            ).join('')}
-          </div>`;
+          <div class="rotate-hint">${icon('turn')} Trascina per ruotare il soldato</div>`;
       case 'soldato':
         return `
           <section class="col">
             <h2>Soldato</h2>
-            <label class="field"><span>Nome in battaglia</span><input class="m-name" maxlength="16" value="${esc(this.s.profile.name)}"></label>
+            <label class="field"><span>Nome giocatore</span><input class="m-name" maxlength="16" value="${esc(this.s.profile.name)}"></label>
             <h3>Fazione</h3>
             <div class="factions">
               ${FACTIONS.map(
-                (f) => `<button class="faction ${this.s.profile.faction === f.id ? 'on' : ''}" data-f="${f.id}" style="--fc:${f.color}">
-                  <i></i><b>${f.name}</b><small>${f.desc}</small></button>`,
+                (f) => `<button class="faction ${this.s.profile.faction === f.id ? 'on' : ''}" data-f="${f.id}" aria-pressed="${this.s.profile.faction === f.id}" style="--fc:${f.color}">
+                  <i>${icon('check')}</i><b>${f.name}</b><small>${f.desc}</small></button>`,
               ).join('')}
             </div>
             <p class="hint">Trascina il soldato per ruotarlo.</p>
@@ -207,7 +214,7 @@ export class Menu {
         return `<section class="col wide">
           <h2>Classifica</h2>
           <table class="board"><thead><tr><th>#</th><th>Soldato</th><th>Partite</th><th>Vittorie</th><th>Uccisioni</th><th>Punti</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">La classifica arriva con il server e gli account (tappa 7).</td></tr></tbody></table>
+          <tbody><tr><td colspan="6" class="empty">La classifica online sarà disponibile in un prossimo aggiornamento.</td></tr></tbody></table>
         </section>`;
       case 'crediti':
         return `<section class="col wide credits">
@@ -224,21 +231,21 @@ export class Menu {
     const tabs: SettingsTab[] = ['controlli', 'audio', 'grafica', 'comandi'];
     return `
       <h2>Impostazioni</h2>
-      <div class="subtabs">${tabs.map((t) => `<button class="${this.settingsTab === t ? 'on' : ''}" data-st="${t}">${t}</button>`).join('')}</div>
+      <div class="subtabs">${tabs.map((t) => `<button class="${this.settingsTab === t ? 'on' : ''}" data-st="${t}" aria-pressed="${this.settingsTab === t}">${t}</button>`).join('')}</div>
       <div class="opts">${this.settingsBody()}</div>`;
   }
 
   private slider(label: string, obj: object, key: string, min: number, max: number, step: number, kind: Parameters<MenuActions['changed']>[0], fmt: (v: number) => string): string {
     const v = (obj as Record<string, number>)[key]!;
     const pct = ((v - min) / (max - min)) * 100;
-    return `<div class="opt"><label>${label}</label>
-      <input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-k="${key}" data-kind="${kind}" style="--p:${pct}%">
+    return `<div class="opt"><label for="uf-${key}">${label}</label>
+      <input id="uf-${key}" type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-k="${key}" data-kind="${kind}" style="--p:${pct}%">
       <output>${fmt(v)}</output></div>`;
   }
 
   private toggle(label: string, obj: object, key: string, kind: Parameters<MenuActions['changed']>[0]): string {
     const on = (obj as Record<string, boolean>)[key];
-    return `<div class="opt"><label>${label}</label><button class="tg ${on ? 'on' : ''}" data-tk="${key}" data-kind="${kind}"><i></i></button><output>${on ? 'Sì' : 'No'}</output></div>`;
+    return `<div class="opt"><label>${label}</label><button class="tg ${on ? 'on' : ''}" role="switch" aria-label="${label}" aria-checked="${on}" data-tk="${key}" data-kind="${kind}"><i></i></button><output>${on ? 'Sì' : 'No'}</output></div>`;
   }
 
   private settingsBody(): string {
@@ -247,8 +254,8 @@ export class Menu {
     switch (this.settingsTab) {
       case 'controlli':
         return [
-          this.slider('Sensibilità del mouse', s.input, 'sensitivity', 0.0004, 0.006, 0.0001, 'controls', (v) => (v * 1000).toFixed(1)),
-          this.slider('Sensibilità mirando', s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05, 'controls', (v) => (v === 1 ? '1.00 · come lo zoom' : v.toFixed(2))),
+          this.slider('Sensibilità del mouse', s.input, 'sensitivity', 0.0004, 0.006, 0.0001, 'controls', (v) => (v * 1000).toFixed(1).replace('.', ',')),
+          this.slider('Sensibilità in mira', s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05, 'controls', (v) => (v.toFixed(2).replace('.', ',') + '×')),
           this.slider('Campo visivo', s.view, 'fov', 70, 110, 1, 'controls', (v) => `${v}°`),
           this.slider('Movimento della visuale', s.view, 'cameraMotion', 0, 1.5, 0.05, 'controls', (v) => (v === 0 ? 'spento' : `${Math.round(v * 100)}%`)),
           this.toggle('Inverti asse verticale', s.input, 'invertY', 'controls'),
@@ -256,14 +263,14 @@ export class Menu {
       case 'audio':
         return [
           this.slider('Musica', s.audio, 'musicVolume', 0, 1, 0.01, 'audio', pct),
-          this.slider('Effetti: spari, passi', s.audio, 'sfxVolume', 0, 1, 0.01, 'audio', pct),
-          this.slider('Battaglia in sottofondo', s.audio, 'ambienceVolume', 0, 1, 0.01, 'audio', pct),
+          this.slider('Effetti sonori', s.audio, 'sfxVolume', 0, 1, 0.01, 'audio', pct),
+          this.slider('Suoni ambientali', s.audio, 'ambienceVolume', 0, 1, 0.01, 'audio', pct),
         ].join('');
       case 'grafica':
         return `<div class="opt"><label>Qualità</label><div class="seg">${(['basso', 'medio', 'alto'] as const)
-          .map((p) => `<button class="${s.graphics.preset === p ? 'on' : ''}" data-preset="${p}">${p}</button>`)
+          .map((p) => `<button class="${s.graphics.preset === p ? 'on' : ''}" data-preset="${p}" aria-pressed="${s.graphics.preset === p}">${p}</button>`)
           .join('')}</div><output></output></div>
-          <p class="note">Basso: niente occlusione e bagliore. Medio: consigliato (60 FPS). Alto: per schede video potenti.</p>
+          <p class="note">Il livello medio bilancia dettaglio e fluidità. Se il gioco rallenta, scegli il livello basso.</p>
           ${this.toggle('Mostra FPS', s.graphics, 'showFps', 'graphics')}`;
       case 'comandi':
         return `<table class="keys-table">${CONTROLS.map(([k, d]) => `<tr><td><i class="kbd">${k}</i></td><td>${d}</td></tr>`).join('')}</table>`;
@@ -275,21 +282,27 @@ export class Menu {
   private bind(): void {
     const r = this.root;
     const fmtFor = (key: string, kind: string, v: number) =>
-      key === 'sensitivity' ? (v * 1000).toFixed(1) : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v === 1 ? '1.00 · come lo zoom' : v.toFixed(2);
-    r.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => this.showMenu(b.dataset.tab as MenuTab)));
+      key === 'sensitivity' ? (v * 1000).toFixed(1).replace('.', ',') : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v.toFixed(2).replace('.', ',') + '×';
+    r.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
+      b.onclick = () => {
+        this.showMenu(b.dataset.tab as MenuTab);
+        r.querySelector<HTMLButtonElement>('.tab.on')?.focus({ preventScroll: true });
+      };
+    });
     r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => this.act.play(b.dataset.mode === 'br' ? 'br' : b.dataset.mode === 'lan' ? 'lan' : 'poligono')));
     r.querySelectorAll<HTMLElement>('[data-diff]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.s.profile.difficulty = el.dataset.diff as Difficulty;
         this.act.changed('profile');
-        this.render();
+        r.querySelectorAll('[data-diff]').forEach(item => item.setAttribute('aria-pressed', String(el === item)));
       };
     });
     r.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => {
       b.onclick = () => {
         const a = b.dataset.a!;
-        if (a === 'resume') this.act.resume();
+        if (a === 'back') this.back();
+        else if (a === 'resume') this.act.resume();
         else if (a === 'quit') this.act.quitToMenu();
         else if (a === 'arsenal') this.act.openArsenal();
         else if (a === 'pause-settings') {
@@ -304,21 +317,25 @@ export class Menu {
         this.act.faction(this.s.profile.faction);
         this.act.changed('profile');
         this.render();
+        r.querySelector<HTMLButtonElement>('[data-f][aria-pressed=true]')?.focus({ preventScroll: true });
       };
     });
     const name = r.querySelector<HTMLInputElement>('.m-name');
     if (name) {
-      name.onkeydown = (e) => e.stopPropagation();
+      name.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); };
       name.onchange = () => {
         this.s.profile.name = name.value.trim().slice(0, 16) || 'Soldato';
+        name.value = this.s.profile.name;
+        const caption = r.querySelector('.p-text b');
+        if (caption) caption.textContent = name.value;
         this.act.changed('profile');
-        this.render();
       };
     }
     r.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => {
       b.onclick = () => {
         this.settingsTab = b.dataset.st as SettingsTab;
         this.render();
+        r.querySelector<HTMLButtonElement>(`[data-st="${b.dataset.st}"]`)?.focus({ preventScroll: true });
       };
     });
     const objFor = (kind: string, key: string): Record<string, unknown> =>
@@ -341,6 +358,7 @@ export class Menu {
         obj[b.dataset.tk!] = !obj[b.dataset.tk!];
         this.act.changed(kind);
         this.render();
+        r.querySelector<HTMLButtonElement>(`[data-tk="${b.dataset.tk}"]`)?.focus({ preventScroll: true });
       };
     });
     r.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
@@ -348,6 +366,7 @@ export class Menu {
         this.s.graphics.preset = b.dataset.preset as Settings['graphics']['preset'];
         this.act.changed('graphics');
         this.render();
+        r.querySelector<HTMLButtonElement>(`[data-preset="${b.dataset.preset}"]`)?.focus({ preventScroll: true });
       };
     });
   }

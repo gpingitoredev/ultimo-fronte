@@ -3,6 +3,7 @@
  * cadono con l'animazione di morte e si rialzano dopo qualche secondo.
  * Usano le stesse zone del corpo (testa, busto, gambe) che useranno i giocatori.
  */
+import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BulletTarget, Vec3 } from '@uf/shared';
@@ -31,7 +32,7 @@ export class Targets {
   async spawn(points: { pos: Vec3; yaw: number }[]): Promise<void> {
     const loader = new GLTFLoader();
     const factions = ['de', 'ru', 'us'];
-    const models = await Promise.all(factions.map((f) => loader.loadAsync(`/models/soldiers/${f}.glb`)));
+    const models = await Promise.all(factions.map((f) => loader.loadAsync(asset(`models/soldiers/${f}.glb`))));
     points.forEach((p, i) => {
       const gltf = models[i % models.length]!;
       const root = cloneSkinned(gltf.scene);

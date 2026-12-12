@@ -1,0 +1,37 @@
+* { box-sizing: border-box }
+body { margin: 0; overflow: hidden; background: #10161a; color: var(--c-text); font: 14px var(--font-ui) }
+canvas { display: block; width: 100vw; height: 100dvh; cursor: grab; touch-action: none }
+canvas:active { cursor: grabbing }
+header, footer { position: fixed; inset-inline: 0; padding-inline: 4vw; pointer-events: none }
+header, #info { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+header { top: 0; padding-block: 22px 62px; background: linear-gradient(#090f16ba, transparent) }
+footer { bottom: 0; padding-block: 84px 4vh; background: linear-gradient(transparent, #090e15cc 62%, #090e15ec) }
+/* Lascia ruotare la scena anche sotto le sfumature, ma dai la precedenza ai comandi. */
+header a, header button, nav.views button { pointer-events: auto }
+a, #pause { min-width:118px }
+.coast nav.views { gap:5px }
+.coast nav.views button { padding: 13px 22px 10px; font: 700 19px/1 var(--font-title); letter-spacing:.075em; clip-path: var(--notch); box-shadow: var(--edge) }
+#home { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--paper); font: 700 20px/1 var(--font-title); text-transform: uppercase; letter-spacing: .06em }
+#home:hover { color:var(--gold) }
+#home .uf-icon { width:17px }
+#home:focus-visible { outline-offset: 3px }
+nav { display: flex; justify-content: flex-start; flex-wrap: wrap; border-top: 1px solid #ffffff44; padding-top: 10px }
+button[aria-pressed=true] { color: #14171c; background: var(--c-accent) }
+button:focus-visible, a:focus-visible { outline: 2px solid white; outline-offset: 2px }
+small { font: 650 11px/1 var(--font-ui); color: var(--c-accent-2); letter-spacing: .27em; text-transform: uppercase }
+h1 { margin: 12px 0 0; font: 400 clamp(36px,5.75vh,60px)/1 var(--font-display); letter-spacing: .035em; text-transform: uppercase }
+#info { align-items: end; margin-bottom: 12px }
+#hint, #status { font-size: 13px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px #000 }
+#hint { margin-bottom: 9px; text-align: right }
+@media (max-width: 1110px) {
+  #info { display: block; margin-bottom: 8px }
+  h1 { font-size: 35px }
+  nav { display: grid; grid-template-columns: repeat(3, 1fr) }
+  .coast nav.views button { padding: 12px 3px 10px; font-size: 16px }
+  #hint { font-size: 12px }
+  header { flex-wrap: wrap }
+  #home { font-size: 19px; gap: 5px }
+  .coast #pause { font-size: 16px; padding-inline: 8px; min-width: 96px }
+  #status { order: 3; width: 100% }
+  footer { padding-bottom: max(12px, env(safe-area-inset-bottom)) }
+}

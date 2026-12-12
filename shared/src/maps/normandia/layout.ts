@@ -15,6 +15,9 @@ import { buildingRect, generateBuilding, type BuildingDef } from '../borgo/build
 import { Rng } from '../borgo/rng.js';
 import { Terrain, fbm, type Pad, type Rect } from '../borgo/terrain.js';
 
+import { addCoast, coastModules } from './coast.js';
+import { addStreets, dressBuilding, townModules, townSupplies } from './town.js';
+
 const HALF = 75;
 const SEED = 1906;
 /** il villaggio sta a nord di questa linea */
@@ -47,12 +50,18 @@ export function normandyHeight(x: number, z: number): number {
     // creste e avvallamenti a metà pendio
     h += (fbm(x / 9, z / 9, 3, SEED + 3) - 0.5) * 2.2 * Math.sin(Math.PI * t) * (1 - draw * 0.7);
   }
-  if (z > 72) h = -1.5 - (z - 72) * 0.12;
+  // Battigia irregolare e fondale calpestabile. Dopo il confine prosegue la scarpata.
+  if (z > 43) {
+    const shoal = .105 * Math.sin(x * .14) + .064 * Math.sin(x * .37 + z * .15);
+    h += shoal * smooth(43, 53, z) * (1 - smooth(58, 63, z));
+    if (z > 63) h = -.628125 - .57 * (1 - Math.exp(-(z - 63) * .17)) - Math.max(0, z - HALF) * .13;
+  }
   // a nord, est e ovest oltre il confine: si scende verso la campagna
   const r = Math.max(Math.abs(x), -z);
   if (r > HALF - 4 && z < 40) {
     const d = r - (HALF - 4);
-    h -= d * d * 0.01 + d * 0.1;
+    h += smooth(0, 27, d) * (1 - smooth(15, 40, z)) *
+      (3 + 2.8 * Math.sin(x * .07 + z * .063) + 2.4 * Math.cos(z * .12 - x * .028));
   }
   return h;
 }
@@ -150,15 +159,42 @@ export function buildNormandy(): NormandyMap {
     }
   }
 
+  // Fronti del corso e piazza. Lascia un vicolo passante fra due isolati.
+  FIELDS[1]!.x1 = -14;
+  FIELDS[2]!.x0 = 14;
+  const lot = (x0: number, z0: number, w: number, d: number, turn: number, floors: number) => {
+    const x1 = x0 + (turn % 2 ? d : w) * 3;
+    const z1 = z0 + (turn % 2 ? w : d) * 3;
+    if (!tryAdd({ x0, z0, x1, z1 }, turn * Math.PI / 2, w, d, { floors, damage: 0 }))
+      throw new Error(`Lotto non libero: ${x0} ${z0}`);
+  };
+  lot(-10.8, 1, 3, 2, 1, 2);
+  lot(4.8, 2, 3, 2, -1, 3);
+  lot(57, -34, 3, 2, 0, 1);
+  lot(46, -35, 3, 2, 1, 2);
+  lot(-49, -34, 2, 2, 1, 2);
+  // Due botteghe di fronte alla strada trasversale.
+  for (const sign of [-1, 1]) {
+    const x0 = sign < 0 ? -25 : 16;
+    const r = { x0, z0: -3.4, x1: x0 + 9, z1: 2.6 };
+    const field = FIELDS[sign < 0 ? 1 : 2]!;
+    field.z0 = 5;
+    if (!tryAdd(r, Math.PI, 3, 2, { floors: 2, damage: 1 })) throw new Error('Facciata non libera');
+  }
+  // Le due case affacciate sulla piazza sono il municipio e l'albergo.
+  Object.assign(defs[2]!, { floors: 2, damage: 0 });
+  Object.assign(defs[3]!, { floors: 2, damage: 0 });
+  ROADS.push({x0:-27,x1:28,z0:-31,z1:-27},{x0:-49,x1:49,z0:-46.8,z1:-44.8},
+    {x0:-40.7,x1:-38.7,z0:-44,z1:-9},{x0:12.9,x1:14.5,z0:-55,z1:-10});
   const pads: Pad[] = defs.map((d) => ({ ...buildingRect(d), height: d.base }));
   const terrain = new Terrain(HALF, pads, ROADS, normandyHeight, normandySand, 0);
   const ground = (x: number, z: number) => terrain.height(x, z);
 
   const placements: Placement[] = [];
   const smoke: Vec3[] = [];
-  for (const d of defs) {
+  for (const [i,d] of defs.entries()) {
     const res = generateBuilding(d);
-    placements.push(...res.placements);
+    placements.push(...dressBuilding(res.placements, d, i));
     smoke.push(...res.smoke);
   }
   const put = (m: string, x: number, z: number, ry = 0, dy = 0) => placements.push({ m, x, y: ground(x, z) + dy, z, ry });
@@ -177,7 +213,7 @@ export function buildNormandy(): NormandyMap {
       const n = Math.floor(len / 4);
       const gate = side === gateSide ? Math.floor(n / 2) : -1;
       for (let i = 0; i < n; i++) {
-        if (i === gate || i === gate + 1) continue;
+        if (gate >= 0 && (i === gate || i === gate + 1)) continue;
         const t = (i * 4) / len;
         const x = ax + (bx - ax) * t;
         const z = az + (bz - az) * t;
@@ -240,17 +276,16 @@ export function buildNormandy(): NormandyMap {
 
   // --- villaggio: carro all'incrocio, camion, barricate, pali
   put('tank_wreck', -8, -9, 0.9);
-  put('truck_burnt', 22, -7.5, Math.PI * 0.03);
-  put('truck_burnt', -1, 6, Math.PI / 2 + 0.2);
-  put('truck', -45, -8, Math.PI - 0.06);
+  put('lorry_wreck', 24, -8.7, Math.PI * 0.03);
+  put('lorry', -1.65, 5.2, Math.PI / 2 + 0.09);
+  put('lorry', -45, -8, Math.PI - 0.06);
   for (const [x, z, ry] of [[3.5, -4, 0], [-3.5, -4, 0], [14.8, -9, Math.PI / 2], [-14.8, -7, Math.PI / 2]] as const) put('sandbags', x, z, ry);
-  for (let z = -70; z < -20; z += 14) put('pole', 4.2, z);
   for (const d of defs) {
     if (d.kind !== 'house' || d.damage < 2 || !rng.chance(0.6)) continue;
     const r = buildingRect(d);
     const fx = Math.sin(d.rot);
     const fz = Math.cos(d.rot);
-    put(rng.chance(0.5) ? 'rubble_pile' : 'rubble_small', (r.x0 + r.x1) / 2 + fx * ((r.x1 - r.x0) / 2 + 1.8), (r.z0 + r.z1) / 2 + fz * ((r.z1 - r.z0) / 2 + 1.8), rng.range(0, 3));
+    put('loose_stone', (r.x0 + r.x1) / 2 + fx * ((r.x1 - r.x0) / 2 + 1.8), (r.z0 + r.z1) / 2 + fz * ((r.z1 - r.z0) / 2 + 1.8), rng.range(0, 3));
   }
   // crateri sulle strade e alberi negli spazi liberi del paese
   for (const [x, z] of [[0, -55], [-40, -8], [36, -9], [0, 30], [-20, -60]] as const) put('crater', x, z, rng.range(0, 6), -0.05);
@@ -265,10 +300,16 @@ export function buildNormandy(): NormandyMap {
     }
   }
 
+  addCoast(placements, terrain);
+  addStreets(placements, terrain, FIELDS);
+  const supplies = townSupplies(terrain, defs);
+  for(const {pos,yaw} of supplies) placements.push({m:'chest44',...pos,ry:yaw});
+
   // --- partenze: spiaggia, piazza, campi, retro del paese
   const spawn = (x: number, z: number, yaw: number): SpawnPoint => ({ pos: { x, y: ground(x, z) + 0.15, z }, yaw });
   const spawns = [
     spawn(-2, 54, 0),
+    spawn(.3, 12.35, 0),
     spawn(-40, 54, 0.1),
     spawn(38, 54, -0.1),
     spawn(0, -16, Math.PI),
@@ -293,7 +334,8 @@ export function buildNormandy(): NormandyMap {
     spawns,
     boxes,
     placements,
-    modules: modules as Record<string, ModuleInfo>,
+    modules: { ...(modules as Record<string, ModuleInfo>), ...coastModules, ...townModules },
+    supplies,
     terrain,
     smoke,
     buildings: defs,

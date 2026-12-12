@@ -64,13 +64,13 @@ export class LanLobby {
     this.mode = mode;
     const status =
       state === 'countdown' ? `La partita inizia tra <b>${countdown}</b>…`
-      : state === 'playing' ? 'Partita in corso: entrerai nella prossima.'
-      : state === 'results' ? 'Fine partita: tra poco si torna in sala.'
-      : 'In attesa. Chiunque può avviare la partita.';
+      : state === 'playing' ? 'La partita è iniziata. Entrerai nella prossima.'
+      : state === 'results' ? 'Partita conclusa. Rientro in sala tra poco.'
+      : 'Chiunque nella sala può avviare la partita.';
     const bots = Math.max(0, 12 - players.length);
     this.frame(`
       <div class="lan-share">
-        <small>Indirizzo da dare agli altri (stessa rete)</small>
+        <small>Invita chi è sulla stessa rete</small>
         <b>${esc(address || location.origin)}</b>
       </div>
       <p class="lan-status">${status}</p>
@@ -78,15 +78,15 @@ export class LanLobby {
         ${players.map((p) => `<li class="${p.id === this.me ? 'me' : ''}"><i class="f-${esc(p.faction)}"></i><b>${esc(p.name)}</b><small>${FACTION[p.faction] ?? ''}${p.playing ? ' · in partita' : ''}</small></li>`).join('')}
         ${bots ? `<li class="bots"><i></i><b>${bots} bot</b><small>riempiono i posti liberi</small></li>` : ''}
       </ul>
-      <div class="lan-diff lan-mode"><small>Modalità</small>${MODES.map(([m, n]) => `<button data-m="${m}" class="${m === this.mode ? 'on' : ''}" ${state !== 'lobby' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
-      <p class="lan-note">${this.mode === 'solo' ? 'Ognuno per sé: anche i giocatori umani si affrontano.' : 'I giocatori umani sono nella stessa squadra; i bot formano le altre. Niente fuoco amico.'}</p>
-      <div class="lan-diff"><small>Bot</small>${DIFFS.map(([d, n]) => `<button data-d="${d}" class="${d === this.difficulty ? 'on' : ''}" ${state !== 'lobby' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
+      <div class="lan-diff lan-mode"><small>Modalità</small>${MODES.map(([m, n]) => `<button data-m="${m}" aria-pressed="${m === this.mode}" class="${m === this.mode ? 'on' : ''}" ${state !== 'lobby' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
+      <p class="lan-note">${this.mode === 'solo' ? 'Ogni giocatore gareggia da solo.' : 'Siete nella stessa squadra. Le altre sono formate da bot. Il fuoco amico è disattivato.'}</p>
+      <div class="lan-diff"><small>Bot</small>${DIFFS.map(([d, n]) => `<button data-d="${d}" aria-pressed="${d === this.difficulty}" class="${d === this.difficulty ? 'on' : ''}" ${state !== 'lobby' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
       <div class="lan-actions">
         <button data-l="start" class="primary" ${state !== 'lobby' ? 'disabled' : ''}>Avvia partita</button>
         <button data-l="arsenal">Armeria</button>
         <button data-l="leave">Esci</button>
       </div>
-      <p class="lan-warn">Il traffico in rete locale non è cifrato: non usare mai password vere.</p>`);
+      <p class="lan-warn">La rete locale non è cifrata. Non usare password personali.</p>`);
   }
 
   private frame(body: string): void {
@@ -95,15 +95,21 @@ export class LanLobby {
     this.el.querySelectorAll<HTMLButtonElement>('[data-d]').forEach((b) => {
       b.onclick = () => {
         this.difficulty = b.dataset.d as Difficulty;
-        this.el.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b));
+        this.el.querySelectorAll('[data-d]').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
       };
     });
     this.el.querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => {
       b.onclick = () => {
         this.mode = b.dataset.m as TeamMode;
-        this.el.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b));
+        this.el.querySelectorAll('[data-m]').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
         const note = this.el.querySelector('.lan-note');
-        if (note) note.textContent = this.mode === 'solo' ? 'Ognuno per sé: anche i giocatori umani si affrontano.' : 'I giocatori umani sono nella stessa squadra; i bot formano le altre. Niente fuoco amico.';
+        if (note) note.textContent = this.mode === 'solo' ? 'Ogni giocatore gareggia da solo.' : 'Siete nella stessa squadra. Le altre sono formate da bot. Il fuoco amico è disattivato.';
       };
     });
     this.el.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => {

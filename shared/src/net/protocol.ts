@@ -6,6 +6,7 @@
  * movimento e quando arriva un'istantanea si riallinea (riparte dallo stato del server e
  * rigioca i comandi non ancora confermati).
  */
+import type { Grant } from '../supplies.js';
 import type { MoveState } from '../movement.js';
 import type { HitZone } from '../weapons/hitbox.js';
 import type { Difficulty } from '../br/bot.js';
@@ -51,6 +52,7 @@ export const SQUAD_SIZE: Record<TeamMode, number> = { solo: 1, squad2: 2, squad3
 export type ClientMsg =
   | { t: 'hello'; name: string; faction: string; loadout: string[] }
   | { t: 'start'; difficulty: Difficulty; mode: TeamMode }
+  | { t: 'collect'; id:number }
   | { t: 'cmd'; list: NetCmd[] }
   | { t: 'loadout'; loadout: string[] }
   /** "ho colpito": il colpo lo vede chi spara, il server controlla che sia possibile e lo applica */
@@ -106,6 +108,7 @@ export type ServerMsg =
   | { t: 'start'; seed: number; roster: RosterEntry[]; spawn: { pos: [number, number, number]; yaw: number }; loadout: string[] }
   | { t: 'snap'; time: number; ack: number; me: NetMe | null; sol: NetSoldier[]; zone: NetZone; alive: number }
   | { t: 'ev'; list: NetEvent[] }
+  | { t: 'collected'; id:number; who:number; grant?:Grant }
   | { t: 'over'; winner: number };
 
 export const v3 = (v: { x: number; y: number; z: number }): [number, number, number] => [
