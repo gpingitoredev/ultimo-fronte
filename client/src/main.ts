@@ -696,7 +696,8 @@ async function main(): Promise<void> {
       if (state.pos.y < -30 && mode === 'poligono') respawn();
       curPos.set(state.pos.x, state.pos.y, state.pos.z);
       // battle royale: la partita va avanti solo mentre si gioca (in pausa si ferma tutto)
-      if (isLocal() && battle.active && (gameState === 'playing' || (gameState === 'over' && mode === 'br'))) {
+      // la missione comincia quando si clicca per entrare, non mentre si guarda lo schermo
+      if (isLocal() && battle.active && ((gameState === 'playing' && (mode === 'br' || input.locked)) || (gameState === 'over' && mode === 'br'))) {
         battle.fixedStep(FIXED_DT, state, input.yaw, input.pitch, camera.position);
         if (mode === 'storia') campaign.step(FIXED_DT, state.pos);
       }
