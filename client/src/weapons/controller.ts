@@ -26,7 +26,7 @@ import {
 import type { Sfx } from '../audio/sfx';
 import type { WeaponHud } from '../ui/weaponHud';
 import type { Effects } from './effects';
-import { WEAPON_META, loadWeaponModel } from './models';
+import { loadWeaponModel } from './models';
 import type { Viewmodel } from './viewmodel';
 
 const DEG = Math.PI / 180;
@@ -113,7 +113,7 @@ export class WeaponController {
     const token = ++this.loading;
     const model = await loadWeaponModel(w.def.model);
     if (token !== this.loading) return; // nel frattempo è stata scelta un'altra arma
-    this.vm.setWeapon(w.def, model, WEAPON_META[w.def.model]!);
+    this.vm.setWeapon(w.def, model);
     this.sfx.draw();
   }
 

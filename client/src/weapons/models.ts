@@ -64,4 +64,49 @@ export async function loadWeaponModel(id: string): Promise<THREE.Object3D> {
   return (await p).clone(true);
 }
 
+/** Spazio libero tra il punto mirato e la cima dell'arma, come tangente dell'angolo (circa 10 pixel). */
+const CLEARANCE = 0.0135;
+
+/**
+ * Punti chiave adattati alla forma VERA del modello caricato.
+ *
+ * Alcune armi hanno un modello diverso da quello misurato in Blender (le finiture del 1944):
+ * con i punti vecchi, mirando, l'arma finiva davanti al puntino. Qui si cerca l'altezza
+ * dell'occhio dalla quale nessuna parte dell'arma copre il centro dello schermo.
+ * @param eye distanza tra occhio e impugnatura mirando
+ */
+export function fitMeta(id: string, model: THREE.Object3D, eye: number): WeaponMeta {
+  const meta = WEAPON_META[displayAliases[id] && periodPath(id) ? displayAliases[id] : id]!;
+  if (meta.scope) return meta; // nel cannocchiale l'arma sparisce
+  let sight = -Infinity;
+  let front = Infinity;
+  const v = new THREE.Vector3();
+  const each = (fn: () => void) => {
+    model.updateMatrixWorld(true);
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const pos = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        fn();
+      }
+    });
+  };
+  each(() => {
+    front = Math.min(front, v.z);
+    // vale anche per il calcio, che passa accanto all'occhio
+    sight = Math.max(sight, v.y + Math.max(0, eye - v.z) * CLEARANCE);
+  });
+  // la volata: il centro della punta della canna
+  let lo = Infinity, hi = -Infinity;
+  each(() => {
+    if (v.z < front + 0.012) {
+      lo = Math.min(lo, v.y);
+      hi = Math.max(hi, v.y);
+    }
+  });
+  return { ...meta, sight: [meta.sight[0], sight, meta.sight[2]], muzzle: periodPath(id) ? [meta.muzzle[0], (lo + hi) / 2, front] : meta.muzzle };
+}
+
 export const v3 = (a: [number, number, number] | number[]) => new THREE.Vector3(a[0], a[1], a[2]);

@@ -12,7 +12,7 @@ import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { WeaponDef, WeaponFamily } from '@uf/shared';
-import { v3, type WeaponMeta } from './models';
+import { fitMeta, v3, type WeaponMeta } from './models';
 
 interface FamilyPose {
   /** posizione dell'impugnatura "al fianco" */
@@ -24,10 +24,10 @@ interface FamilyPose {
 const POSE: Record<WeaponFamily, FamilyPose> = {
   pistola: { hip: [0.12, -0.125, -0.4], ads: 0.5 },
   revolver: { hip: [0.12, -0.125, -0.4], ads: 0.5 },
-  mitra: { hip: [0.15, -0.165, -0.37], ads: 0.27 },
+  mitra: { hip: [0.15, -0.165, -0.37], ads: 0.38 },
   fucile_assalto: { hip: [0.15, -0.165, -0.37], ads: 0.27 },
   carabina: { hip: [0.15, -0.165, -0.37], ads: 0.27 },
-  bullpup: { hip: [0.15, -0.165, -0.37], ads: 0.33 },
+  bullpup: { hip: [0.15, -0.165, -0.37], ads: 0.38 },
   semiautomatico: { hip: [0.15, -0.165, -0.37], ads: 0.28 },
   fucile_pompa: { hip: [0.15, -0.165, -0.37], ads: 0.28 },
   doppietta: { hip: [0.15, -0.165, -0.37], ads: 0.3 },
@@ -190,7 +190,8 @@ export class Viewmodel {
     this.scene.environmentIntensity = 0.25;
   }
 
-  setWeapon(def: WeaponDef, model: THREE.Object3D, meta: WeaponMeta): void {
+  setWeapon(def: WeaponDef, model: THREE.Object3D): void {
+    const meta = fitMeta(def.model, model, POSE[def.family].ads);
     if (this.weapon) this.holder.remove(this.weapon);
     this.def = def;
     this.meta = meta;

@@ -41,6 +41,10 @@
 .xhair[data-shape='canne'] u { border-width: 3px; border-top-color: transparent; border-bottom-color: transparent; }
 .xhair[data-shape='canne'] i { display: none; }
 
+/* mirando, sotto il puntino c'è l'arma: la linea in basso la coprirebbe */
+.xhair i:nth-child(2) { transition: opacity 0.1s; }
+.xhair.aim i:nth-child(2) { opacity: 0; }
+
 /* il puntino: sempre acceso, rosso quando si mira */
 .xhair b {
   position: absolute;
