@@ -33,5 +33,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: client/dist
+      # GitHub a volte impiega qualche secondo a vedere il pacchetto appena caricato
+      - run: sleep 15
       - id: deploy
         uses: actions/deploy-pages@v4
