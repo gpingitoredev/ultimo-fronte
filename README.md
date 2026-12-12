@@ -1,155 +1,159 @@
-<a href="https://gpingitoredev.github.io/ultimo-fronte/"><img src="docs/immagini/copertina.jpg" alt="Ultimo Fronte. Soldati americani avanzano sulla spiaggia tra ostacoli, un carro armato e un’esplosione. Un progetto di Giuseppe Pingitore." width="100%"></a>
+<a href="https://gpingitoredev.github.io/ultimo-fronte/"><img src="docs/immagini/en/copertina.jpg" alt="Ultimo Fronte. American soldiers advance across the beach between obstacles, a tank and an explosion. A project by Giuseppe Pingitore." width="100%"></a>
 
 <div align="center">
 
-### [▶ GIOCA ADESSO, NEL BROWSER](https://gpingitoredev.github.io/ultimo-fronte/)
+### [▶ PLAY NOW IN YOUR BROWSER](https://gpingitoredev.github.io/ultimo-fronte/)
 
-Niente da installare. Niente account. Servono un computer, una tastiera e un mouse.
+Nothing to install. No account. All you need is a computer, a keyboard and a mouse.
 
-[![Licenza MIT](https://img.shields.io/badge/licenza-MIT-ffc253?style=flat-square&labelColor=0a151d)](LICENSE)
+[![MIT license](https://img.shields.io/badge/license-MIT-ffc253?style=flat-square&labelColor=0a151d)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-0a151d?style=flat-square&logo=typescript)
 ![Three.js](https://img.shields.io/badge/Three.js-0a151d?style=flat-square&logo=threedotjs)
 ![Blender](https://img.shields.io/badge/Blender-0a151d?style=flat-square&logo=blender)
 ![Node.js](https://img.shields.io/badge/Node.js-0a151d?style=flat-square&logo=nodedotjs)
 
-[La missione](#la-missione) · [Il gioco](#il-gioco) · [I modelli 3D](#i-modelli-3d) · [Come l’abbiamo fatto](#come-labbiamo-fatto) · [Crea il tuo](#crea-il-tuo-gioco) · [Tecnica](#sotto-il-cofano)
+[The mission](#the-mission) · [The game](#the-game) · [The 3D models](#the-3d-models) · [How we made it](#how-we-made-it) · [Build your own](#build-your-own-game) · [Under the hood](#under-the-hood)
+
+**English** · [Italiano](README.it.md)
 
 </div>
 
-<a id="la-missione"></a>
-<img src="docs/immagini/b_missione.jpg" alt="La missione" width="100%">
+<a id="the-mission"></a>
+<img src="docs/immagini/en/b_missione.jpg" alt="The mission" width="100%">
 
-> ## «Dare a tutti la possibilità di sviluppare un videogioco.»
+> ## “Give everyone the chance to make a video game.”
 > **Giuseppe Pingitore**
 
-Fino a ieri, per fare uno sparatutto 3D servivano una squadra, anni di studio e tanti soldi.
-**Ultimo Fronte** è nato per dimostrare che oggi si può partire da un’idea, un computer e un’intelligenza artificiale con cui parlare.
+Making a 3D shooter used to take a team, years of study and a lot of money.
+**Ultimo Fronte** (“Last Front”) exists to show that today you can start with an idea, a computer and an AI you can talk to.
 
-Qui non trovi solo un gioco. Trovi **tutto quello che serve per rifarlo a modo tuo**: il codice, i modelli 3D, gli script di Blender, i test e le istruzioni che guidano l’intelligenza artificiale passo dopo passo.
+This is more than a game. It’s **everything you need to remake it your way**: the code, the 3D models, the Blender scripts, the tests and the instructions that guide the AI step by step.
 
-- **Guardalo.** Ogni file è aperto e commentato in italiano.
-- **Smontalo.** Cambia un’arma, una mappa, una missione.
-- **Rifallo tuo.** La licenza del codice è MIT: puoi usarlo, modificarlo e anche venderlo.
+- **Look inside.** Every file is open, with comments in Italian.
+- **Take it apart.** Change a weapon, a map, a mission.
+- **Make it yours.** The code is MIT licensed: use it, change it, even sell it.
 
-<a id="il-gioco"></a>
-<img src="docs/immagini/b_gioco.jpg" alt="Il gioco" width="100%">
+<a id="the-game"></a>
+<img src="docs/immagini/en/b_gioco.jpg" alt="The game" width="100%">
 
-## 6 giugno 1944. La rampa si apre.
+## June 6, 1944. The ramp drops.
 
-<img src="docs/immagini/clip_sbarco.webp" alt="Animazione: la squadra in piedi nella barca, la rampa cade, si finisce sott’acqua" width="100%">
+<img src="docs/immagini/clip_sbarco.webp" alt="Animation: the squad stands in the landing craft, the ramp drops, you plunge underwater" width="100%">
 
-Sei Tom, 29ª Divisione. Davanti a te ci sono la spiaggia di Omaha, cinque mitragliatrici e cinque compagni che contano su di te.
+You are Tom, 29th Division. Ahead of you are Omaha Beach, five machine guns, and five squadmates who are counting on you.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/immagini/clip_spiaggia.webp" alt="Corsa tra gli ostacoli sotto il fuoco" width="100%"><br><sub><b>Di riparo in riparo</b><br>Le mitragliatrici avvisano prima di colpire. Leggi il ritmo, poi corri.</sub></td>
-<td width="50%" valign="top"><img src="docs/immagini/clip_varco.webp" alt="Il muro salta in aria" width="100%"><br><sub><b>Apri il varco</b><br>Copri il compagno che piazza la carica, poi attraversa.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/clip_spiaggia.webp" alt="Running between obstacles under fire" width="100%"><br><sub><b>From cover to cover</b><br>Machine guns give a warning before they hit. Read the rhythm, then run.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/clip_varco.webp" alt="The wall blows open" width="100%"><br><sub><b>Open the breach</b><br>Cover the man placing the charge, then get across.</sub></td>
 </tr>
 </table>
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/immagini/gioco_mira.jpg" alt="Mira verso le postazioni dal muro" width="100%"><br><sub><b>Mira e rispondi</b><br>I segni rossi mostrano chi spara.</sub></td>
-<td width="33%" valign="top"><img src="docs/immagini/gioco_trincea.jpg" alt="La trincea in cima alla scarpata" width="100%"><br><sub><b>Prendi la cima</b><br>Trincee, cartelli delle mine e poi silenzio.</sub></td>
-<td width="33%" valign="top"><img src="docs/immagini/gioco_lettera.jpg" alt="La spiaggia vista dall’alto" width="100%"><br><sub><b>La lettera</b><br>Il finale, con i fatti veri di quel giorno.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/gioco_mira.jpg" alt="Aiming at the gun pits from the wall" width="100%"><br><sub><b>Aim and return fire</b><br>Red markers show who is shooting.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/gioco_trincea.jpg" alt="The trench at the top of the bluff" width="100%"><br><sub><b>Take the top</b><br>Trenches, minefield signs, then silence.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/gioco_lettera.jpg" alt="The beach seen from above" width="100%"><br><sub><b>The letter</b><br>The ending, with the true facts of that day.</sub></td>
 </tr>
 </table>
 
 
-### Quattro modi di giocare
+### Four ways to play
 
 | | |
 |---|---|
-| **Campagna** | Missione 1, *Dog Green*: sbarco, squadra che si muove con te, dialoghi recitati, checkpoint e salvataggio. Altre missioni in arrivo. |
-| **Battle royale** | Tu contro 11 bot in un villaggio normanno, con la zona che si stringe. Tre livelli di difficoltà. |
-| **Multiplayer LAN** | Fino a 12 persone sulla stessa rete, tutti contro tutti o a squadre. Si avvia dal proprio computer. |
-| **Poligono** | Tutta la mappa libera, per provare armi e movimenti. |
+| **Campaign** | Mission 1, *Dog Green*: the landing, a squad that moves with you, voiced dialogue, checkpoints and saves. More missions are coming. |
+| **Battle royale** | You against 11 bots in a Norman village, with a shrinking zone. Three difficulty levels. |
+| **LAN multiplayer** | Up to 12 people on the same network, free-for-all or in teams. You host it from your own computer. |
+| **Firing range** | The whole map, free to roam, to try weapons and movement. |
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/immagini/clip_villaggio.webp" alt="Scontro tra le case del villaggio" width="100%"><br><sub><b>Battle royale</b><br>I bot vedono e sentono come te: non barano.</sub></td>
-<td width="50%" valign="top"><img src="docs/immagini/gioco_menu.jpg" alt="Il menu del gioco" width="100%"><br><sub><b>Il menu</b><br>Anche l’interfaccia è fatta in casa.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/clip_villaggio.webp" alt="A firefight between the village houses" width="100%"><br><sub><b>Battle royale</b><br>Bots see and hear like you do. They don’t cheat.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/gioco_menu.jpg" alt="The game menu" width="100%"><br><sub><b>The menu</b><br>Even the interface is homemade.</sub></td>
 </tr>
 </table>
 
 
-### Un mondo da esplorare
+> The game itself is currently in Italian: menus, subtitles and voices.
 
-<img src="docs/immagini/mappa_villaggio.jpg" alt="Il villaggio normanno visto dall’alto" width="100%">
+### A world to explore
+
+<img src="docs/immagini/mappa_villaggio.jpg" alt="The Norman village seen from above" width="100%">
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/immagini/mappa_e.jpg" alt="La spiaggia con il pontile" width="100%"><br><sub><b>La costa</b><br></sub></td>
-<td width="33%" valign="top"><img src="docs/immagini/mappa_g.jpg" alt="La chiesa e le case" width="100%"><br><sub><b>Il villaggio</b><br></sub></td>
-<td width="33%" valign="top"><img src="docs/immagini/mappa_f.jpg" alt="La spiaggia al tramonto" width="100%"><br><sub><b>La sera</b><br></sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/mappa_e.jpg" alt="The beach with its pier" width="100%"><br><sub><b>The coast</b></sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/mappa_g.jpg" alt="The church and the houses" width="100%"><br><sub><b>The village</b></sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/mappa_f.jpg" alt="The beach at sunset" width="100%"><br><sub><b>The evening</b></sub></td>
 </tr>
 </table>
 
 
-<a id="i-modelli-3d"></a>
-<img src="docs/immagini/b_modelli.jpg" alt="I modelli 3D" width="100%">
+<a id="the-3d-models"></a>
+<img src="docs/immagini/en/b_modelli.jpg" alt="The 3D models" width="100%">
 
-## Costruiti uno per uno
+## Built one by one
 
-<img src="docs/immagini/modelli.jpg" alt="Dodici modelli del gioco: carro, mezzo da sbarco, casamatta, villa, postazione, ostacoli, bunker, autocarro, relitto, sacchi, melo" width="100%">
+<img src="docs/immagini/en/modelli.jpg" alt="Twelve models from the game: tank, landing craft, casemate, villa, gun pit, obstacles, bunker, truck, wreck, sandbags, apple tree" width="100%">
 
-<img src="docs/immagini/armi.jpg" alt="Le dieci armi della Serie 44" width="100%">
+<img src="docs/immagini/en/armi.jpg" alt="The ten Series 44 weapons" width="100%">
 
-<img src="docs/immagini/soldati.jpg" alt="I tre soldati: americano, tedesco e sovietico" width="100%">
+<img src="docs/immagini/en/soldati.jpg" alt="The three soldiers: American, German and Soviet" width="100%">
 
-<img src="docs/immagini/mirini.jpg" alt="I cinque tipi di mirino" width="100%">
+<img src="docs/immagini/en/mirini.jpg" alt="The five types of crosshair" width="100%">
 
-> Tutto quello che vedi in queste tavole è originale. Nel gioco trovi anche un secondo arsenale di **40 armi di [Quaternius](https://quaternius.com)**, libere (CC0). Chi ha fatto cosa è scritto in [CREDITS.md](CREDITS.md).
+> Everything in these sheets is original. The game also includes a second arsenal of **40 weapons by [Quaternius](https://quaternius.com)**, free to use (CC0). Full credits are in [CREDITS.md](CREDITS.md).
 
-<a id="come-labbiamo-fatto"></a>
-<img src="docs/immagini/b_lavoro.jpg" alt="Come l’abbiamo fatto" width="100%">
+<a id="how-we-made-it"></a>
+<img src="docs/immagini/en/b_lavoro.jpg" alt="How we made it" width="100%">
 
-## Dall’argilla al campo di battaglia
+## From clay to the battlefield
 
-<img src="docs/immagini/processo.jpg" alt="Gli stessi modelli come forma grezza, rete di poligoni, colore e nel gioco" width="100%">
+<img src="docs/immagini/en/processo.jpg" alt="The same models as a rough shape, a polygon mesh, in color and in the game" width="100%">
 
-### Dentro Blender
+### Inside Blender
 
-I soldati, la mappa e gli oggetti nascono da **script Python**: si cambia un numero, si rilancia e il modello è aggiornato. Questi sono i file del progetto, aperti in Blender.
+The soldiers, the map and the props come from **Python scripts**: change a number, run the script again, and the model is updated. These are the project’s own files, open in Blender.
 
-<img src="docs/immagini/blender_edit.jpg" alt="Blender in modifica: la rete di poligoni dei soldati" width="100%">
+<img src="docs/immagini/blender_edit.jpg" alt="Blender in edit mode: the polygon mesh of the soldiers" width="100%">
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/immagini/blender_personaggi.jpg" alt="I tre soldati in Blender" width="100%"><br><sub><b>I personaggi</b><br>Tre uniformi sullo stesso scheletro di 19 ossa.</sub></td>
-<td width="50%" valign="top"><img src="docs/immagini/blender_armi.jpg" alt="La tavola delle armi in Blender" width="100%"><br><sub><b>La Serie 44</b><br>Dieci armi di fantasia in un solo file.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/blender_personaggi.jpg" alt="The three soldiers in Blender" width="100%"><br><sub><b>The characters</b><br>Three uniforms on the same 19-bone skeleton.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/blender_armi.jpg" alt="The weapon sheet in Blender" width="100%"><br><sub><b>Series 44</b><br>Ten fictional weapons in a single file.</sub></td>
 </tr>
 </table>
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/immagini/blender_arma_edit.jpg" alt="La carabina Bocage in modifica" width="100%"><br><sub><b>La rete della Bocage</b><br>Pochi poligoni, messi dove si vedono.</sub></td>
-<td width="50%" valign="top"><img src="docs/immagini/blender_costa.jpg" alt="La costa con il faro in Blender" width="100%"><br><sub><b>La costa</b><br>Pontile, scogli, faro e battigia.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/blender_arma_edit.jpg" alt="The Bocage carbine in edit mode" width="100%"><br><sub><b>The Bocage mesh</b><br>Few polygons, placed where they show.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/blender_costa.jpg" alt="The coast and its lighthouse in Blender" width="100%"><br><sub><b>The coast</b><br>Pier, rocks, lighthouse and shoreline.</sub></td>
 </tr>
 </table>
 
 
-### Dentro il gioco
+### Inside the game
 
-<img src="docs/immagini/gioco_armeria.jpg" alt="L’armeria del gioco" width="100%">
+<img src="docs/immagini/gioco_armeria.jpg" alt="The in-game armory" width="100%">
 
-| Il lavoro che c’è dietro | |
+| The work behind it | |
 |---|---|
-| **Circa 20.000** | righe di TypeScript tra gioco, server e test |
-| **Circa 5.700** | righe di Python che generano i modelli in Blender |
-| **108** | test automatici su regole, mappe, armi e missioni |
-| **3** | mappe: Normandia, Dog Green e un borgo italiano |
-| **12** | animazioni condivise dai soldati |
-| **35** | battute recitate, con voci sintetiche di personaggi inventati |
+| **About 20,000** | lines of TypeScript across game, server and tests |
+| **About 5,700** | lines of Python that generate the models in Blender |
+| **108** | automated tests for rules, maps, weapons and missions |
+| **3** | maps: Normandy, Dog Green and an Italian village |
+| **12** | animations shared by all soldiers |
+| **35** | voiced lines, with synthetic voices for fictional characters |
 
-<a id="crea-il-tuo-gioco"></a>
-<img src="docs/immagini/b_crea.jpg" alt="Crea il tuo gioco" width="100%">
+<a id="build-your-own-game"></a>
+<img src="docs/immagini/en/b_crea.jpg" alt="Build your own game" width="100%">
 
-<img src="docs/immagini/flusso.jpg" alt="Dall’idea al gioco in cinque passi: racconti, l’IA scrive, Blender modella, i test controllano, tu giochi" width="100%">
+<img src="docs/immagini/en/flusso.jpg" alt="From idea to game in five steps: you describe, AI writes, Blender models, tests check, you play" width="100%">
 
-## Parti in cinque minuti
+## Get started in five minutes
 
-Servono [Node.js](https://nodejs.org) 20 o più recente e [pnpm](https://pnpm.io). [Blender](https://www.blender.org) serve solo per creare o cambiare i modelli.
+You need [Node.js](https://nodejs.org) 20 or later and [pnpm](https://pnpm.io). You only need [Blender](https://www.blender.org) to create or change models.
 
 ```bash
 git clone https://github.com/gpingitoredev/ultimo-fronte.git
@@ -158,92 +162,79 @@ pnpm install
 pnpm dev
 ```
 
-Il gioco si apre su **http://localhost:5173**.
+The game opens at **http://localhost:5173**.
 
-## Poi chiama la tua intelligenza artificiale
+## Then call in your AI
 
-Dalla cartella del progetto apri l’agente che preferisci nel terminale:
+From the project folder, start the agent you prefer in your terminal:
 
-| Agente | Comando | Come trova le istruzioni |
+| Agent | Command | How it finds the instructions |
 |---|---|---|
-| **Claude Code** | `claude` | Legge `CLAUDE.md` e riconosce da solo le skill |
-| **GPT con Codex CLI** | `codex` | Legge `AGENTS.md`, che gli indica le skill |
+| **Claude Code** | `claude` | Reads `CLAUDE.md` and picks up the skills by itself |
+| **GPT with Codex CLI** | `codex` | Reads `AGENTS.md`, which points it to the skills |
 
-E parla come parleresti a una persona:
+Then talk to it the way you would talk to a person:
 
-> *«Crea una missione notturna in cui la squadra deve prendere un ponte.»*
+> *“Create a night mission where the squad has to take a bridge.”*
 >
-> *«Fammi un mulino normanno in Blender e mostramelo prima di metterlo nella mappa.»*
+> *“Make me a Norman windmill in Blender, and show it to me before you put it on the map.”*
 >
-> *«Questa carabina rincula troppo. Rendila più dolce.»*
+> *“This carbine kicks too much. Make it softer.”*
 
-### Le skill di questo progetto
+### The skills in this project
 
-Una skill è una ricetta: dice all’intelligenza artificiale che cosa fare, in quale ordine e che cosa controllare alla fine.
+A skill is a recipe. It tells the AI what to do, in what order, and what to check at the end. The recipes are written in Italian; you can talk to your agent in your own language.
 
-| Skill | A cosa serve |
+| Skill | What it’s for |
 |---|---|
-| [`nuova-missione`](.claude/skills/nuova-missione/SKILL.md) | Scrivere una missione: tratti, obiettivi, compagni, dialoghi |
-| [`nuova-arma`](.claude/skills/nuova-arma/SKILL.md) | Aggiungere un’arma o regolarne il comportamento |
-| [`nuovo-modello`](.claude/skills/nuovo-modello/SKILL.md) | Creare un oggetto 3D in Blender, con le collisioni |
-| [`nuovo-suono`](.claude/skills/nuovo-suono/SKILL.md) | Inserire registrazioni, voci e musica |
-| [`pubblica`](.claude/skills/pubblica/SKILL.md) | Controllare tutto e mettere online il gioco |
+| [`nuova-missione`](.claude/skills/nuova-missione/SKILL.md) | **New mission:** stages, objectives, squadmates, dialogue |
+| [`nuova-arma`](.claude/skills/nuova-arma/SKILL.md) | **New weapon:** add one, or tune how it behaves |
+| [`nuovo-modello`](.claude/skills/nuovo-modello/SKILL.md) | **New model:** build a 3D object in Blender, with collisions |
+| [`nuovo-suono`](.claude/skills/nuovo-suono/SKILL.md) | **New sound:** add recordings, voices and music |
+| [`pubblica`](.claude/skills/pubblica/SKILL.md) | **Publish:** check everything and put the game online |
 
-### Il consiglio più importante
+### The most important advice
 
-**Tu decidi, l’intelligenza artificiale esegue.** Chiedile di mostrarti le anteprime, di provare quello che fa e di spiegarti il perché. Poi gioca tu: se una cosa non ti convince, dillo e falla rifare. Questo gioco è nato così.
+**You decide, AI does the work.** Ask it to show you previews, to test what it makes and to explain why. Then play it yourself. If something doesn’t convince you, say so and have it done again. That’s how this game was made.
 
-<a id="sotto-il-cofano"></a>
-<img src="docs/immagini/b_tecnica.jpg" alt="Sotto il cofano" width="100%">
+<a id="under-the-hood"></a>
+<img src="docs/immagini/en/b_tecnica.jpg" alt="Under the hood" width="100%">
 
-| Parte | Tecnologia | Che cosa fa |
+| Part | Technology | What it does |
 |---|---|---|
-| Grafica | [Three.js](https://threejs.org) | Luci, ombre, mare, fumo |
-| Fisica | [Rapier](https://rapier.rs) | Collisioni e movimento |
-| Linguaggio | [TypeScript](https://www.typescriptlang.org), [Vite](https://vite.dev) | Un solo linguaggio per gioco e server |
-| Rete | Node.js e WebSocket | Il server decide, il gioco prevede |
-| Modelli | [Blender](https://www.blender.org) e Python | Forme, texture, collisioni e animazioni |
+| Graphics | [Three.js](https://threejs.org) | Light, shadows, sea, smoke |
+| Physics | [Rapier](https://rapier.rs) | Collisions and movement |
+| Language | [TypeScript](https://www.typescriptlang.org), [Vite](https://vite.dev) | One language for both game and server |
+| Network | Node.js and WebSocket | The server decides, the client predicts |
+| Models | [Blender](https://www.blender.org) and Python | Shapes, textures, collisions and animations |
 
 ```text
-shared/   le regole del gioco: movimento, armi, bot, mappe, campagna (e i test)
-client/   quello che si vede e si sente
-server/   le partite in rete locale
-tools/    gli script di Blender e dei suoni
-docs/     guida tecnica, progetto della campagna, anteprime
+shared/   the rules of the game: movement, weapons, bots, maps, campaign (and the tests)
+client/   everything you see and hear
+server/   local network matches
+tools/    Blender and audio scripts
+docs/     technical guide, campaign design, previews
 ```
 
 ```bash
-pnpm test        # controlla le regole
-pnpm typecheck   # controlla il codice
-pnpm lan         # avvia il multiplayer sulla tua rete
+pnpm test        # check the rules
+pnpm typecheck   # check the code
+pnpm lan         # host multiplayer on your network
 ```
 
-**Per approfondire:** [guida tecnica](docs/GUIDA.md) · [progetto della campagna](docs/campagna/PROGETTO.md) · [copione](docs/campagna/COPIONE.md) · [crediti](CREDITS.md)
+**Go deeper** (in Italian): [technical guide](docs/GUIDA.md) · [campaign design](docs/campagna/PROGETTO.md) · [script](docs/campagna/COPIONE.md) · [credits](CREDITS.md)
 
-## Partecipa
+## Get involved
 
-Ogni contributo è benvenuto: un’idea, un errore trovato, un modello, una missione.
-[Apri una segnalazione](https://github.com/gpingitoredev/ultimo-fronte/issues) oppure fai un fork e manda la tua modifica. Se il progetto ti piace, **lascia una stella**: aiuta altre persone a trovarlo.
+Every contribution is welcome: an idea, a bug report, a model, a mission.
+[Open an issue](https://github.com/gpingitoredev/ultimo-fronte/issues), or fork the project and send your change. If you like it, **leave a star**: it helps other people find it.
 
-## Licenza
+## License
 
-Il **codice** è aperto con licenza [MIT](LICENSE). Alcune **risorse** hanno condizioni proprie: i suoni vengono da Pixabay e non si possono ridistribuire da soli, e le voci seguono i termini dei servizi che le hanno generate. I dettagli sono in [CREDITS.md](CREDITS.md). La musica non è inclusa.
+The **code** is open source under the [MIT license](LICENSE). Some **assets** have their own terms: the sounds come from Pixabay and can’t be redistributed on their own, and the voices follow the terms of the services that generated them. Details are in [CREDITS.md](CREDITS.md). Music is not included.
 
-Il gioco racconta fatti storici con personaggi inventati. Non contiene simboli estremisti e non esalta la guerra.
-
-<details>
-<summary><b>🇬🇧 In English</b></summary>
+The game tells historical events through fictional characters. It contains no extremist symbols and does not glorify war.
 
 <br>
 
-**Ultimo Fronte** (“Last Front”) is a 3D first-person shooter that runs in your browser, set in Normandy in June 1944. It has a story campaign, a battle royale against bots and LAN multiplayer for up to 12 players.
-
-It was created by **Giuseppe Pingitore** with one mission: to show that anyone can build a video game with open tools, Blender and AI agents working from the command line, such as Claude Code or GPT with Codex CLI.
-
-The code is open source under the MIT license; some assets have their own terms, listed in [CREDITS.md](CREDITS.md). [Play it now](https://gpingitoredev.github.io/ultimo-fronte/), or run `pnpm install && pnpm dev`. The step-by-step recipes for AI agents are in [`.claude/skills`](.claude/skills), in Italian.
-
-</details>
-
-<br>
-
-<img src="docs/immagini/firma.jpg" alt="Ideato e diretto da Giuseppe Pingitore. Ultimo Fronte, codice aperto, licenza MIT, 2026." width="100%">
+<img src="docs/immagini/en/firma.jpg" alt="Created and directed by Giuseppe Pingitore. Ultimo Fronte, open source, MIT license, 2026." width="100%">

@@ -1,6 +1,6 @@
 # Guida tecnica di Ultimo Fronte
 
-Come è fatto il gioco, cartella per cartella. Per la presentazione torna al [README](../README.md).
+Come è fatto il gioco, cartella per cartella. Per la presentazione torna al [README](../README.it.md).
 
 Stack: TypeScript, Vite, Three.js, Rapier (fisica), Node.js.
 
