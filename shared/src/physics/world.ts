@@ -102,7 +102,26 @@ export class PhysicsWorld {
 
   /** Collisioni dei moduli piazzati (muri, tetti, oggetti…). */
   private addPlacements(map: MapDef): void {
-    for (const p of map.placements!) {
+    this.build(map, map.placements!);
+  }
+
+  /** Aggiunge dei pezzi; ritorna la funzione che li toglie (sbarramenti che saltano in aria). */
+  place(map: MapDef, list: NonNullable<MapDef['placements']>): () => void {
+    const made = this.build(map, list);
+    // i raggi vedono le modifiche solo dopo un passo del motore
+    this.world.step();
+    return () => {
+      for (const c of made.splice(0)) {
+        this.surfaces.delete(c.handle);
+        this.world.removeCollider(c, false);
+      }
+      this.world.step();
+    };
+  }
+
+  private build(map: MapDef, list: NonNullable<MapDef['placements']>): RAPIER.Collider[] {
+    const made: RAPIER.Collider[] = [];
+    for (const p of list) {
       const info = map.modules![p.m];
       if (!info) continue;
       const surface = surfaceOf(p.m, info.category);
@@ -125,9 +144,12 @@ export class PhysicsWorld {
           .setTranslation(p.x + lx * cy + lz * sy, p.y + ly, p.z - lx * sy + lz * cy)
           .setRotation(q)
           .setFriction(0);
-        this.surfaces.set(this.world.createCollider(desc).handle, surface);
+        const col = this.world.createCollider(desc);
+        made.push(col);
+        this.surfaces.set(col.handle, surface);
       }
     }
+    return made;
   }
 
   /**

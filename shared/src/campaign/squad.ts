@@ -86,6 +86,10 @@ interface Member {
 
 export class Squad {
   order: Order = { type: 'follow' };
+  /** compagni mandati in un punto preciso dalla missione */
+  readonly pins = new Map<number, { x: number; z: number }>();
+  /** nessuno va oltre questa z (muro ancora chiuso) */
+  limitZ = Infinity;
   private readonly members: Member[] = [];
   private tick = 0;
   private reviving = 0;
@@ -129,8 +133,13 @@ export class Squad {
     this.members.forEach((m, i) => {
       const s = this.match.get(m.id);
       if (!s?.alive || s.down || (m.medic && this.patient())) return;
+      const pin = this.pins.get(m.id);
+      if (pin) {
+        m.brain.post = { ...pin, yaw, crouch: true };
+        return;
+      }
       const [side, ahead] = SLOTS[i % SLOTS.length]!;
-      const want = { x: base.x - fz * side + fx * ahead, z: base.z + fx * side + fz * ahead };
+      const want = { x: base.x - fz * side + fx * ahead, z: Math.min(this.limitZ, base.z + fx * side + fz * ahead) };
       const post = m.brain.post;
       const gone = Math.hypot(want.x - s.move.pos.x, want.z - s.move.pos.z);
       if (post && Math.hypot(post.x - want.x, post.z - want.z) < (danger ? 9 : 5)) {
@@ -161,7 +170,7 @@ export class Squad {
     let best: CoverSpot | null = null, d = danger ? 11 : 4;
     for (const c of this.covers) {
       const k = Math.hypot(c.x - want.x, c.z - want.z);
-      if (k < d && free(c)) { d = k; best = c; }
+      if (k < d && c.z <= this.limitZ && free(c)) { d = k; best = c; }
     }
     if (best) return best;
     const cell = this.nav.nearestWalkable(want.x, want.z, 4);

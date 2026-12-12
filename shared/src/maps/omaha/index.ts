@@ -8,7 +8,7 @@ import { OMAHA, omahaHeight, omahaLayout, omahaSurface } from './layout.js';
 export { BREACH_X, OMAHA, omahaHeight, omahaSurface, type OmahaSurface } from './layout.js';
 
 export function buildOmaha(): MapDef {
-  const { placements, smoke } = omahaLayout();
+  const { placements, smoke, boat, gate } = omahaLayout();
   const ground = (x: number, z: number) => ({ x, y: omahaHeight(x, z), z });
   // munizioni: al muro, oltre la strada, nella trincea
   const supplies = [[13.5, -2.6, 0.2], [40, 13, 1.4], [41.5, 132, 0.3]].map(([x, z, yaw]) => ({ pos: ground(x!, z!), item: 'ammo', yaw: yaw! }));
@@ -30,6 +30,7 @@ export function buildOmaha(): MapDef {
       hedgehog: { category: 'ferro', colliders: [{ c: [0, 0.75, 0], s: [1.35, 1.55, 1.35], q: [0, 0, 0, 1] }] },
       chest44: townModules.chest44!,
     },
+    actors: { boat, gate },
     supplies,
     smoke,
     terrain: {

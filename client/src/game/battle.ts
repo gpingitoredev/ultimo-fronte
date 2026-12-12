@@ -129,11 +129,23 @@ export class Battle implements ShootTargets {
   }
 
   /** Il punto a terra più vicino in cui si può stare in piedi. */
-  private ground(x: number, z: number): Vec3 {
+  ground(x: number, z: number): Vec3 {
     const cell = this.nav!.nearestWalkable(x, z, 8);
     if (cell < 0) throw new Error(`nessun punto percorribile vicino a ${x}, ${z}`);
     const p = this.nav!.point(cell);
     return { x: p.x, y: p.y + 0.1, z: p.z };
+  }
+
+  /** Come `ground`, ma non addosso a qualcuno che c'è già. */
+  private spare(x: number, z: number): Vec3 {
+    const free = (p: Vec3) => this.match!.soldiers.every((s) => Math.hypot(s.move.pos.x - p.x, s.move.pos.z - p.z) > 1.7);
+    for (let r = 0; r <= 12; r += 2) for (let a = 0; a < (r ? 8 : 1); a++) {
+      const cell = this.nav!.nearestWalkable(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r, 3);
+      if (cell < 0) continue;
+      const p = this.nav!.point(cell);
+      if (free(p)) return { x: p.x, y: p.y + 0.1, z: p.z };
+    }
+    return this.ground(x, z);
   }
 
   /** Campagna: in campo c'è solo chi gioca; i nemici li fa arrivare la regia con `addEnemy`. */
@@ -170,12 +182,60 @@ export class Battle implements ShootTargets {
   addMate(def: MateDef, near: { x: number; z: number; yaw: number }): BotBrain {
     const brain = new BotBrain(SKILLS.veterano, new Rng(def.id * 31), def.id);
     const s = this.match!.addSoldier({
-      id: def.id, name: def.name, faction: 'us', bot: 'veterano', brain, team: 1, loadout: def.loadout, pos: this.ground(near.x, near.z), yaw: near.yaw,
+      id: def.id, name: def.name, faction: 'us', bot: 'veterano', brain, team: 1, loadout: def.loadout, pos: this.spare(near.x, near.z), yaw: near.yaw,
       sturdy: true, armor: 0.25, punch: 0.35,
     });
     this.view.add(s);
     this.view.label(s.id, s.name);
     return brain;
+  }
+
+  /** Un soldato della compagnia: senza nome sopra la testa, e può cadere. */
+  addExtra(id: number, near: { x: number; z: number; yaw: number }, loadout: string[]): BotBrain {
+    const brain = new BotBrain(SKILLS.recluta, new Rng(id * 17), id);
+    this.view.add(this.match!.addSoldier({ id, name: '', faction: 'us', bot: 'recluta', brain, team: 1, loadout, pos: this.spare(near.x, near.z), yaw: near.yaw, armor: 0.6, punch: 0.15 }));
+    return brain;
+  }
+
+  /** Uno che è già a terra: ferito (si può portare al riparo) o caduto prima che arrivassimo. */
+  addFallen(id: number, at: { x: number; z: number; yaw: number }, hurt = false): void {
+    const s = this.match!.addSoldier({ id, name: '', faction: 'us', bot: null, team: 1, loadout: ['uf_vire'], pos: { x: at.x, y: (this.map.terrain?.height(at.x, at.z) ?? 0) + 0.02, z: at.z }, yaw: at.yaw });
+    this.view.add(s);
+    if (hurt) {
+      s.down = s.sturdy = true;
+      this.view.fall(id);
+    } else {
+      s.alive = false;
+      this.view.die(id);
+    }
+  }
+
+  /** Mette un soldato in un punto (scene, ferito trascinato). Da chiamare a ogni passo. */
+  pose(id: number, p: Vec3, yaw: number): void {
+    const s = this.match?.get(id);
+    if (!s) return;
+    Object.assign(s.move.pos, p);
+    Object.assign(s.move.vel, { x: 0, y: 0, z: 0 });
+    s.move.grounded = true;
+    s.yaw = yaw;
+  }
+
+  /** Aggiorna solo le figure, senza far andare avanti la partita (scene). */
+  showPoses(): void {
+    if (this.match) this.view.afterStep(this.match.soldiers);
+  }
+
+  showNames(on: boolean): void {
+    this.view.showLabels(on);
+  }
+
+  /** Raffica di una postazione contro qualcuno, decisa dalla storia. */
+  burst(gun: number, at: Vec3, wide: number): void {
+    const m = this.match, g = m?.get(gun);
+    if (!m || !g?.alive) return;
+    const o = m.eye(g), r = () => (Math.random() - 0.5) * wide;
+    const d = new THREE.Vector3(at.x + r() - o.x, at.y + 0.9 + r() * 0.5 - o.y, at.z + r() - o.z).normalize();
+    m.fire(g, g.weapons[0]!.def, o, [d], true);
   }
 
   /** Una mitragliatrice fissa con il suo mitragliere. */
@@ -192,7 +252,8 @@ export class Battle implements ShootTargets {
   addEnemy(def: EnemyDef, difficulty: Difficulty): number {
     const m = this.match!;
     const id = this.nextEnemy++;
-    const names = NAMES.de!;
+    // Brandt è il nostro sergente: un nemico con lo stesso nome confonderebbe
+    const names = NAMES.de!.filter((n) => n !== 'Brandt');
     const p = m.get(PLAYER_ID)!.move.pos;
     const s = m.addSoldier({
       id, name: names[id % names.length]!, faction: 'de', bot: difficulty, team: 2, loadout: def.loadout,
@@ -361,9 +422,13 @@ export class Battle implements ShootTargets {
           const a = m.get(e.attacker);
           this.view.die(e.victim);
           const myTeam = m.get(me)?.team;
+          // in missione contano solo i nemici: i nostri che cadono non sono righe di un elenco
+          const quiet = v.team === myTeam && this.match?.rules === 'campaign';
           const who = (s: { id: number; name: string; team: number }) => `<b class="${s.id === me ? 'me' : s.team === myTeam ? 'mate' : ''}">${esc(s.name)}</b>`;
-          if (!a || a === v) this.cb.feed(`${who(v)} è caduto ${e.weapon === 'zona' ? 'nella zona' : ''}`);
-          else this.cb.feed(`${who(a)} ha eliminato ${who(v)} · ${esc(e.weapon === 'zona' ? 'zona' : e.weapon)}${e.head ? ' · alla testa' : ''}`);
+          if (!quiet) {
+            if (!a || a === v) this.cb.feed(`${who(v)} è caduto ${e.weapon === 'zona' ? 'nella zona' : ''}`);
+            else this.cb.feed(`${who(a)} ha eliminato ${who(v)} · ${esc(e.weapon === 'zona' ? 'zona' : e.weapon)}${e.head ? ' · alla testa' : ''}`);
+          }
           if (a?.id === me && v.id !== me) this.cb.playerKill(e.head, e.weapon);
           // la squadra è fuori quando cade l'ultimo: allora finisce anche per me
           const mine = m.get(me);

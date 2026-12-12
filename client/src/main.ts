@@ -307,6 +307,27 @@ async function main(): Promise<void> {
       const d = camera.getWorldDirection(new THREE.Vector3());
       return physics.raycast(camera.position, d, 110)?.point ?? null;
     },
+    stage: {
+      world: scene, battle, sfx, fx: effects,
+      shake: (a) => addShake(a),
+      ripple: (x, z, k) => surf?.splash(x, z, k),
+      groundHeight: (x, z) => map.terrain?.height(x, z) ?? 0,
+    },
+    closeGate: () => {
+      const wall = scene.getObjectByName('sbarramento');
+      if (!map.actors || !wall) return null;
+      const open = physics.place(map, map.actors.gate);
+      wall.visible = true;
+      return () => {
+        open();
+        wall.visible = false;
+      };
+    },
+    gateAt: () => {
+      const g = map.actors!.gate[0]!;
+      return { x: g.x + 2, y: g.y + 0.8, z: g.z };
+    },
+    skipping: () => input.isDown('Space'),
     equip: (ids) => resetInventory(ids),
     place: (p) => {
       state = createMoveState(p.pos);
@@ -538,6 +559,7 @@ async function main(): Promise<void> {
   input.allowLock = false;
   weapons.onFire = (def, eye) => {
     if (isLocal()) battle.playerFired(def, eye);
+    if (mode === 'storia') campaign.fired(camera);
     // in rete gli spari li simula il server: qui solo effetti
     // ogni colpo dà una piccola scossa, più forte per le armi pesanti
     addShake(Math.min(0.35, 0.03 + def.recoil.pitch * 0.025 + (def.pellets > 1 ? 0.12 : 0)));
@@ -683,8 +705,12 @@ async function main(): Promise<void> {
     if (input.consumePressed('KeyF') && mode === 'storia' && gameState === 'playing') campaign.command();
 
     const alive = isLocal() ? !!battle.player?.alive && !battle.player.down : mode === 'lan' ? (net.inMatch && (net.get(net.me)?.alive ?? false)) : true;
-    const playing = gameState === 'playing' && input.locked && !arsenal.isOpen && alive;
-    supplies.update(state,input.yaw,playing,input.consumePressed('KeyE'),mode==='lan'?id=>net.collect(id):undefined);
+    const scened = mode === 'storia' && campaign.inScene;
+    const playing = gameState === 'playing' && input.locked && !arsenal.isOpen && alive && !scened;
+    const usePressed = input.consumePressed('KeyE');
+    if (usePressed && playing && mode === 'storia') campaign.use();
+    const burdened = mode === 'storia' && campaign.carrying;
+    supplies.update(state,input.yaw,playing,usePressed,mode==='lan'?id=>net.collect(id):undefined);
     const w = weapons.current.def;
     if (deadTime >= 0) deadTime += dt;
     if (playing) playTime += dt;
@@ -695,7 +721,7 @@ async function main(): Promise<void> {
       prevPos.copy(curPos);
       const raw = input.moveInput();
       const cmd = playing
-        ? { ...raw, aim: weapons.ads > 0.5, speedMul: w.moveMul }
+        ? { ...raw, aim: weapons.ads > 0.5, speedMul: w.moveMul * (burdened ? 0.42 : 1), ...(burdened ? { jump: false } : {}) }
         : { ...raw, forward: 0, right: 0, jump: false, speedMul: w.moveMul };
       const lanActive = mode === 'lan' && net.inMatch;
       // rete: prima ci si riallinea all'ultimo stato del server, poi si prevede il nuovo passo
@@ -707,8 +733,11 @@ async function main(): Promise<void> {
       // battle royale: la partita va avanti solo mentre si gioca (in pausa si ferma tutto)
       // la missione comincia quando si clicca per entrare, non mentre si guarda lo schermo
       if (isLocal() && battle.active && ((gameState === 'playing' && (mode === 'br' || input.locked)) || (gameState === 'over' && mode === 'br'))) {
-        battle.fixedStep(FIXED_DT, state, input.yaw, input.pitch, camera.position);
-        if (mode === 'storia') campaign.step(FIXED_DT, state.pos);
+        if (mode === 'storia' && campaign.inScene) campaign.sceneStep(FIXED_DT);
+        else {
+          battle.fixedStep(FIXED_DT, state, input.yaw, input.pitch, camera.position);
+          if (mode === 'storia') campaign.step(FIXED_DT, state.pos, input.yaw);
+        }
       }
 
       eyePos.set(state.pos.x, state.pos.y + eye, state.pos.z);
@@ -717,8 +746,8 @@ async function main(): Promise<void> {
         eye: eyePos,
         yaw: input.yaw,
         pitch: input.pitch,
-        trigger: playing && input.firing,
-        aiming: playing && input.aiming,
+        trigger: playing && !burdened && input.firing,
+        aiming: playing && !burdened && input.aiming,
         moveFrac: horizontalSpeed(state.vel) / settings.movement.runSpeed,
         grounded: state.grounded,
         velocity: vel,
@@ -822,6 +851,7 @@ async function main(): Promise<void> {
         }
       }
     }
+    if (mode === 'storia') campaign.direct(camera);
     camera.updateMatrixWorld();
     // chi ascolta è la telecamera: i suoni arrivano dalla loro direzione
     {
@@ -860,20 +890,22 @@ async function main(): Promise<void> {
       sliding: state.sliding,
       lookDX: look.dx,
       lookDY: look.dy,
-      visible: gameState === 'playing' && !arsenal.isOpen && alive,
+      visible: gameState === 'playing' && !arsenal.isOpen && alive && !burdened && !(mode === 'storia' && campaign.inScene),
       sunDir,
     });
     effects.update(dt, camera);
     post.render();
 
     // musica solo nei menu e nella sala d'attesa: in partita si devono sentire passi e spari
-    music.setMood(gameState === 'menu' ? 'lobby' : 'none');
+    const letter = mode === 'storia' && campaign.music;
+    if (letter) music.sotto = 0.35;
+    music.setMood(gameState === 'menu' || letter ? 'lobby' : 'none');
     music.update(dt);
     // la risacca si sente vicino alla spiaggia
     const toSea = mapId === 'omaha' ? (-camera.position.z - 45) / 70 : (camera.position.z - 19) / 39;
     sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, toSea)) : 0;
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
-    gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
+    gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen && !(mode === 'storia' && (campaign.inScene || gameState === 'over')));
     gameHud.setPrompt(gameState === 'playing' && !input.locked && !arsenal.isOpen && alive);
     gameHud.update(dt, { spectating, mates: mode === 'storia' ? campaign.mates : mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: isLocal() ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : mode === 'storia' ? campaign.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: mode === 'storia' ? campaign.time : playTime, showFps: settings.graphics.showFps });
 

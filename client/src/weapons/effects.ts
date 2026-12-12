@@ -13,6 +13,7 @@ const SURFACE_COLOR: Record<string, number> = {
   sand: 0xc7b48a,
   tile: 0xb86a4a,
   flesh: 0x5a1610,
+  acqua: 0xa9b8b3,
 };
 
 function canvasTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 64): THREE.Texture {
@@ -169,7 +170,7 @@ export class Effects {
 
   impact(point: THREE.Vector3, normal: THREE.Vector3, surface: string): void {
     // foro (non sul terreno sterrato o la sabbia, dove non si vedrebbe)
-    if (surface !== 'dirt' && surface !== 'sand' && surface !== 'flesh') {
+    if (surface !== 'dirt' && surface !== 'sand' && surface !== 'flesh' && surface !== 'acqua') {
       const n = normal.clone().normalize();
       this.tmpQ.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
       const rot = new THREE.Quaternion().setFromAxisAngle(n, Math.random() * Math.PI * 2);
@@ -198,6 +199,24 @@ export class Effects {
         max: spark ? 0.18 : 0.6 + Math.random() * 0.6,
         size: spark ? 0.03 : 0.12 + Math.random() * 0.15,
         color: new THREE.Color(spark ? 0xffd080 : color),
+      });
+    }
+    if (this.puffs.length > 400) this.puffs.splice(0, this.puffs.length - 400);
+  }
+
+  /** Scoppio: terra (o acqua) e fumo scagliati in alto. */
+  blast(at: THREE.Vector3, size: number, color: number): void {
+    this.flashLight(at.clone().setY(at.y + 1), 3 * size);
+    const n = Math.round(90 * size);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, out = Math.random(), smoke = i % 3 === 0;
+      this.puffs.push({
+        pos: at.clone().add(new THREE.Vector3(Math.cos(a) * out, Math.random() * 1.5, Math.sin(a) * out).multiplyScalar(size)),
+        vel: new THREE.Vector3(Math.cos(a) * out * 5, smoke ? 1.5 + Math.random() * 2 : 4 + Math.random() * 9, Math.sin(a) * out * 5).multiplyScalar(0.5 + size * 0.5),
+        life: 0,
+        max: smoke ? 2 + Math.random() * 2 : 0.7 + Math.random() * 1.1,
+        size: (smoke ? 0.9 + Math.random() : 0.1 + Math.random() * 0.4) * size,
+        color: new THREE.Color(color).multiplyScalar(smoke ? 0.8 : 0.5 + Math.random() * 0.6),
       });
     }
     if (this.puffs.length > 400) this.puffs.splice(0, this.puffs.length - 400);

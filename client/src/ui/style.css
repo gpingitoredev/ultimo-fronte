@@ -236,7 +236,7 @@ body {
   text-transform:uppercase; color:var(--paper); background:#101a22dc;
   border-left:3px solid var(--gold); transition:opacity .16s; white-space:nowrap;
 }
-.ghud.prompting ~ .whud-hint { display:none }
+.ghud.prompting ~ .whud-hint, .whud-hint:empty { display:none }
 
 /* Il centro del mirino e il suggerimento di raccolta rimangono liberi. */
 .medals:not([hidden]) {

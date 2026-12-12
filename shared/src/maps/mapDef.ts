@@ -65,6 +65,8 @@ export interface SpawnPoint {
 }
 
 export interface MapDef {
+  /** Pezzi che si muovono durante una missione: la barca dello sbarco, lo sbarramento che salta in aria. */
+  actors?: { boat: Placement; gate: Placement[] };
   /** Rifornimenti fisici, in ordine stabile anche sulla rete locale. */
   supplies?: { pos: Vec3; item: string; yaw: number }[];
   name: string;

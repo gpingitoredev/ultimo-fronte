@@ -35,6 +35,27 @@ describe('regia della missione', () => {
     expect(types(ev)).toEqual(['done']);
   });
 
+  it('il ferito si prende con un tasto e si porta al riparo', () => {
+    const m: Mission = { ...M, stages: [{ ...M.stages[0]!, goal: { type: 'carry', from: { x: 0, z: 0, r: 2 }, to: { x: 10, z: 0, r: 2 } }, cues: [{ at: 0, lines: ['m1_16'] }] }] };
+    const d = new Director(m);
+    const at = (x: number, use = false) => ({ pos: { x, z: 0 }, alive: () => 0, use });
+    // arrivare senza averlo preso non vale, e nemmeno premere da lontano
+    expect(d.step(0.1, at(10))).toEqual([]);
+    expect(d.step(0.1, at(5, true))).toEqual([]);
+    expect(d.target!.x).toBe(0);
+    expect(types(d.step(0.1, at(1, true)))).toEqual(['cue']);
+    expect(d.target!.x).toBe(10);
+    expect(d.step(0.1, at(5))).toEqual([]);
+    expect(types(d.step(0.1, at(9)))).toEqual(['done']);
+  });
+
+  it('le battute a metà di un obiettivo arrivano una volta sola', () => {
+    const d = new Director({ ...M, stages: [{ ...M.stages[2]!, cues: [{ at: 1, lines: ['m1_18'] }] }] });
+    const ev: DirectorEvent[] = [];
+    for (let i = 0; i < 30; i++) ev.push(...d.step(0.1, { pos: { x: 0, z: 30 }, alive: () => 0 }));
+    expect(types(ev)).toEqual(['cue', 'done']);
+  });
+
   it('riparte dal tratto di un checkpoint senza ripetere quelli prima', () => {
     const d = new Director(M, 1);
     const e = d.begin();

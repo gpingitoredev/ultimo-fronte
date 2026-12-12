@@ -3,8 +3,8 @@
  * I pezzi vengono da Blender (tools/blender/build_omaha.py), la disposizione da @uf/shared.
  */
 import * as THREE from 'three';
-import { OMAHA, Rng, omahaHeight, omahaSurface, type MapDef, type OmahaSurface, type TerrainDef } from '@uf/shared';
-import { instancePlacements, loadKit, loadTexture } from './borgo';
+import { OMAHA, Rng, omahaHeight, omahaSurface, type MapDef, type OmahaSurface, type Placement, type TerrainDef } from '@uf/shared';
+import { instancePlacements, loadKit, loadTexture, type ModulePart } from './borgo';
 import { Parts } from './coast';
 import type { Environment } from './environment';
 import { Surf } from './surf';
@@ -18,7 +18,8 @@ export async function buildOmahaMeshes(map: MapDef, renderer: THREE.WebGLRendere
   for (const [name, parts] of extra) kit.set(name, parts);
   const plaster = kit.get('wall')!.find((p) => p.material.name === 'plaster')!.material;
   kit.set('chest44', villageKit(plaster).get('chest44')!);
-  instancePlacements(group, kit, map.placements ?? [], new Set(['concertina', 'grass_tuft', 'reeds', 'beach_debris', 'barbed_wire']));
+  const { boat, gate } = map.actors!;
+  instancePlacements(group, kit, (map.placements ?? []).filter((p) => p !== boat), new Set(['concertina', 'grass_tuft', 'reeds', 'beach_debris', 'barbed_wire']));
   for (const name of ['dry_grass', 'reed', 'paint']) {
     group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
@@ -27,7 +28,60 @@ export async function buildOmahaMeshes(map: MapDef, renderer: THREE.WebGLRendere
       if (name !== 'paint') m.color.multiplyScalar(0.62); // erba bagnata, sotto un cielo grigio
     });
   }
-  group.add(buildGround(), fleet());
+  group.add(buildGround(), fleet(), boatActor(kit, boat), gateActor(kit, gate));
+  return group;
+}
+
+/** La barca della squadra: scafo e rampa separati, perché la rampa cade durante lo sbarco. */
+function boatActor(kit: Map<string, ModulePart[]>, at: Placement): THREE.Group {
+  const boat = new THREE.Group(), ramp = new THREE.Group();
+  boat.name = 'barca';
+  ramp.name = 'rampa';
+  ramp.position.set(0, 0.2, HINGE);
+  for (const { geometry, material } of kit.get('lca')!) {
+    // i triangoli tutti davanti alla cerniera e stretti sono la rampa; i cavi (metallo) non servono
+    const g = geometry.index ? geometry.toNonIndexed() : geometry, p = g.getAttribute('position');
+    const front: number[] = [], hull: number[] = [];
+    for (let i = 0; i < p.count; i += 3) {
+      const t = [i, i + 1, i + 2], isRamp = t.every((k) => p.getZ(k) > HINGE - 0.2 && Math.abs(p.getX(k)) < 0.8);
+      (isRamp ? front : hull).push(...t);
+    }
+    const add = (to: THREE.Group, list: number[], dz: number) => {
+      if (!list.length) return;
+      const part = g.clone();
+      part.setIndex(list);
+      if (dz) part.translate(0, -0.2, -dz);
+      const m = new THREE.Mesh(part, material);
+      m.castShadow = m.receiveShadow = true;
+      to.add(m);
+    };
+    add(boat, hull, 0);
+    if (material.name !== 'metal') add(ramp, front, HINGE);
+  }
+  // soglia tra il pagliolo e la cerniera: senza, si vedrebbe il mare sotto i piedi
+  const paint = kit.get('lca')!.find((p) => p.material.name === 'paint')!.material;
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.34, 1.1), paint);
+  sill.position.set(0, 0.06, HINGE - 0.45);
+  sill.receiveShadow = true;
+  boat.add(ramp, sill);
+  boat.position.set(at.x, at.y, at.z);
+  boat.rotation.y = at.ry;
+  return boat;
+}
+const HINGE = 4.95;
+
+/** Il tratto di muro e il filo che chiudono il varco: si nascondono quando saltano. */
+function gateActor(kit: Map<string, ModulePart[]>, gate: readonly Placement[]): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'sbarramento';
+  group.visible = false;
+  for (const p of gate) for (const { geometry, material } of kit.get(p.m)!) {
+    const m = new THREE.Mesh(geometry, material);
+    m.position.set(p.x, p.y, p.z);
+    m.rotation.y = p.ry;
+    m.castShadow = m.receiveShadow = true;
+    group.add(m);
+  }
   return group;
 }
 

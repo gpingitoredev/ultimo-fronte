@@ -28,7 +28,7 @@ describe('Dog Green', () => {
 
   it('dalla riva alla trincea si arriva a piedi, e ogni tappa della missione è raggiungibile', () => {
     const stages = getMission('dog_green')!.stages;
-    const points = stages.flatMap((s) => [[s.start.x, s.start.z], ...(s.goal.type === 'eliminate' ? s.enemies!.map((e) => [e.x, e.z]) : [[s.goal.area.x, s.goal.area.z]])]);
+    const points = stages.flatMap((s) => [[s.start.x, s.start.z], ...(s.goal.type === 'eliminate' ? s.enemies!.map((e) => [e.x, e.z]) : (s.goal.type === 'carry' ? [s.goal.from, s.goal.to] : [s.goal.area]).map((a) => [a.x, a.z]))]);
     const from = cell(10, -116);
     for (const [x, z] of points) {
       const c = cell(x!, z!);
@@ -50,6 +50,10 @@ describe('Dog Green', () => {
     for (const x of [-30, 10, 18, 60]) expect(walk(x), `x ${x}`).toBeLessThan(2);
     // ma attraverso il filo si vede e si spara
     expect(physics.segmentClear({ x: 10, y: 5.6, z: -1.5 }, { x: 10, y: 5.2, z: 6 })).toBe(true);
+    // finché non salta lo sbarramento, dal varco non si passa
+    const open = physics.place(map, map.actors!.gate);
+    expect(walk(BREACH_X + 2)).toBeLessThan(2);
+    open();
     expect(walk(BREACH_X + 2)).toBeGreaterThan(12);
   });
 });

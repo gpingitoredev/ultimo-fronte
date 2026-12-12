@@ -77,3 +77,19 @@
 .cg-down span { color: var(--c-dim); font-size: 16px }
 .cg.down .cg-down { opacity: 1 }
 .cg.down :is(.cg-goal, .cg-mark, .cg-order) { display: none }
+
+/* scene: schermo libero, restano sottotitoli, scritte e il tasto per saltare */
+.cg-black, .cg-under { position: absolute; inset: 0; opacity: 0 }
+.cg-black { background: #04070a }
+.cg-under { overflow: hidden; background: radial-gradient(ellipse at 50% 18%, #41615bd9, #16302fee 55%, #071516f8) }
+.cg-under i { position: absolute; top: -10%; width: 2px; height: 46%; background: linear-gradient(transparent, #d8ebe4b0); rotate: 24deg; animation: cg-streak .9s linear infinite }
+.cg-under i:nth-child(1) { left: 22% } .cg-under i:nth-child(2) { left: 47%; animation-delay: -.3s } .cg-under i:nth-child(3) { left: 64%; animation-delay: -.62s }
+.cg-under i:nth-child(4) { left: 81%; animation-delay: -.15s } .cg-under i:nth-child(5) { left: 36%; animation-delay: -.75s }
+@keyframes cg-streak { from { transform: translateY(-60%); opacity: .9 } to { transform: translateY(190%); opacity: 0 } }
+.cg-caption { position: absolute; left: 50%; top: 42%; translate: -50% -50%; width: min(760px, 78vw); margin: 0; text-align: center; font: 600 clamp(20px, 2.5vw, 32px)/1.4 var(--font-ui); text-wrap: balance; text-shadow: 0 0 6px #000, 0 2px 14px #000; opacity: 0; transition: opacity 1s }
+.cg-caption.on { opacity: 1 }
+.cg-skip { position: absolute; right: 32px; bottom: 28px; display: flex; align-items: center; gap: 9px; font: 600 13px/1 var(--font-ui); color: var(--c-dim); text-shadow: 0 1px 4px #000 }
+.cg-skip u { position: absolute; left: 0; right: 0; bottom: -9px; height: 2px; background: var(--gold); transform: scaleX(0); transform-origin: left }
+.cg:not(.scene) :is(.cg-black, .cg-under, .cg-caption, .cg-skip) { display: none }
+.cg.scene :is(.cg-goal, .cg-mark, .cg-order, .cg-toast) { display: none }
+.cg.scene .cg-line { bottom: 14% }

@@ -252,6 +252,14 @@ export class BotView {
     v.root.add(sprite);
   }
 
+  /** Nomi sopra la testa: nelle scene non servono. */
+  showLabels(on: boolean): void {
+    for (const v of this.visuals.values()) {
+      const l = v.root.getObjectByName('label');
+      if (l) l.visible = on && !v.dead;
+    }
+  }
+
   /** Ferito: cade a terra ma si può rialzare. */
   fall(id: number): void {
     const v = this.visuals.get(id);

@@ -46,6 +46,8 @@ export const RHYTHM: Record<Difficulty, Rhythm> = {
 export class Battery {
   readonly rhythm: Rhythm;
   private readonly aiming = new Set<GunnerBrain>();
+  /** quante postazioni al massimo possono occuparsi di chi gioca in questo tratto (sotto il muro: una) */
+  limit = Infinity;
 
   /**
    * @param prey numero di chi gioca
@@ -59,7 +61,7 @@ export class Battery {
 
   claim(g: GunnerBrain): boolean {
     if (this.aiming.has(g)) return true;
-    if (this.aiming.size >= this.rhythm.onPrey) return false;
+    if (this.aiming.size >= Math.min(this.limit, this.rhythm.onPrey)) return false;
     this.aiming.add(g);
     return true;
   }
@@ -89,6 +91,14 @@ export class GunnerBrain implements Brain {
     this.skill = { damageMul: battery.rhythm.damageMul };
     this.yaw = def.yaw;
     this.t = 0.6 + rng.next() * battery.rhythm.rest;
+  }
+
+  /** Colpi vicini alla feritoia: il mitragliere abbassa la testa per un po'. */
+  suppress(seconds: number): void {
+    this.phase = 'rest';
+    this.target = null;
+    this.t = Math.max(this.t, seconds);
+    this.battery.release(this);
   }
 
   think(s: BotSenses, dt: number): BotCommand {

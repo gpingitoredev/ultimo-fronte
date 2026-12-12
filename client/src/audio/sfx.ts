@@ -26,6 +26,8 @@ const stepClip = (s: StepSurface) => (s === 'sand' ? 'step_sand' : s === 'dirt' 
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  /** filtro sul suono di tutto il gioco: sott'acqua si chiude */
+  private water!: BiquadFilterNode;
   private ambBus!: GainNode;
   private reverb!: ConvolverNode;
   private bank: Bank = new Map();
@@ -63,7 +65,10 @@ export class Sfx {
     comp.attack.value = 0.002;
     comp.release.value = 0.12;
     this.master = ctx.createGain();
-    this.master.connect(comp).connect(ctx.destination);
+    this.water = ctx.createBiquadFilter();
+    this.water.type = 'lowpass';
+    this.water.frequency.value = 20000;
+    this.master.connect(this.water).connect(comp).connect(ctx.destination);
     this.noise = noiseBuffer(ctx, 2, 99);
     // riverbero "all'aperto" per i suoni lontani (risposta all'impulso generata)
     this.reverb = ctx.createConvolver();
@@ -330,6 +335,33 @@ export class Sfx {
       src.connect(filter).connect(envelope).connect(out);
       src.start(t, Math.random(), duration);
     }
+  }
+
+  /** Sott'acqua i suoni sono ovattati. */
+  underwater(on: boolean): void {
+    if (!this.ctx || !this.ready) return;
+    this.water.frequency.setTargetAtTime(on ? 320 : 20000, this.ctx.currentTime, on ? 0.04 : 0.12);
+  }
+
+  /** Scoppio: gli spari più grossi rallentati, sovrapposti. `size` 1 = carica sul muro, 0.4 = granata in acqua. */
+  blast(at: { x: number; y: number; z: number }, size: number): void {
+    const dist = this.distanceTo(at), vol = size * Math.min(1, 14 / Math.max(6, dist));
+    for (const [name, rate, gain, hz] of [['shotgun', 0.42, 1.6, 5000], ['sniper', 0.3, 2.2, 900], ['rifle', 0.5, 0.8, 8000]] as const) {
+      const buf = this.clip(name), out = buf && this.out3d(gain * vol, at);
+      if (!out) continue;
+      const src = this.ctx!.createBufferSource(), lp = this.ctx!.createBiquadFilter();
+      src.buffer = buf;
+      src.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
+      lp.type = 'lowpass';
+      lp.frequency.value = Math.max(300, hz - dist * 20);
+      src.connect(lp).connect(out);
+      src.start(this.ctx!.currentTime + Math.min(1, dist / 343));
+    }
+  }
+
+  splashAt(at: { x: number; y: number; z: number }, volume: number): void {
+    const d = this.distanceTo(at);
+    if (d < 90) this.splash(this.out3d(volume * Math.min(1, 6 / Math.max(2, d)), at));
   }
 
   /** Passo. */

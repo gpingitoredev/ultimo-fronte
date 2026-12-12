@@ -89,7 +89,8 @@ export function omahaHeight(x: number, z: number): number {
   if (z < -12) {
     // sabbia e fondale: pendenza di un centimetro e mezzo al metro
     let h = mix(0, 2.05, (z + 150) / 138);
-    if (z < -150) h = (z + 150) * 0.055;
+    // davanti alle rampe l'acqua arriva al petto
+    h -= 1.25 * smooth(-147, -154, z);
     h += (fbm(x / 14, z / 9, 3, SEED) - 0.5) * 0.22;
     return h + crater(x, z) + runnel(x, z, -62, 6.5, 0.95) + runnel(x, z, -104, 7.5, 0.85);
   }
@@ -140,6 +141,9 @@ export interface OmahaLayout {
   smoke: SmokeSource[];
   /** postazioni delle mitragliatrici: posizione e direzione di tiro */
   guns: { x: number; z: number; ry: number; name: string }[];
+  /** la barca della squadra (si muove nella scena dello sbarco) e il tratto di muro che salta */
+  boat: Placement;
+  gate: Placement[];
 }
 
 export function omahaLayout(): OmahaLayout {
@@ -167,6 +171,7 @@ export function omahaLayout(): OmahaLayout {
   // --- mezzi da sbarco e carri
   // i mezzi galleggiano: il pagliolo resta sopra il pelo dell'acqua, qualunque sia il fondale
   for (const [x, z, ry, y] of [[8, -157, 0.05, -0.08], [-17, -151, -0.22, -0.06], [37, -149, 0.4, -0.05], [-70, -154, 0.12, -0.08]] as const) placements.push({ m: 'lca', x, y, z, ry });
+  const boat = placements.find((p) => p.m === 'lca')!;
   put('sherman', -34, -126, 0.12, -0.15);
   put('sherman', 26, -112, -0.22, -0.2);
   put('sherman_burnt', 66, -98, 0.5, -0.25);
@@ -181,6 +186,11 @@ export function omahaLayout(): OmahaLayout {
     placements.push({ m: 'concertina', x, y: 4.35, z: 2.1, ry: 0 });
     if (x >= 16) placements.push({ m: 'concertina', x: x + 0.6, y: 4.35, z: 9.4, ry: 0 });
   }
+  const gate: Placement[] = [
+    { m: 'timber_wall', x: BREACH_X, y: 2.9, z: 0, ry: 0 },
+    { m: 'concertina', x: BREACH_X, y: 4.35, z: 2.1, ry: 0 },
+    { m: 'concertina', x: BREACH_X + 0.6, y: 4.35, z: 9.4, ry: 0 },
+  ];
   // sbarramento alla bocca della gola
   for (const x of [-67, -64.4, -61.8, -59.2, -56.8]) put('roadblock', x, 11.5 + rng.range(-0.3, 0.3), rng.range(-0.2, 0.2));
 
@@ -240,5 +250,5 @@ export function omahaLayout(): OmahaLayout {
     ...[[26, 72], [32, 66], [38, 80], [44, 70], [50, 88], [56, 74], [62, 82], [68, 68], [46, 98], [60, 96], [76, 80], [84, 72]].map(([x, z]) => at(x!, z!, 'grass')),
     at(66, -98, 'oil', 2), at(-17, -151, 'oil', 2), at(3, 20, 'oil', 4),
   ];
-  return { placements, smoke, guns };
+  return { placements, smoke, guns, boat, gate };
 }

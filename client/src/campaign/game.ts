@@ -8,16 +8,20 @@ import './game.css';
 import * as THREE from 'three';
 import {
   Battery, Director, Squad, emptySave, parseSave, withCheckpoint, withCompleted,
-  type CampaignSave, type Checkpoint, type Difficulty, type DirectorEvent, type EnemyDef, type GunnerBrain, type Mission, type Vec3,
+  type CampaignSave, type Checkpoint, type Difficulty, type BotBrain, type DirectorEvent, type EnemyDef, type GunnerBrain, type MatePost, type Mission, type Vec3,
 } from '@uf/shared';
 import { asset } from '../asset';
 import { PLAYER_ID, type Battle } from '../game/battle';
 import type { WeaponController } from '../weapons/controller';
 import copione from './copione.json';
+import { Closing, Landing, type Scene, type Stagecraft } from './scenes';
 
 const KEY = 'uf.campagna';
 const LINES = new Map(copione.map((b) => [b.id, b]));
 const NAMES: Record<string, string> = { brandt: 'Brandt', ferrara: 'Ferrara', carter: 'Carter', whitlock: 'Whitlock', doyle: 'Doyle', tom: 'Tom', capitano: 'Capitano Marsh' };
+
+/** numeri dei soldati che non sono né squadra né nemici */
+const EXTRA = 50, WOUNDED = 60, FALLEN = 70;
 
 export interface Placement {
   pos: Vec3;
@@ -31,6 +35,13 @@ export interface CampaignHost {
   difficulty(): Difficulty;
   playerName(): string;
   groundHeight(x: number, z: number): number;
+  stage: Stagecraft;
+  /** chiude il varco nel muro; ritorna la funzione che lo riapre (null se la mappa non ne ha) */
+  closeGate(): (() => void) | null;
+  /** punto in cui salta lo sbarramento */
+  gateAt(): Vec3;
+  /** Spazio tenuto premuto: si salta la scena */
+  skipping(): boolean;
   /** punto del mondo al centro dello schermo */
   lookedAt(): { x: number; z: number } | null;
   /** rimette in mano le armi date, cariche, e azzera i rifornimenti della mappa */
@@ -60,6 +71,7 @@ export class CampaignGame {
   kills = 0;
   time = 0;
   private squad: Squad | null = null;
+  private battery: Battery | null = null;
   private guns: { id: number; brain: GunnerBrain }[] = [];
   /** cadute di seguito nello stesso tratto: dopo tre, le mitragliatrici rallentano */
   private falls = { stage: -1, count: 0 };
@@ -68,6 +80,16 @@ export class CampaignGame {
   private wasDown = false;
   private hadAim = false;
   private tipIn = 0;
+  private scene: Scene | null = null;
+  private sceneDone: () => void = () => undefined;
+  private skip = 0;
+  /** riapre il varco (null = già aperto) */
+  private openGate: (() => void) | null = null;
+  private used = false;
+  /** la caduta decisa dalla storia: a che punto è */
+  private loss: { phase: 'wait' | 'count' | 'burst' | 'after'; t: number; shots: number } | null = null;
+  private extras: { brain: BotBrain; path: [number, number][]; wait: number; id: number }[] = [];
+  private ending = false;
 
   constructor(parent: HTMLElement, private readonly host: CampaignHost) {
     this.el.className = 'cg';
@@ -75,6 +97,10 @@ export class CampaignGame {
     this.el.innerHTML = `
       <div class="cg-goal" role="status"><small>Obiettivo</small><b></b><span></span><i><u></u></i></div>
       <div class="cg-mark"><i></i><span></span></div>
+      <div class="cg-under"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="cg-black"></div>
+      <p class="cg-caption"></p>
+      <div class="cg-skip"><i class="kbd">Spazio</i><span>tieni premuto per saltare</span><u></u></div>
       <div class="cg-toast" role="status"></div>
       <div class="cg-order"><i class="kbd">F</i><span></span></div>
       <div class="cg-down" role="status"><b>Sei a terra</b><span>Whitlock sta arrivando, non muoverti</span></div>
@@ -112,8 +138,10 @@ export class CampaignGame {
 
   checkpointFor(m: Mission): (Checkpoint & { name: string }) | null {
     const c = this.save.checkpoint;
-    const stage = c?.mission === m.id ? m.stages[c.stage] : undefined;
-    return c && stage ? { ...c, name: stage.checkpoint ?? stage.objective } : null;
+    if (c?.mission !== m.id) return null;
+    // i salvataggi vecchi hanno solo il numero del tratto: se la missione è cambiata potrebbe essere un altro
+    const index = m.stages.findIndex((s) => s.id === c.id), stage = m.stages[index];
+    return stage?.checkpoint ? { ...c, stage: index, name: stage.checkpoint } : null;
   }
 
   completed(m: Mission): { kills: number; time: number } | null {
@@ -135,13 +163,18 @@ export class CampaignGame {
     this.mission = mission;
     this.from = resume ? this.checkpointFor(mission) : null;
     if (!resume && this.save.checkpoint?.mission === mission.id) this.store({ ...this.save, checkpoint: null });
-    return this.begin();
+    return this.begin(true);
   }
 
-  private async begin(): Promise<boolean> {
+  private async begin(first = false): Promise<boolean> {
     const { battle, weapons } = this.host;
     const m = this.mission!, from = this.from, run = ++this.run;
     this.director = null;
+    this.leaveScene();
+    this.openGate?.();
+    this.openGate = null;
+    this.loss = null;
+    this.ending = false;
     this.groups.clear();
     this.arriving = [];
     this.silence();
@@ -162,9 +195,66 @@ export class CampaignGame {
     this.el.hidden = false;
     this.el.className = 'cg';
     this.enlist(m, stage.start, from?.stage ?? 0);
-    this.director = new Director(m, from?.stage ?? 0);
-    this.handle(this.director.begin());
+    const index = from?.stage ?? 0, d = new Director(m, index);
+    this.director = d;
+    if (m.blast && m.stages.findIndex((s) => s.id === m.blast) > index) this.openGate = this.host.closeGate();
+    const go = () => this.handle(d.begin());
+    // lo sbarco si vede una volta: chi cade in acqua riparte subito dall'acqua
+    if (first && !from && m.landing) {
+      const crew = [...(m.squad ?? []).map((x) => x.id), ...this.extras.map((x) => x.id)];
+      const seats = crew.map((id) => ({ id, pos: { ...battle.match!.get(id)!.move.pos } }));
+      this.play(new Landing(this.host.stage, crew, m.landing.lines, place.pos), () => {
+        for (const s of seats) battle.pose(s.id, s.pos, stage.start.yaw);
+        battle.showPoses();
+        go();
+      });
+    } else go();
     return true;
+  }
+
+  // ------------------------------------------------------------ scene
+
+  private play(scene: Scene, done: () => void): void {
+    this.scene = scene;
+    this.sceneDone = done;
+    this.skip = 0;
+    this.host.battle.showNames(false);
+    this.el.classList.add('scene');
+  }
+
+  private leaveScene(): void {
+    if (this.scene) this.host.battle.showNames(true);
+    this.scene?.end();
+    this.scene = null;
+    this.el.classList.remove('scene');
+  }
+
+  /** Una scena è in corso: la partita è ferma e chi gioca non si muove. */
+  get inScene(): boolean {
+    return this.scene !== null;
+  }
+
+  /** con le lettere torna la musica della sala d'attesa */
+  get music(): boolean {
+    return this.scene instanceof Closing || this.el.classList.contains('ended');
+  }
+
+  /** Un passo della scena, al posto di quello della partita. */
+  sceneStep(dt: number): void {
+    const s = this.scene;
+    if (!s) return;
+    this.skip = this.host.skipping() ? this.skip + dt : 0;
+    const over = s.step(dt, !this.queue.length && !this.talking) || this.skip > 0.9;
+    this.say(s.lines.splice(0));
+    if (!over) return;
+    if (this.skip > 0.9) this.silence();
+    this.leaveScene();
+    this.sceneDone();
+  }
+
+  /** La scena mette la telecamera dove vuole. */
+  direct(camera: THREE.PerspectiveCamera): void {
+    this.scene?.camera(camera);
   }
 
   /** Compagni attorno a chi gioca, mitragliatrici al loro posto. */
@@ -178,18 +268,29 @@ export class CampaignGame {
     const taken = new Set(m.stages.slice(0, index).map((s) => (s.goal.type === 'eliminate' ? s.goal.group : '')));
     const ease = this.falls.stage === index && this.falls.count >= 3 ? 1.5 : 1;
     const battery = new Battery(this.host.difficulty(), PLAYER_ID, m.ghosts ?? [], ease);
+    this.battery = battery;
     for (const g of m.guns ?? []) {
       if (taken.has(g.group)) continue;
       const gun = b.addGun(g, battery);
       this.guns.push(gun);
       this.groups.set(g.group, [...(this.groups.get(g.group) ?? []), gun.id]);
     }
+    // chi è già caduto, il ferito di Whitlock, e gli altri della compagnia che attraversano con noi
+    m.fallen?.forEach((f, i) => b.addFallen(FALLEN + i, f));
+    const carry = m.stages.findIndex((s) => s.goal.type === 'carry'), goal = m.stages[carry]?.goal;
+    if (goal?.type === 'carry') b.addFallen(WOUNDED, { ...(index > carry ? goal.to : goal.from), yaw: 0.4 }, true);
+    this.extras = index > 1 ? [] : (m.extras ?? []).map((x, i) => {
+      const id = EXTRA + i;
+      return { id, brain: b.addExtra(id, { x: x.x, z: x.z, yaw: start.yaw }, ['uf_vire', 'uf_orne']), path: [...x.path], wait: x.wait };
+    });
     if (!m.squad) return;
+    const lost = m.loss && m.stages.findIndex((s) => s.id === m.loss!.stage) < index ? m.loss.mate : -1;
     this.squad = new Squad(b.match!, b.grid, b.covers(m.guns ?? []), PLAYER_ID);
     const sn = Math.sin(start.yaw), cs = Math.cos(start.yaw);
     m.squad.forEach((d, i) => {
       // due file dietro e ai lati
       const side = (i % 2 ? 1 : -1) * (2 + Math.floor(i / 2) * 1.7), back = 1.5 + (i % 3);
+      if (d.id === lost) return;
       const brain = b.addMate(d, { x: start.x + cs * side + sn * back, z: start.z - sn * side + cs * back, yaw: start.yaw });
       this.squad!.add(d.id, brain, d.medic);
     });
@@ -226,7 +327,8 @@ export class CampaignGame {
     const enemies = m.soldiers.filter((s) => s.team === 2);
     const danger = enemies.some((s) => s.firedAt > m.time - 4);
     const g = d.stage.goal;
-    const prey = g.type === 'eliminate' ? enemies.find((s) => s.alive && this.groups.get(g.group)?.includes(s.id))?.move.pos : g.area;
+    const area = d.target;
+    const prey = g.type === 'eliminate' ? enemies.find((s) => s.alive && this.groups.get(g.group)?.includes(s.id))?.move.pos : area;
     this.squad?.step(dt, prey ?? null, danger);
     // quando chi ti puntava si ferma a ricaricare, Brandt lo dice
     const aimed = this.guns.some((k) => k.brain.target === PLAYER_ID && k.brain.phase === 'beat');
@@ -238,7 +340,89 @@ export class CampaignGame {
     this.hadAim = aimed;
   }
 
+  /** Gli altri della compagnia: da un riparo all'altro, finché ci riescono. */
+  private company(dt: number): void {
+    const m = this.host.battle.match!;
+    for (const x of this.extras) {
+      const s = m.get(x.id);
+      if (!s?.alive || !x.path.length) continue;
+      const post = x.brain.post;
+      if (post && Math.hypot(post.x - s.move.pos.x, post.z - s.move.pos.z) > 2) continue;
+      x.wait -= dt;
+      if (x.wait > 0) continue;
+      const [px, pz] = x.path.shift()!;
+      x.brain.post = { x: px, z: pz, yaw: Math.PI, crouch: true };
+      x.wait = 5 + Math.random() * 6;
+    }
+  }
+
+  /** Tasto E. */
+  use(): void {
+    this.used = true;
+  }
+
+  /** Sta trascinando il ferito: cammina piano e non spara. */
+  get carrying(): boolean {
+    return this.director?.carrying ?? false;
+  }
+
+  /** Il ferito segue chi lo porta. */
+  private drag(pos: { x: number; z: number }, yaw: number): void {
+    const x = pos.x - Math.sin(yaw) * 1.15, z = pos.z - Math.cos(yaw) * 1.15;
+    this.host.battle.pose(WOUNDED, { x, y: this.host.groundHeight(x, z) + 0.02, z }, yaw + Math.PI);
+  }
+
+  /** Colpi verso il bordo: chi spara dalle postazioni abbassa la testa. */
+  fired(camera: THREE.Camera): void {
+    const d = this.director, m = this.host.battle.match;
+    if (!d || !m || this.scene || d.stage.goal.type === 'reach') return;
+    const dir = camera.getWorldDirection(new THREE.Vector3()), to = new THREE.Vector3();
+    for (const g of this.guns) {
+      const s = m.get(g.id);
+      if (!s?.alive) continue;
+      to.set(s.move.pos.x, s.move.pos.y + 1.2, s.move.pos.z).sub(camera.position).normalize();
+      if (dir.angleTo(to) < 0.06) g.brain.suppress(2.5);
+    }
+  }
+
+  /** La caduta di un compagno, un passo: aspetta, conta, la raffica, poi gli altri. */
+  private fallOf(dt: number): void {
+    const L = this.loss, def = this.mission?.loss, m = this.host.battle.match!;
+    if (!L || !def) return;
+    const s = m.get(def.mate);
+    if (!s) return;
+    L.t += dt;
+    const silent = !this.queue.length && !this.talking;
+    if (L.phase === 'wait') {
+      const there = Math.hypot(s.move.pos.x - def.from.x, s.move.pos.z - def.from.z) < 3;
+      if (!((there && silent) || L.t > 9)) return;
+      this.squad?.pins.set(def.mate, def.to);
+      this.say([def.line]);
+      this.loss = { phase: 'count', t: 0, shots: 0 };
+    } else if (L.phase === 'count') {
+      if (L.t < 1 || !silent) return;
+      this.loss = { phase: 'burst', t: 0, shots: 0 };
+    } else if (L.phase === 'burst') {
+      const gun = (this.groups.get(def.gun) ?? []).find((id) => m.get(id)?.alive);
+      while (L.shots < Math.min(10, L.t / 0.075)) {
+        if (gun !== undefined) this.host.battle.burst(gun, s.move.pos, L.shots < 3 ? 2.5 : 0.8);
+        if (++L.shots === 6) {
+          s.sturdy = s.down = false;
+          s.armor = 1;
+          m.damage(s.id, 999, gun ?? -1, 'torso', { x: s.move.pos.x, y: s.move.pos.y + 1.1, z: s.move.pos.z });
+        }
+      }
+      if (L.t > 2.2) {
+        this.say(def.after);
+        this.loss = null;
+      }
+    }
+  }
+
   stop(): void {
+    this.leaveScene();
+    this.openGate?.();
+    this.openGate = null;
     this.run++;
     this.director = null;
     this.restartIn = -1;
@@ -263,7 +447,7 @@ export class CampaignGame {
   }
 
   /** Un passo di simulazione (dopo quello della partita). */
-  step(dt: number, pos: { x: number; z: number }): void {
+  step(dt: number, pos: Vec3, yaw: number): void {
     const d = this.director;
     if (!d) return;
     if (this.restartIn >= 0) {
@@ -271,13 +455,41 @@ export class CampaignGame {
       if (this.restartIn < 0) void this.begin();
       return;
     }
-    if (d.done) return;
+    if (d.done) {
+      // finite le ultime battute si passa alla lettera
+      if (!this.ending || this.queue.length || this.talking) return;
+      this.ending = false;
+      const c = this.mission!.closing;
+      if (c) this.play(new Closing(c), () => this.finish());
+      else this.finish();
+      return;
+    }
     this.time += dt;
     this.team(dt, pos);
+    this.company(dt);
+    this.fallOf(dt);
+    if (d.carrying) this.drag(pos, yaw);
     for (const a of this.arriving) a.left -= dt;
     for (const a of this.arriving.filter((x) => x.left <= 0)) this.enemy(a.def);
     this.arriving = this.arriving.filter((a) => a.left > 0);
-    this.handle(d.step(dt, { pos, alive: (g) => this.alive(g) }));
+    const me = this.host.battle.player;
+    this.handle(d.step(dt, { pos, alive: (g) => this.alive(g), use: this.used && !me?.down }));
+    this.used = false;
+  }
+
+  private finish(): void {
+    this.el.classList.add('ended');
+    this.host.finished();
+  }
+
+  /** Salta lo sbarramento. */
+  private explode(): void {
+    const { fx, sfx, shake } = this.host.stage, at = this.host.gateAt();
+    this.openGate?.();
+    this.openGate = null;
+    for (const [dx, size] of [[0, 1.5], [-1.4, 0.9], [1.5, 0.9]] as const) fx.blast(new THREE.Vector3(at.x + dx, at.y, at.z), size, 0x6d6152);
+    sfx.blast(at, 1);
+    shake(1);
   }
 
   private enemy(def: EnemyDef): void {
@@ -291,6 +503,7 @@ export class CampaignGame {
         this.from = {
           mission: this.mission!.id,
           stage: e.index,
+          id: this.mission!.stages[e.index]!.id,
           difficulty: this.host.difficulty(),
           weapons: this.host.weapons.slots.map((s) => ({ id: s.def.id, ammo: s.ammo, reserve: s.reserve })),
           kills: this.kills,
@@ -304,7 +517,21 @@ export class CampaignGame {
           else this.enemy(def);
         }
         this.q('.cg-goal b').textContent = e.stage.objective;
+        if (this.openGate && e.stage.id === this.mission!.blast) this.explode();
+        if (e.stage.id === this.mission!.loss?.stage) this.loss = { phase: 'wait', t: 0, shots: 0 };
+        // sotto il muro si è quasi al coperto: ci spara una postazione alla volta
+        if (this.battery) this.battery.limit = e.stage.limitZ === undefined ? Infinity : 1;
+        if (this.squad) {
+          this.squad.limitZ = e.stage.limitZ ?? Infinity;
+          this.squad.pins.clear();
+          const L = this.mission!.loss;
+          if (this.loss && L) this.squad.pins.set(L.mate, L.from);
+        }
+        this.post(e.stage.posts);
         this.say(e.stage.lines ?? []);
+      } else if (e.type === 'cue') {
+        this.say(e.cue.lines ?? []);
+        this.post(e.cue.posts);
       } else {
         const r = { kills: this.kills, time: Math.round(this.time) };
         this.store(withCompleted(this.save, this.mission!.id, r));
@@ -313,10 +540,13 @@ export class CampaignGame {
         this.q('.cg-end > b').textContent = this.mission!.title;
         this.q('.cg-k').textContent = String(r.kills);
         this.q('.cg-t').textContent = `${Math.floor(r.time / 60)}:${String(r.time % 60).padStart(2, '0')}`;
-        this.el.classList.add('ended');
-        this.host.finished();
+        this.ending = true;
       }
     }
+  }
+
+  private post(list: readonly MatePost[] = []): void {
+    for (const p of list) this.squad?.pins.set(p.id, { x: p.x, z: p.z });
   }
 
   // ------------------------------------------------------------ voci e interfaccia
@@ -336,10 +566,14 @@ export class CampaignGame {
     this.voice.pause();
   }
 
+  /** Qualcuno sta parlando (o si sta ancora leggendo il sottotitolo). */
+  private get talking(): boolean {
+    return this.lineLeft > 0 || (!this.voice.paused && !this.voice.ended);
+  }
+
   private speak(dt: number): void {
-    const playing = !this.voice.paused && !this.voice.ended;
     this.lineLeft -= dt;
-    if (this.lineLeft > 0 || playing) return;
+    if (this.talking) return;
     const id = this.queue.shift();
     this.q('.cg-line').classList.toggle('on', id !== undefined);
     if (!id) return;
@@ -363,9 +597,18 @@ export class CampaignGame {
     const d = this.director;
     if (!d || this.el.hidden) return;
     this.speak(dt);
+    const s = this.scene;
+    if (s) {
+      this.q('.cg-black').style.opacity = String(s.black);
+      this.q('.cg-under').style.opacity = String(s.under);
+      const cap = this.q('.cg-caption');
+      if (cap.textContent !== s.caption) cap.textContent = s.caption;
+      cap.classList.toggle('on', s.caption !== '' && s.black < 0.5);
+      this.q('.cg-skip u').style.transform = `scaleX(${Math.min(1, this.skip / 0.9)})`;
+    }
     this.toastLeft -= dt;
     this.q('.cg-toast').classList.toggle('on', this.toastLeft > 0);
-    if (d.done) return;
+    if (d.done || s) return;
     const order = this.q('.cg-order');
     order.hidden = !this.squad;
     const said = this.squad?.order.type === 'go' ? 'Squadra: con me' : 'Squadra: avanti lì';
@@ -383,14 +626,15 @@ export class CampaignGame {
       const last = n === 1 ? this.groups.get(g.group)?.map((id) => this.host.battle.match?.get(id)).find((s) => s?.alive) : undefined;
       if (last) at = { x: last.move.pos.x, y: last.move.pos.y + 2.1, z: last.move.pos.z };
     } else {
-      const a = g.area;
+      const a = d.target!;
       const dist = Math.max(0, Math.hypot(camera.position.x - a.x, camera.position.z - a.z) - a.r);
       at = dist > 0 ? { x: a.x, y: this.host.groundHeight(a.x, a.z) + 1.7, z: a.z } : null;
       if (g.type === 'hold') {
         const left = Math.ceil(g.seconds - d.held);
         detail = dist > 0 ? 'torna in posizione' : `ancora ${left} s`;
         this.q('.cg-goal u').style.transform = `scaleX(${Math.min(1, d.held / g.seconds)})`;
-      } else detail = `${Math.ceil(dist)} m`;
+      } else if (g.type === 'carry' && !d.carrying && dist <= 0) detail = 'premi E per prenderlo per le spalle';
+      else detail = `${Math.ceil(dist)} m`;
     }
     const span = this.q('.cg-goal > span');
     if (span.textContent !== detail) span.textContent = detail;

@@ -11,6 +11,8 @@ export interface Checkpoint {
   mission: string;
   /** indice del tratto da cui ripartire */
   stage: number;
+  /** nome del tratto: se la missione cambia, un vecchio salvataggio non riparte dal punto sbagliato */
+  id?: string;
   difficulty: Difficulty;
   weapons: { id: string; ammo: number; reserve: number }[];
   kills: number;
