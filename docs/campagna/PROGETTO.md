@@ -37,6 +37,10 @@ In partita i compagni possono cadere, e Whitlock li rialza. Muoiono davvero solo
 - **Brandt** nella missione 4: da lì il capo è Ferrara;
 - **Ferrara** resta ferito nella missione 5 e viene portato via. A Saint-Lô arrivano Tom, Carter e Whitlock.
 
+### Il capitano
+Prima di ogni missione il capitano **Henry Marsh** (inventato) spiega il piano davanti al tavolo di guerra.
+Il copione suo e di Tom, per tutte e sei le missioni, è in [COPIONE.md](COPIONE.md).
+
 ### Le sei missioni
 | # | Titolo | Fatti veri | Cosa fa la squadra | Mappa |
 |---|---|---|---|---|
@@ -220,8 +224,8 @@ Dopo ogni passo: si prova, si salva su GitHub e si aspetta l'ok.
 Nomi e caratteri della squadra; Doyle che muore nella missione 1; un solo comando per la squadra;
 salvataggio sul singolo PC, senza account; missione 3 spostata su Pointe du Hoc.
 
-**Ancora aperto:** chi dà la voce. Finché non si decide ci sono i sottotitoli. La lettura automatica del browser è esclusa:
-suona finta, come i vecchi spari.
+**Voci:** due voci diverse, capitano e Tom, più quelle della squadra. Come si fanno è in fondo a [COPIONE.md](COPIONE.md).
+La lettura automatica del browser è esclusa: suona finta, come i vecchi spari.
 
 ## Fonti
 1. *Omaha Beachhead*, storico ufficiale dell'esercito americano: [l'assalto](https://ibiblio.org/hyperwar/USA/USA-A-Omaha/USA-A-Omaha-3.html), [la salita](https://ibiblio.org/hyperwar/USA/USA-A-Omaha/USA-A-Omaha-4.html), [Vierville](https://ibiblio.org/hyperwar/USA/USA-A-Omaha/USA-A-Omaha-5.html), [7-8 giugno](https://ibiblio.org/hyperwar/USA/USA-A-Omaha/USA-A-Omaha-6.html), [Isigny](https://ibiblio.org/hyperwar/USA/USA-A-Omaha/USA-A-Omaha-7.html), [il fiume Elle](https://ibiblio.org/hyperwar/USA/USA-A-Omaha/USA-A-Omaha-8.html)
