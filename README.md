@@ -3,6 +3,10 @@
 FPS 3D nel browser ambientato in un borgo italiano del 1944.
 Stack: TypeScript, Vite, Three.js, Rapier (fisica), Node.js.
 
+**Gioca online:** https://gpingitoredev.github.io/ultimo-fronte/
+
+Codice aperto con licenza [MIT](LICENSE); autori e licenze di modelli e suoni sono in [CREDITS.md](CREDITS.md).
+
 ## Requisiti
 - Node.js 20 o superiore (sviluppato con Node 25)
 - pnpm (`npm install -g pnpm`)
