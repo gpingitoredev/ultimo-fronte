@@ -38,6 +38,7 @@ import { Targets } from './game/targets';
 import { Input } from './input';
 import { buildBorgoMeshes } from './render/borgo';
 import { createEnvironment, type Environment } from './render/environment';
+import { Surf } from './render/surf';
 import { Particles } from './render/particles';
 import { PostFX } from './render/post';
 import { buildMapMeshes, createRenderer, createScene } from './render/scene';
@@ -110,6 +111,7 @@ async function main(): Promise<void> {
   let scene: THREE.Scene;
   let env: Environment | null = null;
   let particles: Particles | null = null;
+  let surf: Surf | null = null;
   if (useTestMap) {
     scene = createScene();
     scene.add(buildMapMeshes(map));
@@ -120,6 +122,10 @@ async function main(): Promise<void> {
     env = await createEnvironment(scene, renderer, mapId === 'normandia' ? Math.PI / 2 : 0);
     loading(0.45, 'Edifici, difese e terreno');
     scene.add(await buildBorgoMeshes(map, renderer));
+    if (map.terrain?.seaLevel !== undefined) {
+      surf = new Surf(map.terrain);
+      scene.add(surf.mesh);
+    }
     particles = new Particles(scene, map.smoke ?? []);
   }
   scene.add(camera);
@@ -156,6 +162,10 @@ async function main(): Promise<void> {
   await weapons.init();
   effects.onShellLand = () => sfx.shellDrop();
   const footsteps = new Footsteps();
+  if (surf) {
+    const sea = surf;
+    footsteps.onSplash = (x, z, intensity) => sea.splash(x, z, intensity);
+  }
   // cambiando arma in armeria nella sala d'attesa LAN, il server deve saperlo
   let onEquip = (_ids: string[]) => {};
   const arsenal = new Arsenal(hudRoot, (id) => {
@@ -164,7 +174,7 @@ async function main(): Promise<void> {
   }, () => weapons.ids);
 
   // --- colore delle maniche e soldato della lobby secondo la fazione
-  const SLEEVES: Record<Faction, number> = { us: 0x5f5a3d, de: 0x4d5345, ru: 0x7b7049 };
+  const SLEEVES: Record<Faction, number> = { us: 0x696446, de: 0x414f4b, ru: 0x7e6c45 };
   const lobby = new Lobby();
   lobby.setEnvironment(scene.environment);
   const setFaction = (f: Faction) => {
@@ -664,6 +674,7 @@ async function main(): Promise<void> {
 
     env?.update(camera.position);
     particles?.update(dt, camera.position);
+    surf?.update(dt);
     targets.update(dt);
     if (mode === 'lan' && net.inMatch) {
       battle.externalFrame(dt, alpha, net.soldiers, net.zone.current);
@@ -694,10 +705,11 @@ async function main(): Promise<void> {
     effects.update(dt, camera);
     post.render();
 
-    music.setMood(gameState === 'menu' ? 'lobby' : 'battle');
+    // musica solo nei menu e nella sala d'attesa: in partita si devono sentire passi e spari
+    music.setMood(gameState === 'menu' ? 'lobby' : 'none');
     music.update(dt);
     // la risacca si sente vicino alla spiaggia
-    sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, (state.pos.z - 10) / 45)) : 0;
+    sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, (camera.position.z - 19) / 39)) : 0;
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
     gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
     gameHud.setPrompt(gameState === 'playing' && !input.locked && !arsenal.isOpen && alive);
