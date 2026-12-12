@@ -9,6 +9,8 @@
 | [Vite](https://vite.dev), [Vitest](https://vitest.dev), [TypeScript](https://www.typescriptlang.org) | sviluppo e test | MIT / Apache-2.0 |
 
 ## Asset
+Immagini della presentazione (`docs/immagini/`): catture del gioco e render di Blender, originali del progetto.
+
 | Asset | Fonte | Licenza |
 |---|---|---|
 | Soldati americano, tedesco e sovietico, elmetti, animazioni | creati con gli script in `tools/blender/` | originali del progetto |

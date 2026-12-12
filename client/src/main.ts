@@ -615,7 +615,7 @@ async function main(): Promise<void> {
       menu.setTileImages({
         poligono: capture([-14, 3.5, 60], [2, 7, 18]),
         br: capture([48, 34, 4], [0, 6, -34]),
-        lan: capture([-38, 9, 8], [-4, 6, -40]),
+        lan: capture([-30, 12, 30], [0, 6, -20]),
         storia: capture([4, 2.5, 86], [-4, 2, 50]),
       });
     }, 1500);
@@ -880,6 +880,7 @@ async function main(): Promise<void> {
     particles?.update(dt, camera.position);
     surf?.update(dt);
     targets.update(dt);
+    battle.eye.copy(camera.position);
     if (mode === 'lan' && net.inMatch) {
       battle.externalFrame(dt, alpha, net.soldiers, net.zone.current);
       const z = net.zone;

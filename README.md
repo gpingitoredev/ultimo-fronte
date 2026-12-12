@@ -1,170 +1,249 @@
-# Ultimo Fronte
+<a href="https://gpingitoredev.github.io/ultimo-fronte/"><img src="docs/immagini/copertina.jpg" alt="Ultimo Fronte. Soldati americani avanzano sulla spiaggia tra ostacoli, un carro armato e un’esplosione. Un progetto di Giuseppe Pingitore." width="100%"></a>
 
-FPS 3D nel browser ambientato in un borgo italiano del 1944.
-Stack: TypeScript, Vite, Three.js, Rapier (fisica), Node.js.
+<div align="center">
 
-**Gioca online:** https://gpingitoredev.github.io/ultimo-fronte/
+### [▶ GIOCA ADESSO, NEL BROWSER](https://gpingitoredev.github.io/ultimo-fronte/)
 
-Codice aperto con licenza [MIT](LICENSE); autori e licenze di modelli e suoni sono in [CREDITS.md](CREDITS.md).
+Niente da installare. Niente account. Servono un computer, una tastiera e un mouse.
 
-## Requisiti
-- Node.js 20 o superiore (sviluppato con Node 25)
-- pnpm (`npm install -g pnpm`)
+[![Licenza MIT](https://img.shields.io/badge/licenza-MIT-ffc253?style=flat-square&labelColor=0a151d)](LICENSE)
+![TypeScript](https://img.shields.io/badge/TypeScript-0a151d?style=flat-square&logo=typescript)
+![Three.js](https://img.shields.io/badge/Three.js-0a151d?style=flat-square&logo=threedotjs)
+![Blender](https://img.shields.io/badge/Blender-0a151d?style=flat-square&logo=blender)
+![Node.js](https://img.shields.io/badge/Node.js-0a151d?style=flat-square&logo=nodedotjs)
 
-## Avvio
-```bash
-pnpm install
-pnpm dev          # apre il gioco su http://localhost:5173
-pnpm test         # test della logica di gioco
-pnpm typecheck    # controllo dei tipi
-```
+[La missione](#la-missione) · [Il gioco](#il-gioco) · [I modelli 3D](#i-modelli-3d) · [Come l’abbiamo fatto](#come-labbiamo-fatto) · [Crea il tuo](#crea-il-tuo-gioco) · [Tecnica](#sotto-il-cofano)
 
-## Struttura
-| Cartella | Contenuto |
+</div>
+
+<a id="la-missione"></a>
+<img src="docs/immagini/b_missione.jpg" alt="La missione" width="100%">
+
+> ## «Dare a tutti la possibilità di sviluppare un videogioco.»
+> **Giuseppe Pingitore**
+
+Fino a ieri, per fare uno sparatutto 3D servivano una squadra, anni di studio e tanti soldi.
+**Ultimo Fronte** è nato per dimostrare che oggi si può partire da un’idea, un computer e un’intelligenza artificiale con cui parlare.
+
+Qui non trovi solo un gioco. Trovi **tutto quello che serve per rifarlo a modo tuo**: il codice, i modelli 3D, gli script di Blender, i test e le istruzioni che guidano l’intelligenza artificiale passo dopo passo.
+
+- **Guardalo.** Ogni file è aperto e commentato in italiano.
+- **Smontalo.** Cambia un’arma, una mappa, una missione.
+- **Rifallo tuo.** La licenza del codice è MIT: puoi usarlo, modificarlo e anche venderlo.
+
+<a id="il-gioco"></a>
+<img src="docs/immagini/b_gioco.jpg" alt="Il gioco" width="100%">
+
+## 6 giugno 1944. La rampa si apre.
+
+<img src="docs/immagini/clip_sbarco.webp" alt="Animazione: la squadra in piedi nella barca, la rampa cade, si finisce sott’acqua" width="100%">
+
+Sei Tom, 29ª Divisione. Davanti a te ci sono la spiaggia di Omaha, cinque mitragliatrici e cinque compagni che contano su di te.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/immagini/clip_spiaggia.webp" alt="Corsa tra gli ostacoli sotto il fuoco" width="100%"><br><sub><b>Di riparo in riparo</b><br>Le mitragliatrici avvisano prima di colpire. Leggi il ritmo, poi corri.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/clip_varco.webp" alt="Il muro salta in aria" width="100%"><br><sub><b>Apri il varco</b><br>Copri il compagno che piazza la carica, poi attraversa.</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/immagini/gioco_mira.jpg" alt="Mira verso le postazioni dal muro" width="100%"><br><sub><b>Mira e rispondi</b><br>I segni rossi mostrano chi spara.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/gioco_trincea.jpg" alt="La trincea in cima alla scarpata" width="100%"><br><sub><b>Prendi la cima</b><br>Trincee, cartelli delle mine e poi silenzio.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/gioco_lettera.jpg" alt="La spiaggia vista dall’alto" width="100%"><br><sub><b>La lettera</b><br>Il finale, con i fatti veri di quel giorno.</sub></td>
+</tr>
+</table>
+
+
+### Quattro modi di giocare
+
+| | |
 |---|---|
-| `shared/` | Logica di gioco pura (movimento, mappe, collisioni Rapier). Usata dal client e, dalla tappa 7, dal server. Nessuna grafica. |
-| `shared/src/config/` | Parametri regolabili (es. `movement.ts`). |
-| `shared/test/` | Test con Vitest. |
-| `client/` | Grafica (Three.js), comandi, interfaccia. |
-| `server/` | Server di gioco (dalla tappa 7). |
-| `assets/` | Modelli, audio, texture. |
-| `tools/blender/` | Script Blender che generano i modelli 3D. |
-| `docs/previews/` | Anteprime renderizzate dei modelli. |
+| **Campagna** | Missione 1, *Dog Green*: sbarco, squadra che si muove con te, dialoghi recitati, checkpoint e salvataggio. Altre missioni in arrivo. |
+| **Battle royale** | Tu contro 11 bot in un villaggio normanno, con la zona che si stringe. Tre livelli di difficoltà. |
+| **Multiplayer LAN** | Fino a 12 persone sulla stessa rete, tutti contro tutti o a squadre. Si avvia dal proprio computer. |
+| **Poligono** | Tutta la mappa libera, per provare armi e movimenti. |
 
-## Modelli 3D (Blender)
-I soldati sono generati da script Python per Blender, in `tools/blender/`:
-```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_soldiers.py
-```
-Il comando crea `client/public/models/soldiers/{us,de,ru}.glb` (stesso scheletro e animazioni:
-idle, walk, run, strafe_l, strafe_r, crouch_idle, crouch_walk, jump, slide, shoot, reload, death)
-e le anteprime in `docs/previews/`. I modelli low-poly usano tre materiali e colori per vertice.
-In `tools/blender/soldier/`, `portrait.py` costruisce i volti, `headgear.py` gli elmetti, `tailored.py`
-le uniformi e i pesi delle articolazioni. Le animazioni conservano il rig a 19 ossa e la cinematica
-inversa delle gambe. La scena `tools/blender/Ultimo_Fronte_Personaggi.blend` contiene i tre
-personaggi e le 12 azioni condivise. Il comando rigenera i GLB dai sorgenti Python.
-Opzioni dopo `--`: `--static` (senza animazioni), `--no-export`, `--no-preview`.
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/immagini/clip_villaggio.webp" alt="Scontro tra le case del villaggio" width="100%"><br><sub><b>Battle royale</b><br>I bot vedono e sentono come te: non barano.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/gioco_menu.jpg" alt="Il menu del gioco" width="100%"><br><sub><b>Il menu</b><br>Anche l’interfaccia è fatta in casa.</sub></td>
+</tr>
+</table>
 
-Il kit del borgo (moduli di muri, tetti, solai, scale e oggetti, con texture e collisioni) e il cielo:
-```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_borgo_modules.py
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_sky.py
-```
-Creano `client/public/models/borgo/modules.glb`, `client/public/textures/*.png`,
-`shared/src/maps/borgo/modules.colliders.json` (collisioni semplici, separate dalla grafica),
-`client/public/env/sky.hdr` e le anteprime `docs/previews/borgo_*.png`, `sky.png`.
-Le misure del kit (cella 3 m, piano 3 m, finestre, porte…) sono in `shared/src/maps/borgo/kit.json`.
 
-Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:5173/viewer.html
+### Un mondo da esplorare
 
-## Mappe e grafica
-- Il gioco parte in **Normandia, giugno 1944** (150 x 150 m): spiaggia con ostacoli e mezzi da sbarco,
-  scogliera con bunker, trincee e filo spinato, villaggio normanno con chiesa, campi chiusi da siepi.
-  Pianta in `shared/src/maps/normandia/`.
-- **Dog Green** (missione 1 della campagna) su `?map=omaha&missione=dog_green`; pezzi e disposizione: `tools/blender/build_omaha.py`, `shared/src/maps/omaha/`.
-- Altre mappe: il borgo italiano su http://localhost:5173/?map=borgo, la mappa di prova su ?map=test.
-- Le piante sono generate da un seme fisso (sempre uguali): la stessa pianta serve a grafica e collisioni.
-- Qualità grafica nel pannello (F1 / P → Grafica): **basso** (niente occlusione ambientale e bloom),
-  **medio** (consigliato), **alto** (ombre e occlusione a piena risoluzione, per schede video potenti).
+<img src="docs/immagini/mappa_villaggio.jpg" alt="Il villaggio normanno visto dall’alto" width="100%">
 
-### Costa della Normandia
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/immagini/mappa_e.jpg" alt="La spiaggia con il pontile" width="100%"><br><sub><b>La costa</b><br></sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/mappa_g.jpg" alt="La chiesa e le case" width="100%"><br><sub><b>Il villaggio</b><br></sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/mappa_f.jpg" alt="La spiaggia al tramonto" width="100%"><br><sub><b>La sera</b><br></sub></td>
+</tr>
+</table>
 
-Il pontile è sulla spiaggia a ovest, a x = −51,4 m. La linea dell'acqua varia lungo la costa.
-Sui fondali bassi si procede a guado. La profondità ai piedi riduce la velocità, ferma le scivolate
-da 16 cm e fa rialzare il personaggio quando lo spazio lo consente. La simulazione a 60 Hz
-usa il livello medio del mare sia sul client sia sul server. Onde e schiuma sono effetti visivi.
 
-- `shared/src/maps/normandia/coast.ts` definisce posizioni e collisioni del kit.
-- `client/src/render/coast.ts` genera i modelli in Three.js. `surf.ts` disegna la superficie del mare.
-- `tools/blender/Normandia_Costa.blend` contiene una copia modificabile dei nuovi elementi
-  e la battigia in posa statica. Le modifiche in Blender non si trasferiscono automaticamente al gioco.
+<a id="i-modelli-3d"></a>
+<img src="docs/immagini/b_modelli.jpg" alt="I modelli 3D" width="100%">
 
-## Comandi di gioco
-W A S D muoversi · Spazio salto (tenuto: bunny hop) · Shift o C accovacciarsi / scivolata ·
-scivolata + Spazio slide-hop · tasto sinistro sparare · tasto destro mirare · R ricaricare ·
-1 / 2, rotellina o Q cambiare arma · B arsenale (40 armi) · F1 o P pannello parametri ·
-K torna al punto di partenza · Esc libera il mouse.
+## Costruiti uno per uno
 
-## Armi
-- Tutti i valori (danno, cadenza, rinculo, dispersione, ricarica, gittata, zoom…) sono in
-  `shared/src/config/weapons.ts`. I modelli si rigenerano con
-  `Blender -b --factory-startup -P tools/blender/build_weapons.py` (cerca i .blend in `~/Downloads/Blends`).
-- Mirando, il mirino dell'arma cade esattamente al centro dello schermo; lo zoom è quello
-  dell'arma e la sensibilità del mouse si riduce in proporzione (impostazione "sensibilità mirando").
-- Suoni: i campioni in `assets/audio/sfx/` (spari, armamento, passi) vengono uniti a strati sintetizzati
-  (botto, eco) per ogni tipo d'arma; se mancano, il gioco usa solo la sintesi. In sottofondo: spari e
-  mitragliatrici lontane, artiglieria, vento e risacca. Vedi `assets/audio/README.md`.
+<img src="docs/immagini/modelli.jpg" alt="Dodici modelli del gioco: carro, mezzo da sbarco, casamatta, villa, postazione, ostacoli, bunker, autocarro, relitto, sacchi, melo" width="100%">
 
-I parametri modificati dal pannello restano salvati nel browser; il pulsante
-"copia parametri movimento" li copia come JSON da incollare in `shared/src/config/movement.ts`.
+<img src="docs/immagini/armi.jpg" alt="Le dieci armi della Serie 44" width="100%">
 
-## Battle royale
+<img src="docs/immagini/soldati.jpg" alt="I tre soldati: americano, tedesco e sovietico" width="100%">
 
-Dal menu: scheda **Battle royale**, con la difficoltà scelta sulla scheda (Recluta, Veterano, Eroe).
-12 soldati tutti contro tutti, l'ultimo in piedi vince; la zona si restringe in 5 fasi (circa 3 minuti)
-e fuori si perde vita, sempre più in fretta.
+<img src="docs/immagini/mirini.jpg" alt="I cinque tipi di mirino" width="100%">
 
-La logica è tutta in `shared/src/br/` (girerà uguale sul server):
+> Tutto quello che vedi in queste tavole è originale. Nel gioco trovi anche un secondo arsenale di **40 armi di [Quaternius](https://quaternius.com)**, libere (CC0). Chi ha fatto cosa è scritto in [CREDITS.md](CREDITS.md).
 
-- `zone.ts`: la zona, deterministica dato il seme;
-- `navgrid.ts`: griglia di navigazione (celle da 2 m ricavate dalla fisica della mappa, A* e percorsi "tirati");
-- `bot.ts`: il cervello dei bot. Usano gli stessi comandi del giocatore e non barano: vedono solo chi è in
-  linea di vista e nel campo visivo, impiegano tempo a notare chi è lontano o fermo, reagiscono con un
-  ritardo, la mira parte imprecisa e migliora, compensano il rinculo solo in parte;
-- `match.ts`: soldati, armi, proiettili, danni, eliminazioni, classifica, punti di partenza nascosti.
+<a id="come-labbiamo-fatto"></a>
+<img src="docs/immagini/b_lavoro.jpg" alt="Come l’abbiamo fatto" width="100%">
 
-Nel client: `game/battle.ts` (eventi → effetti, suoni, registro), `game/botView.ts` (bot animati),
-`game/zoneView.ts` (muro della zona), `ui/results.ts` (fine partita).
+## Dall’argilla al campo di battaglia
 
-## Multiplayer LAN
+<img src="docs/immagini/processo.jpg" alt="Gli stessi modelli come forma grezza, rete di poligoni, colore e nel gioco" width="100%">
 
-Sul PC che ospita, dalla cartella del progetto:
+### Dentro Blender
+
+I soldati, la mappa e gli oggetti nascono da **script Python**: si cambia un numero, si rilancia e il modello è aggiornato. Questi sono i file del progetto, aperti in Blender.
+
+<img src="docs/immagini/blender_edit.jpg" alt="Blender in modifica: la rete di poligoni dei soldati" width="100%">
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/immagini/blender_personaggi.jpg" alt="I tre soldati in Blender" width="100%"><br><sub><b>I personaggi</b><br>Tre uniformi sullo stesso scheletro di 19 ossa.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/blender_armi.jpg" alt="La tavola delle armi in Blender" width="100%"><br><sub><b>La Serie 44</b><br>Dieci armi di fantasia in un solo file.</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/immagini/blender_arma_edit.jpg" alt="La carabina Bocage in modifica" width="100%"><br><sub><b>La rete della Bocage</b><br>Pochi poligoni, messi dove si vedono.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/blender_costa.jpg" alt="La costa con il faro in Blender" width="100%"><br><sub><b>La costa</b><br>Pontile, scogli, faro e battigia.</sub></td>
+</tr>
+</table>
+
+
+### Dentro il gioco
+
+<img src="docs/immagini/gioco_armeria.jpg" alt="L’armeria del gioco" width="100%">
+
+| Il lavoro che c’è dietro | |
+|---|---|
+| **Circa 20.000** | righe di TypeScript tra gioco, server e test |
+| **Circa 5.700** | righe di Python che generano i modelli in Blender |
+| **108** | test automatici su regole, mappe, armi e missioni |
+| **3** | mappe: Normandia, Dog Green e un borgo italiano |
+| **12** | animazioni condivise dai soldati |
+| **35** | battute recitate, con voci sintetiche di personaggi inventati |
+
+<a id="crea-il-tuo-gioco"></a>
+<img src="docs/immagini/b_crea.jpg" alt="Crea il tuo gioco" width="100%">
+
+<img src="docs/immagini/flusso.jpg" alt="Dall’idea al gioco in cinque passi: racconti, l’IA scrive, Blender modella, i test controllano, tu giochi" width="100%">
+
+## Parti in cinque minuti
+
+Servono [Node.js](https://nodejs.org) 20 o più recente e [pnpm](https://pnpm.io). [Blender](https://www.blender.org) serve solo per creare o cambiare i modelli.
 
 ```bash
-pnpm lan
+git clone https://github.com/gpingitoredev/ultimo-fronte.git
+cd ultimo-fronte
+pnpm install
+pnpm dev
 ```
 
-Il comando prepara il gioco e avvia il server, che stampa gli indirizzi, ad esempio
-`http://192.168.1.55:8080`. Chi è collegato alla stessa rete (stesso Wi-Fi o cavo) apre quell'indirizzo
-nel browser, sceglie **Multiplayer LAN** e arriva nella sala d'attesa; chiunque può avviare la partita.
-Fino a 12 soldati: i posti liberi vanno ai bot, con la difficoltà scelta in sala.
-In sala si sceglie anche la modalità: **tutti contro tutti** oppure **squadre da 2, 3 o 4** (i giocatori umani
-stanno nella stessa squadra, i bot formano le altre; niente fuoco amico, i compagni hanno il nome sopra la
-testa e sono sulla minimappa, e chi viene eliminato segue un compagno).
+Il gioco si apre su **http://localhost:5173**.
 
-Il server comprime i file (circa 9 MB da scaricare invece di 28) e dice al browser di tenerli: dalla seconda
-volta il gioco si apre quasi subito.
+## Poi chiama la tua intelligenza artificiale
 
-> Il traffico in rete locale non è cifrato: non usare mai password vere.
+Dalla cartella del progetto apri l’agente che preferisci nel terminale:
 
-Come funziona:
+| Agente | Comando | Come trova le istruzioni |
+|---|---|---|
+| **Claude Code** | `claude` | Legge `CLAUDE.md` e riconosce da solo le skill |
+| **GPT con Codex CLI** | `codex` | Legge `AGENTS.md`, che gli indica le skill |
 
-- il server (`server/src`) è **autoritativo**: fa girare la stessa partita del battle royale (movimento,
-  armi, proiettili, danni, zona, bot) a 60 passi al secondo e manda 30 istantanee al secondo;
-- il client (`client/src/net/netGame.ts`) **prevede** il proprio movimento con la stessa funzione del server,
-  numera i comandi e, quando arriva un'istantanea, si riallinea e rigioca quelli non ancora confermati;
-- gli altri soldati si vedono con 100 ms di ritardo, interpolati tra due istantanee;
-- i messaggi tra i due sono descritti in `shared/src/net/protocol.ts`.
+E parla come parleresti a una persona:
 
-Se il Mac chiede di consentire le connessioni in entrata per "node", rispondere di sì, altrimenti gli
-altri PC non riescono a collegarsi.
+> *«Crea una missione notturna in cui la squadra deve prendere un ponte.»*
+>
+> *«Fammi un mulino normanno in Blender e mostramelo prima di metterlo nella mappa.»*
+>
+> *«Questa carabina rincula troppo. Rendila più dolce.»*
 
-## Campagna
-Progetto e copione stanno in `docs/campagna/`. Una missione è una scheda di soli dati in
-`shared/src/campaign/missions/`: tratti, obiettivi (`reach`, `eliminate`, `hold`), nemici, checkpoint e battute.
-- `shared/src/campaign/director.ts` la esegue (logica pura, con i test in `shared/test/campaign.test.ts`);
-- `client/src/campaign/game.ts` la mostra, dice le battute e salva i checkpoint nel browser;
-- `emplacement.ts` dà il ritmo alle mitragliatrici (preavviso, raffica, pausa: tabella `RHYTHM`), `squad.ts` muove i compagni di riparo in riparo;
-- ogni tratto ha un consiglio per chi gioca (`tip` nella scheda); quelli urgenti li sceglie `client/src/campaign/advice.ts`;
-- `client/src/campaign/scenes.ts` contiene le scene (sbarco e chiusura): la partita si ferma, la scena muove telecamera e figure; nella scheda si accendono con `landing` e `closing`;
-- per aggiungerne una: nuovo file accanto a `prova.ts`, poi la si mette in `missions/index.ts`.
-  I test controllano da soli che gruppi e armi esistano.
+### Le skill di questo progetto
 
-## Pubblicazione su GitHub Pages
-Il workflow `.github/workflows/pages.yml` si avvia a mano (Actions → Pages → Run workflow): prova i test,
-compila e pubblica `client/dist`. Online ci sono poligono e battle royale contro i bot; il multiplayer
-ha bisogno del server e resta in locale. La musica non viene pubblicata.
-Per provare in locale la stessa versione:
+Una skill è una ricetta: dice all’intelligenza artificiale che cosa fare, in quale ordine e che cosa controllare alla fine.
+
+| Skill | A cosa serve |
+|---|---|
+| [`nuova-missione`](.claude/skills/nuova-missione/SKILL.md) | Scrivere una missione: tratti, obiettivi, compagni, dialoghi |
+| [`nuova-arma`](.claude/skills/nuova-arma/SKILL.md) | Aggiungere un’arma o regolarne il comportamento |
+| [`nuovo-modello`](.claude/skills/nuovo-modello/SKILL.md) | Creare un oggetto 3D in Blender, con le collisioni |
+| [`nuovo-suono`](.claude/skills/nuovo-suono/SKILL.md) | Inserire registrazioni, voci e musica |
+| [`pubblica`](.claude/skills/pubblica/SKILL.md) | Controllare tutto e mettere online il gioco |
+
+### Il consiglio più importante
+
+**Tu decidi, l’intelligenza artificiale esegue.** Chiedile di mostrarti le anteprime, di provare quello che fa e di spiegarti il perché. Poi gioca tu: se una cosa non ti convince, dillo e falla rifare. Questo gioco è nato così.
+
+<a id="sotto-il-cofano"></a>
+<img src="docs/immagini/b_tecnica.jpg" alt="Sotto il cofano" width="100%">
+
+| Parte | Tecnologia | Che cosa fa |
+|---|---|---|
+| Grafica | [Three.js](https://threejs.org) | Luci, ombre, mare, fumo |
+| Fisica | [Rapier](https://rapier.rs) | Collisioni e movimento |
+| Linguaggio | [TypeScript](https://www.typescriptlang.org), [Vite](https://vite.dev) | Un solo linguaggio per gioco e server |
+| Rete | Node.js e WebSocket | Il server decide, il gioco prevede |
+| Modelli | [Blender](https://www.blender.org) e Python | Forme, texture, collisioni e animazioni |
+
+```text
+shared/   le regole del gioco: movimento, armi, bot, mappe, campagna (e i test)
+client/   quello che si vede e si sente
+server/   le partite in rete locale
+tools/    gli script di Blender e dei suoni
+docs/     guida tecnica, progetto della campagna, anteprime
+```
+
 ```bash
-UF_BASE=/ultimo-fronte/ VITE_STATIC=1 pnpm build
+pnpm test        # controlla le regole
+pnpm typecheck   # controlla il codice
+pnpm lan         # avvia il multiplayer sulla tua rete
 ```
+
+**Per approfondire:** [guida tecnica](docs/GUIDA.md) · [progetto della campagna](docs/campagna/PROGETTO.md) · [copione](docs/campagna/COPIONE.md) · [crediti](CREDITS.md)
+
+## Partecipa
+
+Ogni contributo è benvenuto: un’idea, un errore trovato, un modello, una missione.
+[Apri una segnalazione](https://github.com/gpingitoredev/ultimo-fronte/issues) oppure fai un fork e manda la tua modifica. Se il progetto ti piace, **lascia una stella**: aiuta altre persone a trovarlo.
+
+## Licenza
+
+Il **codice** è aperto con licenza [MIT](LICENSE). Alcune **risorse** hanno condizioni proprie: i suoni vengono da Pixabay e non si possono ridistribuire da soli, e le voci seguono i termini dei servizi che le hanno generate. I dettagli sono in [CREDITS.md](CREDITS.md). La musica non è inclusa.
+
+Il gioco racconta fatti storici con personaggi inventati. Non contiene simboli estremisti e non esalta la guerra.
+
+<details>
+<summary><b>🇬🇧 In English</b></summary>
+
+<br>
+
+**Ultimo Fronte** (“Last Front”) is a 3D first-person shooter that runs in your browser, set in Normandy in June 1944. It has a story campaign, a battle royale against bots and LAN multiplayer for up to 12 players.
+
+It was created by **Giuseppe Pingitore** with one mission: to show that anyone can build a video game with open tools, Blender and AI agents working from the command line, such as Claude Code or GPT with Codex CLI.
+
+The code is open source under the MIT license; some assets have their own terms, listed in [CREDITS.md](CREDITS.md). [Play it now](https://gpingitoredev.github.io/ultimo-fronte/), or run `pnpm install && pnpm dev`. The step-by-step recipes for AI agents are in [`.claude/skills`](.claude/skills), in Italian.
+
+</details>
+
+<br>
+
+<img src="docs/immagini/firma.jpg" alt="Ideato e diretto da Giuseppe Pingitore. Ultimo Fronte, codice aperto, licenza MIT, 2026." width="100%">

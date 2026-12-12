@@ -508,6 +508,11 @@ export class Battle implements ShootTargets {
     }
   }
 
+  /** posizione della telecamera, da aggiornare prima di `frame` */
+  get eye(): THREE.Vector3 {
+    return this.view.eye;
+  }
+
   frame(dt: number, alpha: number): void {
     const m = this.match;
     if (!m) return;

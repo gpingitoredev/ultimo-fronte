@@ -59,6 +59,8 @@ function flashTexture(): THREE.Texture {
 
 export class BotView {
   readonly group = new THREE.Group();
+  /** dove sta la telecamera: chi ci passa attraverso si nasconde, invece di riempire lo schermo */
+  readonly eye = new THREE.Vector3(0, -1e4, 0);
   private readonly visuals = new Map<number, Visual>();
   private models: Record<string, GLTF> | null = null;
   private readonly flashMat = new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
@@ -292,6 +294,8 @@ export class BotView {
       const v = this.visuals.get(s.id);
       if (!v) continue;
       v.root.position.lerpVectors(v.prev, v.cur, alpha);
+      const p = v.root.position, high = this.eye.y - p.y;
+      v.root.visible = high < -0.2 || high > 2.1 || Math.hypot(p.x - this.eye.x, p.z - this.eye.z) > 0.6;
       const yaw = v.prevYaw + angDiff(v.curYaw, v.prevYaw) * alpha;
       // il modello guarda verso +Z; nella convenzione di gioco yaw 0 = -Z
       v.root.rotation.y = yaw + Math.PI;
