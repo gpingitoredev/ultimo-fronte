@@ -1,5 +1,5 @@
 # Pubblica il gioco su GitHub Pages (Actions → Pages → Run workflow).
-# È solo la parte "pagine": niente server, quindi niente partite in rete, e niente audio dell'utente.
+# È solo la parte "pagine": niente server, quindi niente partite in rete, e niente musica.
 name: Pages
 on:
   workflow_dispatch:

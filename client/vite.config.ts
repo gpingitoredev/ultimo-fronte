@@ -27,9 +27,9 @@ function userAudio(): Plugin {
       });
     },
     closeBundle() {
-      // i file audio dell'utente non vanno sul sito pubblico (licenza da verificare)
+      // la musica non va sul sito pubblico (licenza da verificare)
       if (process.env.VITE_STATIC === '1') return;
-      if (existsSync(AUDIO_DIR)) cpSync(AUDIO_DIR, resolve(import.meta.dirname, 'dist/audio'), { recursive: true });
+      if (existsSync(join(AUDIO_DIR, 'music'))) cpSync(join(AUDIO_DIR, 'music'), resolve(import.meta.dirname, 'dist/audio/music'), { recursive: true });
     },
   };
 }

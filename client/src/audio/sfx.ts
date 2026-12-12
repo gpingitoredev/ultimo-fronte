@@ -1,37 +1,10 @@
 /**
- * Effetti sonori sintetizzati con la Web Audio API (nessun file audio necessario).
- *
- * Sparo = 4 strati:
- *   schiocco (rumore acuto, pochi ms) + corpo (rumore filtrato) + botto (sinusoide che scende)
- *   + coda/eco (rumore cupo che si spegne lentamente, come in un paese tra le case).
- * I suoni degli spari vengono "pre-registrati" all'avvio (3 varianti per tipo) per non pesare durante il gioco.
+ * Effetti sonori: spari, meccanica delle armi, colpi a segno, impatti, passi e clic sono
+ * REGISTRAZIONI (il banco dei suoni, vedi samples.ts). Un colpo = un campione intero, dall'inizio.
+ * Di generato restano solo i fruscii naturali: vento, mare, schizzi, scivolata, aria del proiettile.
  */
 import type { SoundKind } from '@uf/shared';
-import { loadSamples, type SampleSet } from './samples';
-
-interface ShotProfile {
-  crack: number; // volume dello schiocco
-  body: number; // volume del corpo
-  bodyHz: number; // frequenza del corpo
-  bodyDecay: number;
-  boom: number; // volume del botto
-  boomHz: number;
-  boomDecay: number;
-  tail: number; // volume della coda
-  tailDecay: number;
-}
-
-const PROFILES: Record<SoundKind, ShotProfile> = {
-  pistol: { crack: 0.7, body: 0.8, bodyHz: 2600, bodyDecay: 0.07, boom: 0.5, boomHz: 140, boomDecay: 0.09, tail: 0.25, tailDecay: 0.7 },
-  revolver: { crack: 0.9, body: 1.0, bodyHz: 1800, bodyDecay: 0.12, boom: 0.9, boomHz: 110, boomDecay: 0.16, tail: 0.4, tailDecay: 1.1 },
-  smg: { crack: 0.6, body: 0.75, bodyHz: 2300, bodyDecay: 0.06, boom: 0.45, boomHz: 130, boomDecay: 0.07, tail: 0.22, tailDecay: 0.6 },
-  rifle: { crack: 1.0, body: 0.9, bodyHz: 2000, bodyDecay: 0.09, boom: 0.8, boomHz: 95, boomDecay: 0.13, tail: 0.38, tailDecay: 1.1 },
-  dmr: { crack: 1.1, body: 1.0, bodyHz: 1700, bodyDecay: 0.12, boom: 1.0, boomHz: 85, boomDecay: 0.18, tail: 0.5, tailDecay: 1.5 },
-  shotgun: { crack: 0.8, body: 1.2, bodyHz: 1100, bodyDecay: 0.16, boom: 1.2, boomHz: 70, boomDecay: 0.22, tail: 0.55, tailDecay: 1.4 },
-  sniper: { crack: 1.3, body: 1.1, bodyHz: 1500, bodyDecay: 0.14, boom: 1.25, boomHz: 70, boomDecay: 0.25, tail: 0.65, tailDecay: 2.2 },
-};
-
-const RATE = 44100;
+import { loadBank, type Bank } from './samples';
 
 function noiseBuffer(ctx: BaseAudioContext, seconds: number, seed: number): AudioBuffer {
   const b = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate);
@@ -46,111 +19,19 @@ function noiseBuffer(ctx: BaseAudioContext, seconds: number, seed: number): Audi
   return b;
 }
 
-async function renderShot(p: ShotProfile, seed: number): Promise<AudioBuffer> {
-  const dur = p.tailDecay + 0.3;
-  const ctx = new OfflineAudioContext(1, Math.ceil(dur * RATE), RATE);
-  const noise = noiseBuffer(ctx, dur, seed);
-  const out = ctx.createGain();
-  // saturazione morbida: rende lo sparo più "pieno"
-  const shaper = ctx.createWaveShaper();
-  const curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) {
-    const x = (i / 1023) * 2 - 1;
-    curve[i] = Math.tanh(x * 2.2) / Math.tanh(2.2);
-  }
-  shaper.curve = curve;
-  out.connect(shaper).connect(ctx.destination);
-  const env = (g: GainNode, peak: number, decay: number, attack = 0.0008) => {
-    g.gain.setValueAtTime(0, 0);
-    g.gain.linearRampToValueAtTime(peak, attack);
-    g.gain.exponentialRampToValueAtTime(0.0008, attack + decay * 5);
-  };
-  // schiocco
-  {
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 3000;
-    const g = ctx.createGain();
-    env(g, p.crack, 0.006);
-    src.connect(hp).connect(g).connect(out);
-    src.start(0);
-  }
-  // corpo
-  {
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    src.playbackRate.value = 0.9 + (seed % 7) * 0.03;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(p.bodyHz * 2, 0);
-    lp.frequency.exponentialRampToValueAtTime(p.bodyHz * 0.35, p.bodyDecay * 3);
-    lp.Q.value = 0.7;
-    const g = ctx.createGain();
-    env(g, p.body, p.bodyDecay, 0.001);
-    src.connect(lp).connect(g).connect(out);
-    src.start(0);
-  }
-  // botto
-  {
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(p.boomHz * 1.8, 0);
-    osc.frequency.exponentialRampToValueAtTime(p.boomHz * 0.45, p.boomDecay * 2.5);
-    const g = ctx.createGain();
-    env(g, p.boom, p.boomDecay, 0.002);
-    osc.connect(g).connect(out);
-    osc.start(0);
-    osc.stop(dur);
-  }
-  // coda / eco tra le case
-  {
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    src.playbackRate.value = 0.5;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 700;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, 0);
-    g.gain.linearRampToValueAtTime(p.tail, 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0005, p.tailDecay);
-    src.connect(lp).connect(g).connect(out);
-    src.start(0.01);
-    // eco ritardata
-    const delay = ctx.createDelay(1);
-    delay.delayTime.value = 0.16 + (seed % 5) * 0.03;
-    const dg = ctx.createGain();
-    dg.gain.value = 0.35;
-    g.connect(delay).connect(dg).connect(out);
-  }
-  return ctx.startRendering();
-}
-
-/**
- * Come si costruisce lo sparo di ogni tipo con i campioni reali:
- * quale campione, a che velocità (pitch: più basso = arma più grossa) e quanto strato sintetico aggiungere.
- */
-const HYBRID: Record<SoundKind, { sample: 'pistol' | 'smg'; rate: number; sampleVol: number; tail: number; tailRate: number; synthVol: number }> = {
-  pistol: { sample: 'pistol', rate: 1.0, sampleVol: 1.0, tail: 0, tailRate: 1, synthVol: 0.08 },
-  revolver: { sample: 'pistol', rate: 0.86, sampleVol: 1.0, tail: 0.35, tailRate: 0.85, synthVol: 0.2 },
-  smg: { sample: 'smg', rate: 1.0, sampleVol: 1.0, tail: 0.18, tailRate: 1.0, synthVol: 0.1 },
-  rifle: { sample: 'smg', rate: 0.86, sampleVol: 1.0, tail: 0.32, tailRate: 0.85, synthVol: 0.25 },
-  dmr: { sample: 'pistol', rate: 0.76, sampleVol: 0.95, tail: 0.55, tailRate: 0.75, synthVol: 0.3 },
-  shotgun: { sample: 'pistol', rate: 0.62, sampleVol: 0.95, tail: 0.6, tailRate: 0.65, synthVol: 0.45 },
-  sniper: { sample: 'pistol', rate: 0.6, sampleVol: 0.95, tail: 0.85, tailRate: 0.6, synthVol: 0.45 },
-};
-
 export type StepSurface = 'water' | 'concrete' | 'sand' | 'dirt' | 'wood';
+
+const stepClip = (s: StepSurface) => (s === 'sand' ? 'step_sand' : s === 'dirt' ? 'step_dirt' : 'step_concrete');
 
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private ambBus!: GainNode;
   private reverb!: ConvolverNode;
-  private shots = new Map<SoundKind, AudioBuffer[]>();
-  private samples: SampleSet | null = null;
+  private bank: Bank = new Map();
+  private readonly lastClip = new Map<string, number>();
+  /** coda del nostro ultimo sparo: si abbassa quando parte il successivo, così la raffica resta netta */
+  private lastShot: GainNode | null = null;
   private noise!: AudioBuffer;
   ready = false;
   private scrape: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
@@ -197,16 +78,35 @@ export class Sfx {
     this.reverb.connect(revGain).connect(this.master);
     this.ambBus = ctx.createGain();
     this.ambBus.connect(this.master);
-    this.samples = await loadSamples(ctx);
+    try {
+      this.bank = await loadBank(ctx);
+    } catch (e) {
+      console.warn('Suoni non caricati', e);
+    }
     this.startAmbience();
-    const kinds = Object.keys(PROFILES) as SoundKind[];
-    await Promise.all(
-      kinds.map(async (k, i) => {
-        const v = await Promise.all([1, 2, 3].map((s) => renderShot(PROFILES[k], i * 31 + s * 7)));
-        this.shots.set(k, v);
-      }),
-    );
     this.ready = true;
+  }
+
+  /** Un campione a caso tra le varianti, mai due volte di fila lo stesso. */
+  private clip(name: string): AudioBuffer | null {
+    const list = this.bank.get(name);
+    if (!list?.length) return null;
+    let i = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && i === this.lastClip.get(name)) i = (i + 1) % list.length;
+    this.lastClip.set(name, i);
+    return list[i]!;
+  }
+
+  /** Suona un campione del banco. */
+  private play(name: string, volume: number, rate = 1, delay = 0): void {
+    const buf = this.clip(name);
+    const out = buf && this.out(volume);
+    if (!out) return;
+    const src = this.ctx!.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    src.connect(out);
+    src.start(this.ctx!.currentTime + delay);
   }
 
   private out(volume: number, pan = 0): AudioNode | null {
@@ -290,20 +190,17 @@ export class Sfx {
     const ctx = this.ctx;
     const d = this.distanceTo(at);
     const delay = d / 343;
-    const h = HYBRID[kind];
-    const pool = this.samples?.[h.sample] ?? [];
     const loud = kind === 'sniper' || kind === 'dmr' || kind === 'shotgun' ? 1.25 : kind === 'pistol' || kind === 'smg' ? 0.85 : 1;
     const att = (1 / (1 + d / 18)) * loud;
     const out = this.out3d(volume * 0.75 * att, at);
     if (!out) return;
     const t = ctx.currentTime + delay;
-    const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
-    const buf = pool.length ? pick(pool) : this.shots.get(kind)?.[0];
+    const buf = this.clip(kind);
     if (!buf) return;
-    const vary = pitch * (0.95 + Math.random() * 0.1);
+    const vary = pitch * (0.96 + Math.random() * 0.08);
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = h.rate * vary * (d > 80 ? 0.92 : 1);
+    src.playbackRate.value = vary * (d > 80 ? 0.92 : 1);
     // l'aria si "mangia" gli acuti con la distanza
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
@@ -313,19 +210,6 @@ export class Sfx {
     const wet = ctx.createGain();
     wet.gain.value = Math.min(0.9, 0.12 + d / 120);
     lp.connect(wet).connect(this.reverb);
-    // corpo sintetico per i calibri grossi da vicino
-    if (h.synthVol > 0 && d < 60) {
-      const syn = ctx.createBufferSource();
-      syn.buffer = pick(this.shots.get(kind) ?? [buf]);
-      syn.playbackRate.value = vary;
-      const sg = ctx.createGain();
-      sg.gain.value = h.synthVol * 0.8;
-      const sl = ctx.createBiquadFilter();
-      sl.type = 'lowpass';
-      sl.frequency.value = 900;
-      syn.connect(sl).connect(sg).connect(out);
-      syn.start(t);
-    }
     src.start(t);
   }
 
@@ -366,22 +250,21 @@ export class Sfx {
 
   /** Passo di un altro soldato (con la superficie giusta). */
   stepAt(surface: StepSurface, at: { x: number; y: number; z: number }, volume: number): void {
-    if (!this.ctx || !this.samples) return;
+    if (!this.ctx) return;
     const d = this.distanceTo(at);
     if (d > 40) return;
     if (surface === 'water') {
       this.splash(this.out3d(volume * (1 - d / 40) ** 1.6, at));
       return;
     }
-    const s = this.samples;
-    const pool = surface === 'sand' ? s.stepSand : surface === 'dirt' ? (s.stepDirt.length ? s.stepDirt : s.stepSand) : s.stepConcrete;
-    if (!pool.length) return;
+    const buf = this.clip(stepClip(surface));
+    if (!buf) return;
     // i passi si spengono in fretta: oltre i 25-30 m quasi non si sentono
     const att = Math.max(0, 1 - d / 40) ** 1.6;
     const out = this.out3d(volume * 0.9 * att, at);
     if (!out) return;
     const src = this.ctx.createBufferSource();
-    src.buffer = pool[Math.floor(Math.random() * pool.length)]!;
+    src.buffer = buf;
     src.playbackRate.value = (surface === 'wood' ? 0.85 : 1) * (0.9 + Math.random() * 0.2);
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
@@ -392,19 +275,16 @@ export class Sfx {
 
   /** Ricarica o armamento di un altro soldato (si sente solo da vicino: utile per capire che è scarico). */
   reloadAt(at: { x: number; y: number; z: number }): void {
-    const c = this.samples?.cock ?? [];
-    if (!this.ctx || !c.length) return;
+    if (!this.ctx) return;
     const d = this.distanceTo(at);
     if (d > 22) return;
     const out = this.out3d(0.6 * (1 - d / 22), at);
     if (!out) return;
-    const t = this.ctx.currentTime;
-    c.slice(0, 2).forEach((buf, i) => {
+    ['mag_out', 'mag_in', 'charge'].forEach((name, i) => {
       const src = this.ctx!.createBufferSource();
-      src.buffer = buf;
-      src.playbackRate.value = 1.1;
+      src.buffer = this.clip(name);
       src.connect(out);
-      src.start(t + 0.5 + i * 0.9);
+      src.start(this.ctx!.currentTime + 0.3 + i * 0.65);
     });
   }
 
@@ -415,52 +295,20 @@ export class Sfx {
     this.impact(surface, d);
   }
 
-  /** Sparo. `distance` in metri (0 = il nostro). */
-  shot(kind: SoundKind, pitch: number, volume: number, distance = 0, pan = 0): void {
-    const list = this.shots.get(kind);
-    if (!list || !this.ctx) return;
-    const att = 1 / (1 + distance / 25);
-    const out = this.out(volume * 0.6 * att, pan);
+  /** Il nostro sparo: un colpo registrato intero, subito, a ogni pressione del grilletto. */
+  shot(kind: SoundKind, pitch: number, volume: number): void {
+    const buf = this.clip(kind);
+    const out = buf && this.out(volume * 0.75);
     if (!out) return;
-    const ctx = this.ctx;
-    const far = distance > 30;
-    const dest = (node: AudioNode) => {
-      if (far) {
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = Math.max(500, 6000 - distance * 40);
-        node.connect(lp).connect(out);
-        lp.connect(this.reverb);
-      } else node.connect(out);
-    };
-    const h = HYBRID[kind];
-    const samplePool = this.samples?.[h.sample] ?? [];
-    const vary = pitch * (0.96 + Math.random() * 0.08) * (distance > 60 ? 0.9 : 1);
-    const layer = (buf: AudioBuffer, rate: number, vol: number, lowpass = 0) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.playbackRate.value = rate;
-      const g = ctx.createGain();
-      g.gain.value = vol;
-      if (lowpass) {
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = lowpass;
-        src.connect(lp).connect(g);
-      } else src.connect(g);
-      dest(g);
-      src.start();
-    };
-    const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
-    // 1: il colpo reale  2: la coda d'eco reale (fucili)  3: un poco di botto sintetico per i bassi
-    if (samplePool.length) {
-      layer(pick(samplePool), h.rate * vary, h.sampleVol);
-      const tails = this.samples?.tail ?? [];
-      if (h.tail > 0 && tails.length) layer(pick(tails), h.tailRate * vary, h.tail, 2600);
-      if (h.synthVol > 0) layer(pick(list), vary, h.synthVol, 900);
-    } else {
-      layer(pick(list), vary, 1);
-    }
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = pitch * (0.98 + Math.random() * 0.04);
+    src.connect(g).connect(out);
+    this.lastShot?.gain.setTargetAtTime(0.35, ctx.currentTime, 0.04);
+    this.lastShot = g;
+    src.start();
   }
 
   /** Acqua spostata dallo scarpone e ricaduta delle gocce. */
@@ -490,25 +338,13 @@ export class Sfx {
       this.splash(this.out(volume));
       return;
     }
-    if (!this.ctx || !this.samples) return;
-    const s = this.samples;
-    const pool = surface === 'sand' ? s.stepSand : surface === 'dirt' ? (s.stepDirt.length ? s.stepDirt : s.stepSand) : s.stepConcrete;
-    const out = this.out(volume * 0.8);
-    if (!out || !pool.length) {
-      this.tick(surface === 'sand' ? 400 : 900, 0.06, volume * 0.4, 0, 1, 'lowpass');
-      return;
-    }
-    const src = this.ctx.createBufferSource();
-    src.buffer = pool[Math.floor(Math.random() * pool.length)]!;
-    src.playbackRate.value = (surface === 'wood' ? 0.85 : 1) * (0.92 + Math.random() * 0.16);
-    src.connect(out);
-    src.start();
+    this.play(stepClip(surface), volume * 0.8, (surface === 'wood' ? 0.85 : 1) * (0.92 + Math.random() * 0.16));
   }
 
   /** Atterraggio dopo un salto. */
   land(surface: StepSurface, strength: number): void {
     this.step(surface, Math.min(1.2, 0.6 + strength * 0.08));
-    this.tone(90, 0.12, Math.min(0.5, 0.1 + strength * 0.03), 0, 'sine', 45);
+    this.play('hurt', Math.min(0.3, 0.05 + strength * 0.02), 0.8);
   }
 
   /** Strusciata della scivolata (si accende e si spegne). */
@@ -601,13 +437,11 @@ export class Sfx {
   private distant(kind: SoundKind, dist: number, pan: number, rate = 1): void {
     if (!this.ctx) return;
     const ctx = this.ctx;
-    const h = HYBRID[kind];
-    const pool = this.samples?.[h.sample] ?? [];
-    const buf = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : this.shots.get(kind)?.[0];
+    const buf = this.clip(kind);
     if (!buf) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = h.rate * rate * (0.85 + Math.random() * 0.1);
+    src.playbackRate.value = rate * (0.85 + Math.random() * 0.1);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = Math.max(350, 2500 - dist * 1.5);
@@ -621,239 +455,111 @@ export class Sfx {
     src.start();
   }
 
+  /** Cannonata lontana: lo sparo più grosso rallentato moltissimo, solo i bassi. */
   private artillery(dist: number, pan: number): void {
     if (!this.ctx) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    src.playbackRate.value = 0.25;
-    const lp = ctx.createBiquadFilter();
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.clip('sniper');
+    src.playbackRate.value = 0.3 + Math.random() * 0.08;
+    const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 180;
-    const g = ctx.createGain();
-    const v = Math.min(0.6, 400 / dist);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(v, t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 2.8);
-    const o = ctx.createOscillator();
-    o.frequency.setValueAtTime(55, t);
-    o.frequency.exponentialRampToValueAtTime(28, t + 1.5);
-    const og = ctx.createGain();
-    og.gain.setValueAtTime(v * 0.8, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
-    const p = ctx.createStereoPanner();
+    lp.frequency.value = 220;
+    const g = this.ctx.createGain();
+    g.gain.value = Math.min(0.9, 600 / dist);
+    const p = this.ctx.createStereoPanner();
     p.pan.value = pan;
     src.connect(lp).connect(g).connect(p);
-    o.connect(og).connect(p);
     p.connect(this.ambBus);
     p.connect(this.reverb);
-    src.start(t, Math.random(), 3);
-    o.start(t);
-    o.stop(t + 2);
+    src.start();
   }
 
-  /** Rumore breve filtrato: la base di tutti i rumori meccanici. */
-  private tick(freq: number, dur: number, vol: number, delay = 0, q = 4, type: BiquadFilterType = 'bandpass'): void {
-    if (!this.ctx) return;
-    const out = this.out(vol);
-    if (!out) return;
-    const t = this.ctx.currentTime + delay;
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noise;
-    const f = this.ctx.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(1, t + 0.002);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(f).connect(g).connect(out);
-    src.start(t, Math.random() * 0.5, dur + 0.05);
-  }
+  // ------------------------------------------------------------ meccanica dell'arma
 
-  private tone(freq: number, dur: number, vol: number, delay = 0, type: OscillatorType = 'sine', endFreq?: number): void {
-    if (!this.ctx) return;
-    const out = this.out(vol);
-    if (!out) return;
-    const t = this.ctx.currentTime + delay;
-    const o = this.ctx.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    o.connect(g).connect(out);
-    o.start(t);
-    o.stop(t + dur + 0.02);
-  }
-
+  /** Grilletto a vuoto: scatto del percussore. */
   dryFire(): void {
-    this.tick(3500, 0.03, 0.5);
+    this.play('click', 0.9);
   }
-  /** Caricatore fuori: il primo scatto metallico del tuo campione, più acuto e corto, e lo strappo. */
   magOut(): void {
-    const c = this.samples?.cock ?? [];
-    if (c.length) {
-      this.playSample(c[0]!, 1.45, 0.5);
-      this.tick(900, 0.08, 0.3, 0.05);
-      return;
-    }
-    this.tick(1800, 0.05, 0.6);
-    this.tick(900, 0.08, 0.4, 0.06);
+    this.play('mag_out', 0.9);
   }
-  /** Caricatore dentro: colpo secco (secondo scatto del campione, più grave) e aggancio. */
   magIn(): void {
-    const c = this.samples?.cock ?? [];
-    if (c.length) {
-      this.playSample(c[Math.min(1, c.length - 1)]!, 1.25, 0.75);
-      this.tick(2600, 0.03, 0.35, 0.03);
-      return;
-    }
-    this.tick(1200, 0.06, 0.9);
-    this.tick(2600, 0.03, 0.5, 0.02);
-  }
-  private playSample(buf: AudioBuffer, rate: number, vol: number, delay = 0): void {
-    if (!this.ctx) return;
-    const out = this.out(vol);
-    if (!out) return;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    src.connect(out);
-    src.start(this.ctx.currentTime + delay);
+    this.play('mag_in', 0.95);
   }
   /** Arma armata (carrello / leva). */
   charge(): void {
-    const c = this.samples?.cock ?? [];
-    if (c.length) {
-      this.playSample(c[0]!, 1.05, 0.8);
-      if (c[1]) this.playSample(c[1], 1.05, 0.8, 0.14);
-      return;
-    }
-    this.tick(1500, 0.06, 0.7);
-    this.tick(2200, 0.05, 0.7, 0.12);
+    this.play('charge', 0.9);
   }
   bolt(): void {
-    const c = this.samples?.cock ?? [];
-    if (c.length) {
-      this.playSample(c[0]!, 0.78, 0.9);
-      this.playSample(c[Math.min(1, c.length - 1)]!, 0.75, 0.9, 0.3);
-      return;
-    }
-    this.tick(1300, 0.07, 0.6);
-    this.tick(900, 0.06, 0.5, 0.15);
-    this.tick(1800, 0.05, 0.7, 0.32);
+    this.play('bolt', 0.95);
   }
   pump(): void {
-    this.tick(700, 0.12, 0.8, 0, 2);
-    this.tick(1100, 0.1, 0.8, 0.16, 2);
+    this.play('pump', 0.95);
   }
   shellIn(): void {
-    this.tick(1600, 0.06, 0.6);
-    this.tick(800, 0.05, 0.4, 0.04);
+    this.play('shell_in', 0.9);
   }
   draw(): void {
-    this.tick(2500, 0.12, 0.25, 0, 1, 'highpass');
-    this.tick(1400, 0.04, 0.4, 0.15);
+    this.play('draw', 0.9);
   }
   shellDrop(): void {
-    const f = 3800 + Math.random() * 1600;
-    this.tone(f, 0.08, 0.05);
-    this.tone(f * 1.31, 0.06, 0.035, 0.07);
+    this.play('shell_drop', 0.6, 0.95 + Math.random() * 0.1);
   }
+
+  // ------------------------------------------------------------ colpi
+
+  /** true se lo stesso tipo di suono è appena partito: i 9 pallini di un fucile a pompa arrivano insieme. */
+  private crowded(kind: string): boolean {
+    const now = performance.now();
+    const close = now - (this.lastHeard.get(kind) ?? -1e9) < 40;
+    if (!close) this.lastHeard.set(kind, now);
+    return close;
+  }
+  private readonly lastHeard = new Map<string, number>();
+
   impact(surface: string, distance: number): void {
-    const v = 0.5 / (1 + distance / 10);
-    if (surface === 'metal') {
-      this.tone(2400 + Math.random() * 800, 0.25, v * 0.5, 0, 'triangle');
-      this.tick(4000, 0.04, v);
-    } else if (surface === 'wood') {
-      this.tick(500, 0.06, v * 1.3, 0, 3);
-    } else if (surface === 'dirt' || surface === 'sand') {
-      this.tick(300, 0.07, v, 0, 1, 'lowpass');
-    } else {
-      this.tick(1800, 0.05, v);
-      this.tick(600, 0.05, v * 0.8, 0.005, 2);
-    }
+    const many = this.crowded('impact') ? 0.25 : 1;
+    const name = surface === 'metal' ? 'impact_metal' : surface === 'wood' ? 'impact_wood' : surface === 'dirt' || surface === 'sand' ? 'impact_dirt' : 'impact_stone';
+    this.play(name, (many * 0.9) / (1 + distance / 10), 0.92 + Math.random() * 0.16);
   }
-  /**
-   * Colpo a segno: "tic" metallico (scatto del campione dell'otturatore, acutissimo) più parziali
-   * metalliche non armoniche, come un colpo su una piastra. Alla testa è più acuto e squillante;
-   * l'eliminazione aggiunge un secondo rintocco e un tonfo.
-   */
+
+  /** Colpo a segno: tonfo e metallo sul corpo, rintocco pieno alla testa, rintocco grave se cade. */
   hit(head: boolean, kill: boolean): void {
-    if (!this.ready) return;
-    // forte e acuto: deve sentirsi sopra la raffica dei propri spari
-    const c = this.samples?.cock ?? [];
-    if (c.length) this.playSample(c[0]!, head ? 2.9 : 2.4, head ? 0.85 : 0.7);
-    const f = head ? 3300 : 2500;
-    // parziali di una piastra metallica (rapporti non interi)
-    this.tone(f, head ? 0.16 : 0.09, 0.34, 0, 'triangle');
-    this.tone(f * 1.48, head ? 0.12 : 0.06, 0.2, 0, 'sine');
-    this.tone(f * 2.76, 0.05, 0.14, 0, 'sine');
-    this.tick(6500, 0.025, 0.55, 0, 3);
-    // colpo "secco" sul corpo
-    this.tick(900, 0.05, 0.4, 0, 1.2, 'lowpass');
-    if (kill) {
-      this.tone(f * 1.25, 0.26, 0.32, 0.07, 'triangle');
-      this.tone(f * 1.25 * 1.48, 0.18, 0.16, 0.07, 'sine');
-      this.tone(110, 0.18, 0.4, 0.02, 'sine', 60);
-    }
+    if (!kill && this.crowded(head ? 'head' : 'body')) return;
+    if (head) this.play('hit_head', 0.8);
+    else if (!kill) this.play('hit', 0.85, 0.98 + Math.random() * 0.04);
+    if (kill) this.play('kill', head ? 0.5 : 0.85, 1, head ? 0.07 : 0);
   }
 
-  /** Colpito: botto sordo e un "fischio" breve. */
+  /** Siamo stati colpiti. */
   hurt(strength: number): void {
-    const v = Math.min(1, 0.35 + strength / 60);
-    this.tick(140, 0.16, 0.7 * v, 0, 0.8, 'lowpass');
-    this.tone(70, 0.22, 0.35 * v, 0, 'sine', 45);
+    this.play('hurt', Math.min(1, 0.4 + strength / 60));
   }
 
-  /** Caricatore quasi vuoto: tic metallico, più acuto quando restano pochissimi colpi. */
+  /** Caricatore quasi vuoto: scatto leggero, più acuto quando restano pochissimi colpi. */
   lowAmmo(frac: number): void {
-    this.tone(2200 + (1 - frac) * 900, 0.05, 0.09, 0.03, 'triangle');
+    this.play('click', 0.3, 1.2 - frac * 0.25, 0.03);
   }
 
   // ------------------------------------------------------------ interfaccia
 
-  /** Passaggio del mouse su un pulsante: tic leggero e secco. */
   uiHover(): void {
-    if (!this.ready) return;
-    this.tick(3200, 0.025, 0.07, 0, 6);
+    this.play('click', 0.08, 1.25);
   }
-
-  /** Clic: lo scatto metallico del tuo campione d'otturatore, corto e acuto, più un tocco grave. */
   uiClick(): void {
-    if (!this.ready) return;
-    const c = this.samples?.cock ?? [];
-    if (c.length) this.playSample(c[0]!, 1.9, 0.28);
-    else this.tick(2200, 0.04, 0.3);
-    this.tone(180, 0.06, 0.12, 0, 'sine', 120);
+    this.play('click', 0.6);
   }
-
-  /** Indietro / chiudi: scatto più grave. */
   uiBack(): void {
-    if (!this.ready) return;
-    const c = this.samples?.cock ?? [];
-    if (c.length) this.playSample(c[Math.min(1, c.length - 1)]!, 1.5, 0.22);
-    else this.tick(1200, 0.05, 0.25);
+    this.play('click', 0.5, 0.75);
   }
-
-  /** Avvio della partita: l'arma viene armata (tutto il campione, a velocità normale). */
+  /** Avvio della partita: l'arma viene armata. */
   uiStart(): void {
-    if (!this.ready) return;
-    const c = this.samples?.cock ?? [];
-    if (c.length) {
-      this.playSample(c[0]!, 1.0, 0.7);
-      if (c[1]) this.playSample(c[1], 1.0, 0.7, 0.16);
-    } else this.charge();
+    this.play('charge', 0.8);
   }
 
-  /** Avviso della zona (la zona inizia a stringersi). */
+  /** La zona inizia a stringersi: due rintocchi gravi. */
   zoneAlarm(): void {
-    this.tone(660, 0.16, 0.12, 0, 'triangle');
-    this.tone(520, 0.22, 0.12, 0.2, 'triangle');
+    this.play('hit_head', 0.3, 0.5);
+    this.play('hit_head', 0.3, 0.42, 0.35);
   }
-
 }

@@ -151,7 +151,7 @@ altri PC non riescono a collegarsi.
 ## Pubblicazione su GitHub Pages
 Il workflow `.github/workflows/pages.yml` si avvia a mano (Actions → Pages → Run workflow): prova i test,
 compila e pubblica `client/dist`. Online ci sono poligono e battle royale contro i bot; il multiplayer
-ha bisogno del server e resta in locale. I file audio dell'utente non vengono pubblicati.
+ha bisogno del server e resta in locale. La musica non viene pubblicata.
 Per provare in locale la stessa versione:
 ```bash
 UF_BASE=/ultimo-fronte/ VITE_STATIC=1 pnpm build
