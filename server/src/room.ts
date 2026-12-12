@@ -388,6 +388,9 @@ function toNet(e: MatchEvent): NetEvent | null {
       return { e: 'reload', s: e.soldier };
     case 'end':
       return { e: 'end', w: e.winner, tm: e.team };
+    case 'down':
+    case 'revive':
+      return null; // solo nella campagna, che non passa dalla rete
   }
 }
 

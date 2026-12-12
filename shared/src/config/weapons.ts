@@ -251,6 +251,18 @@ for (const { id, name, base } of ATELIER44) {
   if (!parent || registry.has(id)) throw new Error(`Modello non valido in Atelier 44 — ${id}`);
   registry.set(id, { ...parent, id, model: id, name });
 }
+// Mitragliatrice su treppiede delle postazioni: non si raccoglie e non compare in armeria.
+// La mira e il ritmo li decide il mitragliere (campaign/emplacement.ts); qui contano dispersione e danno.
+export const EMPLACED_GUN = 'uf_postazione';
+registry.set(EMPLACED_GUN, {
+  ...registry.get('submachinegun_5')!, id: EMPLACED_GUN, model: 'uf_ronce', name: 'Mitragliatrice',
+  damage: 24, headMul: 1.4, rpm: 820, magazine: 5000, reserve: 5000, bulletSpeed: 760, moveMul: 1, tracerEvery: 2, flash: 1.4,
+  range: { full: 260, zero: 420, minMul: 0.6 },
+  spread: { hip: 0.34, ads: 0.34, move: 0, air: 0, perShot: 0, max: 0, recovery: 10 },
+  recoil: { pitch: 0, yaw: 0, recovery: 30, kickBack: 0, adsMul: 1 },
+  sound: { kind: 'rifle', pitch: 0.92, volume: 1.25 },
+});
+
 export const WEAPONS_BY_ID: ReadonlyMap<string, WeaponDef> = registry;
 
 export function getWeapon(id: string): WeaponDef {

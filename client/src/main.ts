@@ -257,6 +257,10 @@ async function main(): Promise<void> {
     zoneShrinking: () => sfx.zoneAlarm(),
     playerDown: () => {
       deadTime = 0;
+      if (mode === 'storia') {
+        campaign.fallen();
+        return;
+      }
       spectating = '';
     },
   });
@@ -299,6 +303,10 @@ async function main(): Promise<void> {
     difficulty: () => settings.profile.difficulty,
     playerName: () => 'Tom',
     groundHeight: (x, z) => map.terrain?.height(x, z) ?? 0,
+    lookedAt: () => {
+      const d = camera.getWorldDirection(new THREE.Vector3());
+      return physics.raycast(camera.position, d, 110)?.point ?? null;
+    },
     equip: (ids) => resetInventory(ids),
     place: (p) => {
       state = createMoveState(p.pos);
@@ -672,8 +680,9 @@ async function main(): Promise<void> {
     }
     if (input.consumePressed('KeyK') && mode === 'poligono' && gameState==='playing' && !arsenal.isOpen) respawn();
     weapons.handleKeys(input);
+    if (input.consumePressed('KeyF') && mode === 'storia' && gameState === 'playing') campaign.command();
 
-    const alive = isLocal() ? (battle.player?.alive ?? false) : mode === 'lan' ? (net.inMatch && (net.get(net.me)?.alive ?? false)) : true;
+    const alive = isLocal() ? !!battle.player?.alive && !battle.player.down : mode === 'lan' ? (net.inMatch && (net.get(net.me)?.alive ?? false)) : true;
     const playing = gameState === 'playing' && input.locked && !arsenal.isOpen && alive;
     supplies.update(state,input.yaw,playing,input.consumePressed('KeyE'),mode==='lan'?id=>net.collect(id):undefined);
     const w = weapons.current.def;
@@ -725,7 +734,8 @@ async function main(): Promise<void> {
 
     // --- Telecamera ---
     const k = 1 - Math.exp(-dt * 14);
-    eye += (eyeHeight(state, settings.movement) - eye) * k;
+    // feriti a terra: si guarda dal basso
+    eye += ((mode === 'storia' && battle.player?.down ? 0.35 : eyeHeight(state, settings.movement)) - eye) * k;
     const speed = horizontalSpeed(state.vel);
     const v = settings.view;
     const kick = Math.max(0, Math.min(1, (speed - settings.movement.runSpeed) / 8)) * v.speedFovKick * (1 - weapons.ads);
@@ -772,8 +782,12 @@ async function main(): Promise<void> {
       if (state.grounded) feel.fallV = 0;
       feel.wasGrounded = state.grounded;
       const k1 = 180, c1 = 18;
-      feel.landV += (-k1 * feel.landY - c1 * feel.landV) * dt;
-      feel.landY += feel.landV * dt;
+      // a passi piccoli: con fotogrammi lenti un passo unico fa divergere la molla (e lo schermo diventa nero)
+      const steps = Math.ceil(dt / (1 / 120)), h = dt / Math.max(1, steps);
+      for (let i = 0; i < steps; i++) {
+        feel.landV += (-k1 * feel.landY - c1 * feel.landV) * h;
+        feel.landY += feel.landV * h;
+      }
       // inclinazione: passo laterale e scivolata
       const moveIn = input.moveInput();
       const targetRoll = (state.vault ? -.055*Math.sin(Math.PI*state.vault.time/.455) : 0) + (playing ? -moveIn.right * 0.018 * runK : 0) + (state.sliding ? 0.045 : 0);
@@ -861,7 +875,7 @@ async function main(): Promise<void> {
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
     gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen);
     gameHud.setPrompt(gameState === 'playing' && !input.locked && !arsenal.isOpen && alive);
-    gameHud.update(dt, { spectating, mates: mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: isLocal() ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : mode === 'storia' ? campaign.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: mode === 'storia' ? campaign.time : playTime, showFps: settings.graphics.showFps });
+    gameHud.update(dt, { spectating, mates: mode === 'storia' ? campaign.mates : mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: isLocal() ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : mode === 'storia' ? campaign.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: mode === 'storia' ? campaign.time : playTime, showFps: settings.graphics.showFps });
 
     requestAnimationFrame(frame);
   };

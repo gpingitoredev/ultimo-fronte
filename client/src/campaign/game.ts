@@ -7,11 +7,11 @@
 import './game.css';
 import * as THREE from 'three';
 import {
-  Director, emptySave, parseSave, withCheckpoint, withCompleted,
-  type CampaignSave, type Checkpoint, type Difficulty, type DirectorEvent, type EnemyDef, type Mission, type Vec3,
+  Battery, Director, Squad, emptySave, parseSave, withCheckpoint, withCompleted,
+  type CampaignSave, type Checkpoint, type Difficulty, type DirectorEvent, type EnemyDef, type GunnerBrain, type Mission, type Vec3,
 } from '@uf/shared';
 import { asset } from '../asset';
-import type { Battle } from '../game/battle';
+import { PLAYER_ID, type Battle } from '../game/battle';
 import type { WeaponController } from '../weapons/controller';
 import copione from './copione.json';
 
@@ -31,6 +31,8 @@ export interface CampaignHost {
   difficulty(): Difficulty;
   playerName(): string;
   groundHeight(x: number, z: number): number;
+  /** punto del mondo al centro dello schermo */
+  lookedAt(): { x: number; z: number } | null;
   /** rimette in mano le armi date, cariche, e azzera i rifornimenti della mappa */
   equip(ids: string[]): void;
   /** sposta chi gioca all'inizio di un tratto */
@@ -57,6 +59,15 @@ export class CampaignGame {
   private run = 0;
   kills = 0;
   time = 0;
+  private squad: Squad | null = null;
+  private guns: { id: number; brain: GunnerBrain }[] = [];
+  /** cadute di seguito nello stesso tratto: dopo tre, le mitragliatrici rallentano */
+  private falls = { stage: -1, count: 0 };
+  /** tratto in cui l'infermiere ha già rialzato chi gioca */
+  private saved = -1;
+  private wasDown = false;
+  private hadAim = false;
+  private tipIn = 0;
 
   constructor(parent: HTMLElement, private readonly host: CampaignHost) {
     this.el.className = 'cg';
@@ -65,6 +76,8 @@ export class CampaignGame {
       <div class="cg-goal" role="status"><small>Obiettivo</small><b></b><span></span><i><u></u></i></div>
       <div class="cg-mark"><i></i><span></span></div>
       <div class="cg-toast" role="status"></div>
+      <div class="cg-order"><i class="kbd">F</i><span></span></div>
+      <div class="cg-down" role="status"><b>Sei a terra</b><span>Whitlock sta arrivando, non muoverti</span></div>
       <div class="cg-line" aria-live="polite"><small></small><p></p></div>
       <div class="cg-fall"><b>Sei caduto</b><span>Si riparte dal checkpoint</span></div>
       <div class="cg-end"><small>Missione compiuta</small><b></b>
@@ -148,9 +161,81 @@ export class CampaignGame {
     this.host.place(place);
     this.el.hidden = false;
     this.el.className = 'cg';
+    this.enlist(m, stage.start, from?.stage ?? 0);
     this.director = new Director(m, from?.stage ?? 0);
     this.handle(this.director.begin());
     return true;
+  }
+
+  /** Compagni attorno a chi gioca, mitragliatrici al loro posto. */
+  private enlist(m: Mission, start: { x: number; z: number; yaw: number }, index: number): void {
+    const b = this.host.battle;
+    this.squad = null;
+    this.guns = [];
+    this.wasDown = this.hadAim = false;
+    this.saved = -1;
+    // le postazioni prese nei tratti già superati restano vuote
+    const taken = new Set(m.stages.slice(0, index).map((s) => (s.goal.type === 'eliminate' ? s.goal.group : '')));
+    const ease = this.falls.stage === index && this.falls.count >= 3 ? 1.5 : 1;
+    const battery = new Battery(this.host.difficulty(), PLAYER_ID, m.ghosts ?? [], ease);
+    for (const g of m.guns ?? []) {
+      if (taken.has(g.group)) continue;
+      const gun = b.addGun(g, battery);
+      this.guns.push(gun);
+      this.groups.set(g.group, [...(this.groups.get(g.group) ?? []), gun.id]);
+    }
+    if (!m.squad) return;
+    this.squad = new Squad(b.match!, b.grid, b.covers(m.guns ?? []), PLAYER_ID);
+    const sn = Math.sin(start.yaw), cs = Math.cos(start.yaw);
+    m.squad.forEach((d, i) => {
+      // due file dietro e ai lati
+      const side = (i % 2 ? 1 : -1) * (2 + Math.floor(i / 2) * 1.7), back = 1.5 + (i % 3);
+      const brain = b.addMate(d, { x: start.x + cs * side + sn * back, z: start.z - sn * side + cs * back, yaw: start.yaw });
+      this.squad!.add(d.id, brain, d.medic);
+    });
+  }
+
+  /** Tasto F: «avanti lì» sul punto guardato, oppure «con me». */
+  command(): void {
+    const s = this.squad;
+    if (!s || !this.director || this.director.done) return;
+    const at = s.order.type === 'follow' ? this.host.lookedAt() : null;
+    s.order = at ? { type: 'go', x: at.x, z: at.z } : { type: 'follow' };
+    this.toast(at ? 'Squadra · avanti lì' : 'Squadra · con me');
+  }
+
+  get mates(): { x: number; z: number; name: string }[] {
+    const m = this.host.battle.match;
+    return (this.mission?.squad ?? []).flatMap((d) => {
+      const s = m?.get(d.id);
+      return s?.alive ? [{ x: s.move.pos.x, z: s.move.pos.z, name: d.name }] : [];
+    });
+  }
+
+  /** Feriti, ordini e avvisi della squadra: un passo. */
+  private team(dt: number, pos: { x: number; z: number }): void {
+    const m = this.host.battle.match!, me = m.get(PLAYER_ID)!, d = this.director!;
+    // una volta per tratto, se l'infermiere è vicino, chi gioca viene rialzato invece di morire
+    me.sturdy = this.saved !== d.index && !!this.squad?.medicNear(pos, 45);
+    if (me.down !== this.wasDown) {
+      this.wasDown = me.down;
+      this.el.classList.toggle('down', me.down);
+      if (!me.down) this.saved = d.index;
+    }
+    if (me.down && me.downFor > 11) m.bleedOut(PLAYER_ID);
+    const enemies = m.soldiers.filter((s) => s.team === 2);
+    const danger = enemies.some((s) => s.firedAt > m.time - 4);
+    const g = d.stage.goal;
+    const prey = g.type === 'eliminate' ? enemies.find((s) => s.alive && this.groups.get(g.group)?.includes(s.id))?.move.pos : g.area;
+    this.squad?.step(dt, prey ?? null, danger);
+    // quando chi ti puntava si ferma a ricaricare, Brandt lo dice
+    const aimed = this.guns.some((k) => k.brain.target === PLAYER_ID && k.brain.phase === 'beat');
+    this.tipIn -= dt;
+    if (this.hadAim && !aimed && this.tipIn <= 0 && this.squad && !me.down && pos.z < -8) {
+      this.tipIn = 17;
+      if (!this.queue.length) this.say(['m1_10']);
+    }
+    this.hadAim = aimed;
   }
 
   stop(): void {
@@ -165,6 +250,8 @@ export class CampaignGame {
   fallen(): void {
     if (!this.director || this.director.done || this.restartIn >= 0) return;
     this.silence();
+    this.falls = { stage: this.from?.stage ?? 0, count: this.falls.stage === (this.from?.stage ?? 0) ? this.falls.count + 1 : 1 };
+    this.el.classList.remove('down');
     this.el.classList.add('fallen');
     this.restartIn = 2.6;
   }
@@ -186,6 +273,7 @@ export class CampaignGame {
     }
     if (d.done) return;
     this.time += dt;
+    this.team(dt, pos);
     for (const a of this.arriving) a.left -= dt;
     for (const a of this.arriving.filter((x) => x.left <= 0)) this.enemy(a.def);
     this.arriving = this.arriving.filter((a) => a.left > 0);
@@ -278,6 +366,10 @@ export class CampaignGame {
     this.toastLeft -= dt;
     this.q('.cg-toast').classList.toggle('on', this.toastLeft > 0);
     if (d.done) return;
+    const order = this.q('.cg-order');
+    order.hidden = !this.squad;
+    const said = this.squad?.order.type === 'go' ? 'Squadra: con me' : 'Squadra: avanti lì';
+    if (order.lastElementChild!.textContent !== said) order.lastElementChild!.textContent = said;
 
     const g = d.stage.goal;
     const bar = this.q('.cg-goal > i');

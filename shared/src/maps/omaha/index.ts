@@ -24,7 +24,12 @@ export function buildOmaha(): MapDef {
     spawnYaw: Math.PI,
     boxes: [wall(b.x0 - 0.5, cz, 1, d), wall(b.x1 + 0.5, cz, 1, d), wall(cx, b.z0 - 0.5, w, 1), wall(cx, b.z1 + 0.5, w, 1)],
     placements,
-    modules: { ...(borgo as Record<string, ModuleInfo>), ...(pezzi as Record<string, ModuleInfo>), chest44: townModules.chest44! },
+    modules: {
+      ...(borgo as Record<string, ModuleInfo>), ...(pezzi as Record<string, ModuleInfo>),
+      // qui i ricci sono il riparo principale: la scatola copre chi sta accovacciato anche dal tiro che arriva dall'alto
+      hedgehog: { category: 'ferro', colliders: [{ c: [0, 0.75, 0], s: [1.35, 1.55, 1.35], q: [0, 0, 0, 1] }] },
+      chest44: townModules.chest44!,
+    },
     supplies,
     smoke,
     terrain: {

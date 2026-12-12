@@ -17,7 +17,7 @@ import { fireBullet, stepBullet, type Bullet, type BulletTarget, type WorldHit }
 import type { HitZone } from '../weapons/hitbox.js';
 import { createWeaponState, damageAt, tickWeapon, type WeaponState } from '../weapons/weaponState.js';
 import { zoneMultiplier } from '../weapons/hitbox.js';
-import { BotBrain, SKILLS, type Difficulty, type Guard } from './bot.js';
+import { BotBrain, SKILLS, type Brain, type Difficulty, type Guard } from './bot.js';
 import type { NavGrid } from './navgrid.js';
 import { Zone, type Circle } from './zone.js';
 
@@ -45,13 +45,27 @@ export interface SoldierInit {
   yaw: number;
   /** bot: posto da sorvegliare, da cui non si allontana */
   guard?: Guard;
+  /** cervello diverso da quello dei bot (mitraglieri, compagni di squadra) */
+  brain?: Brain;
+  /** campagna: ai colpi mortali cade a terra ferito invece di morire */
+  sturdy?: boolean;
+  /** moltiplicatore del danno subito e inflitto (compagni di squadra) */
+  armor?: number;
+  punch?: number;
 }
 
 export interface Soldier {
   id: number;
   name: string;
   faction: string;
-  bot: BotBrain | null;
+  bot: Brain | null;
+  /** campagna: ai colpi mortali cade ferito (`down`) e qualcuno può rialzarlo */
+  sturdy: boolean;
+  down: boolean;
+  /** secondi passati a terra */
+  downFor: number;
+  armor: number;
+  punch: number;
   move: MoveState;
   motor: (CharacterMotor & { dispose?(): void }) | null;
   yaw: number;
@@ -97,6 +111,8 @@ export type MatchEvent =
   | { type: 'hit'; victim: number; attacker: number; damage: number; zone: HitZone | 'zona'; point: Vec3; killed: boolean; from: Vec3 }
   | { type: 'kill'; victim: number; attacker: number; weapon: string; head: boolean; place: number }
   | { type: 'reload'; soldier: number; def: WeaponDef }
+  | { type: 'down'; soldier: number }
+  | { type: 'revive'; soldier: number }
   | { type: 'end'; winner: number; team: number };
 
 const ZONE_ATTACKER = -1;
@@ -145,18 +161,21 @@ export class Match {
 
   /** Mette in campo un soldato (anche a partita iniziata: i rinforzi della campagna). */
   addSoldier(it: SoldierInit): Soldier {
-    const brain = it.bot ? new BotBrain(SKILLS[it.bot], new Rng(this.seed + it.id * 7919), it.id) : null;
-    if (brain) {
-      brain.yaw = it.yaw;
-      if (this.rules === 'campaign') brain.enlist(it.guard ?? null);
-    }
+    const brain = it.brain ?? (it.bot ? new BotBrain(SKILLS[it.bot], new Rng(this.seed + it.id * 7919), it.id) : null);
+    if (brain) brain.yaw = it.yaw;
+    if (this.rules === 'campaign' && brain instanceof BotBrain) brain.enlist(it.guard ?? null);
     const s: Soldier = {
       id: it.id,
       name: it.name,
       faction: it.faction,
       bot: brain,
       move: createMoveState(it.pos),
-      motor: it.bot || it.remote ? this.world.makeMotor() : null,
+      sturdy: it.sturdy ?? false,
+      down: false,
+      downFor: 0,
+      armor: it.armor ?? 1,
+      punch: it.punch ?? 1,
+      motor: brain || it.remote ? this.world.makeMotor() : null,
       yaw: it.yaw,
       pitch: 0,
       weapons: it.loadout.map((w) => createWeaponState(getWeapon(w))),
@@ -196,7 +215,7 @@ export class Match {
   /** Bersagli per i proiettili (soldati vivi). */
   bulletTargets(exceptTeam?: number): BulletTarget[] {
     return this.alive
-      .filter((s) => exceptTeam === undefined || s.team !== exceptTeam)
+      .filter((s) => !s.down && (exceptTeam === undefined || s.team !== exceptTeam))
       .map((s) => ({ id: s.id, pose: { pos: s.move.pos, yaw: s.yaw, crouch: s.move.crouching ? 1 : 0 } }));
   }
 
@@ -212,17 +231,42 @@ export class Match {
   /** Danno a un soldato. Ritorna se è stato eliminato. */
   damage(victimId: number, amount: number, attackerId: number, zone: HitZone | 'zona', point: Vec3, weapon = ''): { killed: boolean } | null {
     const v = this.get(victimId);
-    if (!v || !v.alive || this.winner !== null) return null;
+    if (!v || !v.alive || v.down || this.winner !== null) return null;
     const a = this.get(attackerId);
+    amount *= v.armor * (a?.punch ?? 1);
     // niente fuoco amico
     if (a && a !== v && a.team === v.team) return null;
     v.health -= amount;
+    if (v.health <= 0 && v.sturdy && zone !== 'zona') {
+      // ferito: resta a terra finché qualcuno lo rialza
+      v.health = 1;
+      v.down = true;
+      v.downFor = 0;
+      this.events.push({ type: 'hit', victim: victimId, attacker: attackerId, damage: amount, zone, point, killed: false, from: a ? { ...a.move.pos } : { ...point } }, { type: 'down', soldier: victimId });
+      return { killed: false };
+    }
     const from = a ? { ...a.move.pos } : { ...point };
     if (a) v.lastHit = { by: attackerId, at: this.time, from };
     const killed = v.health <= 0;
     this.events.push({ type: 'hit', victim: victimId, attacker: attackerId, damage: amount, zone, point, killed, from });
     if (killed) this.kill(v, attackerId, weapon, zone === 'head');
     return { killed };
+  }
+
+  /** Rialza un ferito. */
+  revive(id: number, health = 100): void {
+    const s = this.get(id);
+    if (!s?.alive || !s.down) return;
+    s.down = false;
+    s.health = health;
+    s.lastHit = null;
+    this.events.push({ type: 'revive', soldier: id });
+  }
+
+  /** Un ferito che nessuno ha raggiunto in tempo. */
+  bleedOut(id: number): void {
+    const s = this.get(id);
+    if (s?.alive && s.down) this.kill(s, s.lastHit?.by ?? ZONE_ATTACKER, '', false);
   }
 
   private kill(v: Soldier, attackerId: number, weapon: string, head: boolean): void {
@@ -261,6 +305,12 @@ export class Match {
     else this.recover(dt);
 
     for (const s of this.soldiers) {
+      if (s.down) {
+        s.downFor += dt;
+        // a terra non si muove: cade solo se è in aria
+        if (s.motor) stepMovement(s.move, { forward: 0, right: 0, yaw: s.yaw, jump: false, crouch: true, aim: false }, dt, this.world.movement, s.motor);
+        continue;
+      }
       if (!s.alive || !s.bot || !s.motor) continue;
       this.stepBot(s, dt);
     }
@@ -281,7 +331,7 @@ export class Match {
   /** Campagna: dopo qualche secondo al riparo chi gioca torna in forze. */
   private recover(dt: number): void {
     for (const s of this.soldiers) {
-      if (s.bot || !s.alive || s.health >= 100) continue;
+      if ((s.bot && !s.sturdy) || !s.alive || s.down || s.health >= 100) continue;
       if (!s.lastHit || this.time - s.lastHit.at > REGEN_DELAY) s.health = Math.min(100, s.health + REGEN_RATE * dt);
     }
   }
@@ -291,7 +341,7 @@ export class Match {
     const w = s.weapons[s.active]!;
     // i compagni di squadra non sono bersagli: il bot cerca di restare vicino a loro
     const others = this.soldiers
-      .filter((o) => o.alive && o.id !== s.id && o.team !== s.team)
+      .filter((o) => o.alive && !o.down && o.id !== s.id && o.team !== s.team)
       .map((o) => ({ id: o.id, pos: o.move.pos, vel: o.move.vel, crouch: o.move.crouching ? 1 : 0 }));
     const mates = this.soldiers.filter((o) => o.alive && o.id !== s.id && o.team === s.team).map((o) => o.move.pos);
     const eye = this.eye(s);

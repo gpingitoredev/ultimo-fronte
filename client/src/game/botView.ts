@@ -9,7 +9,7 @@
 import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Soldier } from '@uf/shared';
+import { EMPLACED_GUN, type Soldier } from '@uf/shared';
 import { loadWeaponModel, v3, WEAPON_META } from '../weapons/models';
 import { attachWeapon } from './attachWeapon';
 import { cloneSkinned } from './targets';
@@ -33,6 +33,8 @@ interface Visual {
   flash: THREE.Sprite;
   flashTime: number;
   dead: boolean;
+  /** ferito a terra: si può rialzare */
+  down: boolean;
   reloadTime: number;
   bodyTime: number;
   /** barra della vita (nemici): visibile fino a questo istante (s) */
@@ -110,7 +112,7 @@ export class BotView {
     const p = new THREE.Vector3(s.move.pos.x, s.move.pos.y, s.move.pos.z);
     this.visuals.set(s.id, {
       id: s.id, root, mixer, actions, clip: 'idle', weapon: null, weaponId: '', loadingWeapon: '',
-      prev: p.clone(), cur: p.clone(), prevYaw: s.yaw, curYaw: s.yaw, flash, flashTime: 0, dead: false, reloadTime: 0, bodyTime: 0, barUntil: 0, bar: null,
+      prev: p.clone(), cur: p.clone(), prevYaw: s.yaw, curYaw: s.yaw, flash, flashTime: 0, dead: false, down: false, reloadTime: 0, bodyTime: 0, barUntil: 0, bar: null,
     });
   }
 
@@ -131,6 +133,8 @@ export class BotView {
           if (v.loadingWeapon !== wid) return;
           if (v.weapon) v.weapon.parent?.remove(v.weapon);
           attachWeapon(v.root, w);
+          // la mitragliatrice delle postazioni si vede già sul treppiede
+          w.visible = s.weapons[s.active]?.def.id !== EMPLACED_GUN;
           v.weapon = w;
           v.weaponId = wid;
           v.loadingWeapon = '';
@@ -241,10 +245,26 @@ export class BotView {
     // dimensione costante sullo schermo (circa): si ingrandisce con la distanza
     sprite.onBeforeRender = (_r, _s, cam) => {
       const d = cam.position.distanceTo(sprite.getWorldPosition(new THREE.Vector3()));
-      const k = Math.max(1, d / 12);
+      // da vicino si rimpicciolisce: un nome grande coprirebbe la mira
+      const k = d < 12 ? Math.max(0.3, d / 12) : d / 12;
       sprite.scale.set(1.1 * k, 0.275 * k, 1);
     };
     v.root.add(sprite);
+  }
+
+  /** Ferito: cade a terra ma si può rialzare. */
+  fall(id: number): void {
+    const v = this.visuals.get(id);
+    if (!v || v.dead || v.down) return;
+    v.down = true;
+    this.play(v, 'death', 0.12);
+  }
+
+  rise(id: number): void {
+    const v = this.visuals.get(id);
+    if (!v || v.dead) return;
+    v.down = false;
+    this.play(v, 'crouch_idle', 0.5);
   }
 
   die(id: number): void {
@@ -285,7 +305,7 @@ export class BotView {
           }
         }
       }
-      if (!v.dead) this.pickClip(v, s);
+      if (!v.dead && !v.down) this.pickClip(v, s);
       v.mixer.update(dt);
     }
   }

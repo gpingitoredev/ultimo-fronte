@@ -1,6 +1,6 @@
 # Campagna «Ventinovesima» — progetto
 
-Stato: **approvato**. Fatti: prologo della missione 1, passo 1 (regia, checkpoint, salvataggio) e passo 2 (la spiaggia).
+Stato: **approvato**. Fatti: prologo della missione 1, passo 1 (regia, checkpoint, salvataggio), passo 2 (la spiaggia) e passo 3 (squadra e mitragliatrici).
 
 ## 1. Che cosa vogliamo
 Una campagna per giocatore singolo sulla Seconda guerra mondiale vista dagli americani. I fatti sono veri;
@@ -216,7 +216,7 @@ Dopo ogni passo: si prova, si salva su GitHub e si aspetta l'ok.
 1. ✅ **Regia e salvataggio** — missione di prova sulla mappa attuale, con un obiettivo, un checkpoint e la ripresa.
 2. ✅ **Spiaggia di Dog Green** — anteprime approvate (`docs/previews/omaha_*.jpg`), mappa nel gioco e percorso completo.
    Disposizione in `shared/src/maps/omaha/layout.ts`, pezzi in `tools/blender/borgo/omaha.py`.
-3. **Squadra e postazioni** — i cinque compagni, le mitragliatrici, i ripari.
+3. ✅ **Squadra e postazioni** — i cinque compagni, le mitragliatrici, i ripari, i feriti rialzati da Whitlock.
 4. **Missione 1 completa** — barca, testi, scene, suoni; regolazione della difficoltà.
 5. **Tavolo di guerra** — mappa 3D e progressi.
 6. **Skill del motore** — e la missione 2 fatta usandole, per provarle.

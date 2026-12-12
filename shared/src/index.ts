@@ -22,3 +22,5 @@ export * from './campaign/mission.js';
 export * from './campaign/director.js';
 export * from './campaign/save.js';
 export * from './campaign/missions/index.js';
+export * from './campaign/emplacement.js';
+export * from './campaign/squad.js';

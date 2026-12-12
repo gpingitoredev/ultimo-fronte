@@ -5,11 +5,16 @@
  */
 import * as THREE from 'three';
 import {
+  BotBrain,
+  EMPLACED_GUN,
+  GunnerBrain,
   Match,
   NavGrid,
   RapierMotor,
   Rng,
   randomLoadout, villageLoadout,
+  SKILLS,
+  coverSpots,
   spreadSpawns,
   type Difficulty,
   type HitZone,
@@ -24,7 +29,11 @@ import {
   type Circle,
   type MatchEvent,
   type Soldier,
+  type Battery,
+  type CoverSpot,
   type EnemyDef,
+  type GunDef,
+  type MateDef,
   type MatchWorld,
 } from '@uf/shared';
 import type { Sfx } from '../audio/sfx';
@@ -81,6 +90,7 @@ export class Battle implements ShootTargets {
   private lastStage = '';
   private ended = false;
   private nextEnemy = 100;
+  private coverCache: CoverSpot[] | null = null;
   /** metri percorsi da ogni soldato dall'ultimo passo (per i passi dei bot) */
   private readonly strides = new Map<number, number>();
   /** proiettili che ci sono già passati vicino */
@@ -134,7 +144,7 @@ export class Battle implements ShootTargets {
     const pos = this.ground(opts.start.x, opts.start.z);
     this.match = new Match(
       world,
-      [{ id: PLAYER_ID, name: opts.name, faction: 'us', bot: null, team: 1, loadout: opts.loadout, pos, yaw: opts.start.yaw }],
+      [{ id: PLAYER_ID, name: opts.name, faction: 'us', bot: null, team: 1, loadout: opts.loadout, pos, yaw: opts.start.yaw, sturdy: false }],
       { x: 0, z: 0, r: 1e4 },
       Math.floor(Math.random() * 1e9),
       undefined,
@@ -144,6 +154,38 @@ export class Battle implements ShootTargets {
     this.lastStage = 'wait';
     this.nextEnemy = 100;
     return { pos: { ...pos }, yaw: opts.start.yaw };
+  }
+
+  /** Ripari della mappa rispetto a queste postazioni (si calcolano una volta). */
+  covers(guns: readonly GunDef[]): CoverSpot[] {
+    const eye = (g: GunDef) => ({ x: g.x, y: (this.map.terrain?.height(g.x, g.z) ?? 0) + 1.6, z: g.z });
+    return (this.coverCache ??= coverSpots(this.map, this.nav!, guns.map(eye), this.physics.navProbe(this.map.terrain?.seaLevel), (a, b) => this.physics.segmentClear(a, b)));
+  }
+
+  get grid(): NavGrid {
+    return this.nav!;
+  }
+
+  /** Un compagno di squadra: resiste ai colpi (cade ferito, non muore) e disturba i nemici più che eliminarli. */
+  addMate(def: MateDef, near: { x: number; z: number; yaw: number }): BotBrain {
+    const brain = new BotBrain(SKILLS.veterano, new Rng(def.id * 31), def.id);
+    const s = this.match!.addSoldier({
+      id: def.id, name: def.name, faction: 'us', bot: 'veterano', brain, team: 1, loadout: def.loadout, pos: this.ground(near.x, near.z), yaw: near.yaw,
+      sturdy: true, armor: 0.25, punch: 0.35,
+    });
+    this.view.add(s);
+    this.view.label(s.id, s.name);
+    return brain;
+  }
+
+  /** Una mitragliatrice fissa con il suo mitragliere. */
+  addGun(def: GunDef, battery: Battery): { id: number; brain: GunnerBrain } {
+    const id = this.nextEnemy++;
+    const brain = new GunnerBrain(def, battery, new Rng(Math.floor(Math.random() * 1e9)));
+    const y = (this.map.terrain?.height(def.x, def.z) ?? 0) + 0.05;
+    const s = this.match!.addSoldier({ id, name: 'Mitragliere', faction: 'de', bot: 'veterano', brain, team: 2, loadout: [EMPLACED_GUN], pos: { x: def.x, y, z: def.z }, yaw: def.yaw });
+    this.view.add(s);
+    return { id, brain };
   }
 
   /** Fa arrivare un nemico della missione. Ritorna il suo numero. */
@@ -227,6 +269,8 @@ export class Battle implements ShootTargets {
 
   // --- ShootTargets: i colpi del giocatore
   bulletTargets(): BulletTarget[] {
+    // in missione i colpi attraversano i compagni: in mezzo alla squadra si spara senza bloccarsi
+    if (this.match?.rules === 'campaign') return this.match.bulletTargets(1);
     return this.match ? this.match.bulletTargets().filter((t) => t.id !== PLAYER_ID) : [];
   }
 
@@ -306,6 +350,12 @@ export class Battle implements ShootTargets {
           if (s) this.sfx.reloadAt({ x: s.move.pos.x, y: s.move.pos.y + 1.2, z: s.move.pos.z });
           break;
         }
+        case 'down':
+          this.view.fall(e.soldier);
+          break;
+        case 'revive':
+          this.view.rise(e.soldier);
+          break;
         case 'kill': {
           const v = m.get(e.victim)!;
           const a = m.get(e.attacker);

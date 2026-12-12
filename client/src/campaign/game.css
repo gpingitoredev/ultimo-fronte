@@ -70,3 +70,10 @@
 .cp button small { font: 600 13px/1.2 var(--font-ui); letter-spacing: 0; text-transform: none; opacity: .8 }
 .cp button.plain { color: var(--c-text); background: #1b303d; box-shadow: var(--edge) }
 .cp button:focus-visible, .cg-end button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+
+.cg-order { position: absolute; right: clamp(16px, 2.2vw, 48px); bottom: clamp(176px, 25vh, 210px); display: flex; align-items: center; gap: 8px; font: 600 13px/1 var(--font-ui); text-shadow: 0 1px 4px #000 }
+.cg-down { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; background: radial-gradient(transparent 20%, #3a0707cc 75%, #140202f0); opacity: 0; transition: opacity .35s }
+.cg-down b { font: 700 54px/1 var(--font-title); letter-spacing: .04em; text-transform: uppercase }
+.cg-down span { color: var(--c-dim); font-size: 16px }
+.cg.down .cg-down { opacity: 1 }
+.cg.down :is(.cg-goal, .cg-mark, .cg-order) { display: none }

@@ -88,6 +88,23 @@ export interface BotCommand {
   switchWeapon: boolean;
 }
 
+/** Chi decide per un soldato: un bot, un mitragliere, un compagno di squadra. */
+export interface Brain {
+  readonly skill: { damageMul: number };
+  yaw: number;
+  pitch: number;
+  think(s: BotSenses, dt: number): BotCommand;
+}
+
+/** Posto assegnato a un compagno di squadra: ci va, si abbassa e guarda da quella parte. */
+export interface Post {
+  x: number;
+  z: number;
+  /** direzione da guardare quando è fermo */
+  yaw: number;
+  crouch: boolean;
+}
+
 type Mode = 'roam' | 'combat' | 'search';
 
 /** Posto da sorvegliare: centro e raggio (m). */
@@ -97,7 +114,7 @@ export interface Guard {
   r: number;
 }
 
-export class BotBrain {
+export class BotBrain implements Brain {
   mode: Mode = 'roam';
   targetId: number | null = null;
   private route: NavPoint[] = [];
@@ -130,6 +147,8 @@ export class BotBrain {
   pitch = 0;
   private guard: Guard | null = null;
   private hunter = false;
+  /** compagno di squadra: dove stare (lo decide la squadra, vedi campaign/squad.ts) */
+  post: Post | null = null;
 
   constructor(
     readonly skill: BotSkill,
@@ -217,6 +236,13 @@ export class BotBrain {
         const l = Math.hypot(g.x - me.pos.x, g.z - me.pos.z) || 1;
         wantDir = { x: (g.x - me.pos.x) / l, z: (g.z - me.pos.z) / l };
       }
+      if (this.post) {
+        // in squadra si spara dal proprio posto; se è lontano prima ci si arriva
+        const l = Math.hypot(this.post.x - me.pos.x, this.post.z - me.pos.z);
+        wantDir = l > 1.5 ? this.follow(s, { x: this.post.x, y: me.pos.y, z: this.post.z }, dt) : null;
+        along = l > 1.5 ? 1 : 0;
+        this.crouchHold = l > 1.5 ? 0 : this.post.crouch ? 0.2 : 0;
+      }
       // in combattimento si muove come un soldato che spara: piano (2,5-4 m/s), di corsa solo per avvicinarsi
       speedScale = along > 0.9 ? 0.6 : this.skill.strafeSpeed;
       cmd.ads = dist > 12 && !s.weapon.reloading;
@@ -238,7 +264,19 @@ export class BotBrain {
         else cmd.switchWeapon = true;
       }
     } else {
-      if (this.mode === 'search' && this.lastSeen) {
+      if (this.post) {
+        const p = this.post;
+        const l = Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
+        this.mode = 'roam';
+        if (l > 0.9) {
+          wantDir = this.follow(s, { x: p.x, y: me.pos.y, z: p.z }, dt);
+          speedScale = l > 4 ? 1 : 0.55;
+        } else {
+          cmd.move.crouch = p.crouch;
+          lookAt = { x: me.eye.x - Math.sin(p.yaw) * 20, y: me.eye.y, z: me.eye.z - Math.cos(p.yaw) * 20 };
+        }
+        if (s.weapon.ammo < s.weapon.magazine * 0.5 && s.weapon.reserve > 0 && !s.weapon.reloading) cmd.reload = true;
+      } else if (this.mode === 'search' && this.lastSeen) {
         this.lostFor += dt;
         const step = this.strayed(me.pos) ? null : this.follow(s, this.lastSeen, dt);
         wantDir = step;
@@ -270,7 +308,7 @@ export class BotBrain {
       }
       // chi ci ha colpito senza essere visto: ci si gira verso di lui
       if (s.hurtBy) lookAt = { x: s.hurtBy.from.x, y: s.hurtBy.from.y + 1.4, z: s.hurtBy.from.z };
-      else if (s.heard.length && this.rng.next() < 0.02) {
+      else if (!this.post && s.heard.length && this.rng.next() < 0.02) {
         const h = s.heard[0]!;
         this.mode = 'search';
         this.lastSeen = { ...h };

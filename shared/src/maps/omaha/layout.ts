@@ -160,8 +160,9 @@ export function omahaLayout(): OmahaLayout {
       put('hedgehog', x + (row % 2) * 4.2 + rng.range(-1.6, 1.6), -92 + row * 11 + rng.range(-2, 2), rng.range(0, 6.28), -0.12);
     }
   }
-  // qualcuno è rimasto isolato più su, verso il muro
-  for (const [x, z] of [[-44, -44], [-21, -38], [9, -47], [30, -36], [61, -42]] as const) put('hedgehog', x, z, rng.range(0, 6.28), -0.12);
+  // altri isolati: sono i ripari tra una fila e l'altra, dall'acqua fino al muro
+  for (const [x, z] of [[4, -131], [20, -128], [-14, -130], [36, -121], [14, -109], [-6, -112], [28, -106], [-22, -108], [50, -110],
+    [-44, -44], [-21, -38], [9, -47], [30, -36], [61, -42], [-60, -30], [-33, -24], [-7, -27], [15, -29], [38, -21], [54, -26], [74, -30], [2, -58], [22, -60], [-28, -56], [46, -56], [8, -15.5], [24, -16.5], [-15, -14.5], [-40, -15], [56, -14.5], [-2, -17]] as const) put('hedgehog', x, z, rng.range(0, 6.28), -0.12);
 
   // --- mezzi da sbarco e carri
   // i mezzi galleggiano: il pagliolo resta sopra il pelo dell'acqua, qualunque sia il fondale

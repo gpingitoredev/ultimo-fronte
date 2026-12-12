@@ -38,8 +38,8 @@ export class CampaignPanel {
     const { mission, trial } = this.missions;
     const saved = this.game.checkpointFor(mission), done = this.game.completed(mission);
     this.el.innerHTML = `<div class="cp-box"><h2>${mission.title}</h2>
-      <p>Omaha Beach, 6 giugno 1944, ore 6:30. Missione in costruzione: si può già attraversare tutta la spiaggia,
-      mancano ancora la squadra e le mitragliatrici.${done ? ` Completata in ${clock(done.time)}.` : ''}</p></div>`;
+      <p>Omaha Beach, 6 giugno 1944, ore 6:30. Avanza da un riparo all’altro e muoviti quando le mitragliatrici
+      smettono di sparare. Missione in costruzione: mancano ancora le scene e la partenza dalla barca.${done ? ` Completata in ${clock(done.time)}.` : ''}</p></div>`;
     const box = this.el.firstElementChild as HTMLElement;
     const go = (m: Mission, resume: boolean) => {
       this.el.hidden = true;
