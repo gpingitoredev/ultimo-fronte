@@ -126,6 +126,12 @@ export class Input {
     return r;
   }
 
+  /** Di quanto il mouse ha girato la visuale dall'ultimo `consumeLook` (rad). */
+  peekLook(): { yaw: number; pitch: number } {
+    const s = this.settings.sensitivity * this.sensScale;
+    return { yaw: -this.lookDX * s, pitch: -this.lookDY * s * (this.settings.invertY ? -1 : 1) };
+  }
+
   consumeWheel(): number {
     const w = this.wheel;
     this.wheel = 0;

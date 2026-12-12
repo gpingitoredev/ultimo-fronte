@@ -1,38 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { aimAssist } from '../src/index.js';
+import { AimAssist, type AssistInput, type AssistTarget } from '../src/index.js';
 
-const eye = { x: 0, y: 1.6, z: 0 };
+const DEG = Math.PI / 180;
+const base: AssistInput = { eye: { x: 0, y: 1.6, z: 0 }, yaw: 0, pitch: 0, mouseYaw: 0, mousePitch: 0, ads: true, firing: false, bulletSpeed: 760, gravity: 9.8 };
 /** nemico 30 m davanti (yaw 0 = -z) */
-const foe = { point: { x: 0, y: 1.6, z: -30 }, radius: 0.35 };
+const foe = (x = 0, vx = 0): AssistTarget => ({ id: 7, points: [{ x, y: 1.6, z: -30 }], vel: { x: vx, y: 0, z: 0 } });
 const yes = () => true;
 
+/** Errore medio (gradi) seguendo un nemico che corre di lato, senza toccare il mouse. */
+function chase(strength: number): number {
+  const a = new AimAssist();
+  let yaw = 0, sum = 0;
+  for (let i = 0; i < 90; i++) {
+    const x = (i / 60) * 5;
+    yaw += a.step({ ...base, yaw }, [foe(x, 5)], strength, 1 / 60, yes).yaw;
+    sum += Math.abs(Math.atan2(-x, 30) - yaw) / DEG;
+  }
+  return sum / 90;
+}
+
 describe('mira assistita', () => {
-  it('porta piano verso il nemico vicino al mirino, senza superarlo', () => {
-    let yaw = 0.02, pitch = -0.01;
-    const first = aimAssist(eye, yaw, pitch, [foe], 0.5, 1, 1 / 60, yes);
-    // in un fotogramma si muove pochissimo: non è un aggancio
-    expect(Math.abs(first.yaw)).toBeLessThan(0.002);
-    for (let i = 0; i < 180; i++) {
-      const r = aimAssist(eye, yaw, pitch, [foe], 0.5, 1, 1 / 60, yes);
-      yaw += r.yaw;
-      pitch += r.pitch;
-      expect(yaw).toBeGreaterThanOrEqual(0);
-    }
-    expect(yaw).toBeLessThan(0.002);
-    expect(Math.abs(pitch)).toBeLessThan(0.002);
+  it('al massimo porta il mirino sul nemico in un attimo, a metà più piano, spenta mai', () => {
+    const after = (strength: number) => {
+      const a = new AimAssist();
+      let yaw = 4 * DEG;
+      for (let i = 0; i < 15; i++) yaw += a.step({ ...base, yaw }, [foe()], strength, 1 / 60, yes).yaw;
+      return yaw / DEG;
+    };
+    expect(after(1)).toBeLessThan(0.3);
+    expect(after(0.5)).toBeGreaterThan(after(1));
+    expect(after(0)).toBeCloseTo(4);
   });
 
-  it('non fa nulla se il nemico è lontano dal mirino, coperto, o se è spenta', () => {
-    const none = { yaw: 0, pitch: 0, slow: 1 };
-    expect(aimAssist(eye, 0.3, 0, [foe], 1, 1, 1 / 60, yes)).toEqual(none);
-    expect(aimAssist(eye, 0.01, 0, [foe], 1, 1, 1 / 60, () => false)).toEqual(none);
-    expect(aimAssist(eye, 0.01, 0, [foe], 0, 1, 1 / 60, yes)).toEqual(none);
+  it('segue chi corre', () => {
+    expect(chase(1)).toBeLessThan(1);
+    expect(chase(0)).toBeGreaterThan(5);
   });
 
-  it('senza mirare rallenta soltanto il mouse', () => {
-    const r = aimAssist(eye, 0.005, 0, [foe], 0.5, 0, 1 / 60, yes);
-    expect(r.yaw).toBeCloseTo(0);
-    expect(r.slow).toBeLessThan(0.9);
-    expect(r.slow).toBeGreaterThan(0.5);
+  it('cede se il mouse se ne va, e non gira verso chi è lontano dal mirino o coperto', () => {
+    const still = new AimAssist().step({ ...base, yaw: 2 * DEG }, [foe()], 1, 1 / 60, yes);
+    const leaving = new AimAssist().step({ ...base, yaw: 2 * DEG, mouseYaw: 1 * DEG }, [foe()], 1, 1 / 60, yes);
+    expect(Math.abs(leaving.yaw)).toBeLessThan(Math.abs(still.yaw) * 0.3);
+    expect(new AimAssist().step({ ...base, yaw: 25 * DEG }, [foe()], 1, 1 / 60, yes).yaw).toBe(0);
+    expect(new AimAssist().step({ ...base, yaw: 1 * DEG }, [foe()], 1, 1 / 60, () => false).yaw).toBe(0);
+  });
+
+  it('raddrizza i colpi quasi a segno, non quelli sbagliati', () => {
+    const a = new AimAssist();
+    expect(a.step({ ...base, yaw: 1 * DEG }, [foe()], 1, 1 / 60, yes).bendYaw).toBeCloseTo(-1 * DEG, 3);
+    expect(a.step({ ...base, yaw: 5 * DEG }, [foe()], 1, 1 / 60, yes).bendYaw).toBeCloseTo(0);
   });
 });

@@ -17,7 +17,7 @@ import {
   TEST_MAP,
   buildBorgo,
   buildNormandy,
-  aimAssist,
+  AimAssist,
   buildOmaha,
   createMoveState,
   eyeHeight,
@@ -656,6 +656,7 @@ async function main(): Promise<void> {
     });
   }
 
+  const assist = new AimAssist();
   let accumulator = 0;
   let last = performance.now();
   loading(1, 'Pronto');
@@ -780,16 +781,20 @@ async function main(): Promise<void> {
     }
     // sensibilità proporzionale allo zoom: mirando il bersaglio "scorre" sullo schermo alla stessa velocità
     input.sensScale = (Math.tan((fov * DEG) / 2) / Math.tan((v.fov * DEG) / 2)) * (weapons.ads > 0.01 ? settings.input.aimSensitivityMul : 1);
-    // mira assistita: solo contro i bot, mai in rete
-    weapons.steady = isLocal() ? settings.input.aimAssist : 0;
-    if (playing && isLocal() && !burdened) {
-      const r = weapons.recoil;
-      const help = aimAssist(
-        camera.position, input.yaw + r.yaw, input.pitch + r.pitch, battle.assistTargets(), settings.input.aimAssist,
-        weapons.ads > 0.4 ? 1 : input.firing ? 0.45 : 0, dt, (t) => battle.inSight(camera.position, t.point),
-      );
+    // mira assistita: contro i bot e al poligono, mai in rete
+    const assisted = mode !== 'lan' ? settings.input.aimAssist : 0;
+    weapons.steady = assisted;
+    weapons.bend.yaw = weapons.bend.pitch = 0;
+    if (playing && assisted > 0 && !burdened) {
+      const r = weapons.recoil, mouse = input.peekLook();
+      const help = assist.step({
+        eye: camera.position, yaw: input.yaw + r.yaw, pitch: input.pitch + r.pitch, mouseYaw: mouse.yaw, mousePitch: mouse.pitch,
+        ads: input.aiming, firing: input.firing, bulletSpeed: w.bulletSpeed, gravity: w.gravity,
+      }, mode === 'poligono' ? targets.assistTargets() : battle.assistTargets(), assisted, dt, (p) => battle.inSight(camera.position, p));
       input.nudge(help.yaw, help.pitch);
       input.sensScale *= help.slow;
+      weapons.bend.yaw = help.bendYaw;
+      weapons.bend.pitch = help.bendPitch;
     }
     if (gameState === 'menu') {
       // menu: lenta ripresa aerea della mappa, il soldato della lobby in primo piano

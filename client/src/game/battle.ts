@@ -570,9 +570,10 @@ export class Battle implements ShootTargets {
     const m = this.match, mine = m?.get(PLAYER_ID);
     if (!m || !mine) return [];
     return m.soldiers.filter((s) => s.alive && !s.down && s.team !== mine.team).map((s) => {
-      // dei mitraglieri spuntano solo testa e spalle
-      const h = s.weapons[0]?.def.id === EMPLACED_GUN ? 1.5 : s.move.crouching ? 0.75 : 1.25;
-      return { point: { x: s.move.pos.x, y: s.move.pos.y + h, z: s.move.pos.z }, radius: 0.35 };
+      const at = (h: number) => ({ x: s.move.pos.x, y: s.move.pos.y + h, z: s.move.pos.z });
+      // dei mitraglieri spuntano solo testa e spalle; degli altri prima il petto, poi la testa
+      const heights = s.weapons[0]?.def.id === EMPLACED_GUN ? [1.5] : s.move.crouching ? [0.7, 1] : [1.25, 1.65];
+      return { id: s.id, points: heights.map(at), vel: s.move.vel };
     });
   }
 

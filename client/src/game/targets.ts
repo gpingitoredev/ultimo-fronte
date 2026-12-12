@@ -6,7 +6,7 @@
 import { asset } from '../asset';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { BulletTarget, Vec3 } from '@uf/shared';
+import type { AssistTarget, BulletTarget, Vec3 } from '@uf/shared';
 import { loadWeaponModel } from '../weapons/models';
 import { attachWeapon } from './attachWeapon';
 
@@ -64,6 +64,12 @@ export class Targets {
   /** Bersagli ancora in piedi, per la balistica. */
   bulletTargets(): BulletTarget[] {
     return this.dummies.filter((d) => d.health > 0).map((d) => ({ id: d.id, pose: { pos: d.pos, yaw: d.yaw, crouch: 0 } }));
+  }
+
+  /** Per la mira assistita: petto e testa di chi è in piedi. */
+  assistTargets(): AssistTarget[] {
+    const still = { x: 0, y: 0, z: 0 };
+    return this.dummies.filter((d) => d.health > 0).map((d) => ({ id: d.id, vel: still, points: [1.25, 1.65].map((h) => ({ x: d.pos.x, y: d.pos.y + h, z: d.pos.z })) }));
   }
 
   /** Applica danno; ritorna true se il bersaglio è appena caduto. */

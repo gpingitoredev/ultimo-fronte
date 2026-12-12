@@ -81,6 +81,8 @@ export class WeaponController {
   lastReload = false;
   /** 0..1: quanto l'aiuto alla mira frena il rinculo (0 in rete) */
   steady = 0;
+  /** correzione dei colpi data dalla mira assistita (rad) */
+  readonly bend = { yaw: 0, pitch: 0 };
   /** con chi si scontrano i proiettili (si cambia a seconda della modalità) */
   targets: ShootTargets | null;
 
@@ -190,7 +192,7 @@ export class WeaponController {
     const kick = w.recoilPitch;
     const ev = tickWeapon(
       w,
-      { trigger: c.trigger, reload: this.reloadPressed, ads: this.ads, moveFrac: c.moveFrac, grounded: c.grounded, yaw: c.yaw, pitch: c.pitch },
+      { trigger: c.trigger, reload: this.reloadPressed, ads: this.ads, moveFrac: c.moveFrac, grounded: c.grounded, yaw: c.yaw + this.bend.yaw, pitch: c.pitch + this.bend.pitch },
       dt,
       this.rng,
     );
