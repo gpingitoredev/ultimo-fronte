@@ -1,6 +1,6 @@
 # Copione delle due voci
 
-Stato: **da approvare**. I testi in gioco della missione 1 sono in [PROGETTO.md](PROGETTO.md).
+Stato: **prologo della missione 1 nel gioco** (menu → Campagna); il resto è ancora da realizzare. I testi in gioco della missione 1 sono in [PROGETTO.md](PROGETTO.md).
 
 ## Le due voci
 | | **Il capitano** | **Tom** |
@@ -210,5 +210,8 @@ chi gioca scarica l'audio già pronto, quindi i giocatori non consumano niente.
 | Google Cloud, voci Chirp 3 HD | gratis fino a 1 milione di caratteri al mese, poi 30 $ al milione | ottima qualità, veloce | serve una carta collegata; oltre la soglia addebita da solo |
 | Google Gemini, piano gratuito | gratis, con limiti non pubblicati | recita bene, segue le indicazioni | richiede una chiave; modelli che cambiano spesso |
 | Voci vere, registrate da voi | zero | la migliore per emozione | servono due persone e un posto silenzioso |
+
+**Deciso:** dialoghi in gioco con Qwen3-TTS sul Mac; racconto (capitano e Tom) con Google Gemini, voci Algenib ed Enceladus.
+Le battute stanno in `client/src/campaign/copione.json`; `tools/audio/importa_voci.sh` porta i file audio nel gioco.
 
 Le voci di sistema del Mac sono escluse: suonano finte.

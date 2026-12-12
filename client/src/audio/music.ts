@@ -50,6 +50,9 @@ class Channel {
 export class Music {
   readonly channels: Record<Exclude<MusicMood, 'none'>, Channel>;
   private mood: MusicMood = 'none';
+  /** 0..1: abbassa la musica mentre qualcuno parla */
+  sotto = 1;
+  private livello = 1;
   private unlocked = false;
 
   /** volume: 0..1 (modificabile dal pannello delle impostazioni). */
@@ -84,7 +87,8 @@ export class Music {
 
   /** Da chiamare a ogni fotogramma: gestisce le dissolvenze. */
   update(dt: number): void {
-    const vol = Math.max(0, Math.min(1, this.settings.musicVolume));
+    this.livello += (this.sotto - this.livello) * Math.min(1, dt * 2.5);
+    const vol = Math.max(0, Math.min(1, this.settings.musicVolume)) * this.livello;
     for (const ch of Object.values(this.channels)) {
       const step = dt / FADE;
       ch.gain += Math.sign(ch.target - ch.gain) * Math.min(step, Math.abs(ch.target - ch.gain));

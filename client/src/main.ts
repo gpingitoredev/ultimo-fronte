@@ -27,6 +27,7 @@ import {
   type Vec3,
 } from '@uf/shared';
 import { Supplies } from './supplyView';
+import { PROLOGO, Racconto } from './campaign/racconto';
 import { Music } from './audio/music';
 import { Battle } from './game/battle';
 import { NetGame } from './net/netGame';
@@ -384,8 +385,15 @@ async function main(): Promise<void> {
       menu.showMenu('gioca');
     },
   });
+  const racconto = new Racconto(document.body, settings.audio);
   const menu = new Menu(document.body, settings, {
     play: (m) => {
+      if (m === 'storia') {
+        // la musica della sala d'attesa resta sotto le voci
+        music.sotto = 0.22;
+        racconto.avvia(PROLOGO, () => (music.sotto = 1));
+        return;
+      }
       if (m === 'lan') {
         void showLan();
         return;
@@ -520,7 +528,7 @@ async function main(): Promise<void> {
   // Solo in sviluppo: accesso dalla console del browser per il debug.
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __uf: { battle, startBattle, net, showLan, get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, get gameState() { return gameState; } },
+      __uf: { battle, startBattle, net, showLan, get state() { return state; }, input, settings, music, sfx, renderer, scene, camera, applyGraphics, map, respawn, post, weapons, targets, arsenal, viewmodel, menu, lobby, racconto, get gameState() { return gameState; } },
     });
   }
 

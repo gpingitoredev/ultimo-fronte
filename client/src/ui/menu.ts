@@ -13,7 +13,7 @@ export type MenuTab = 'gioca' | 'soldato' | 'impostazioni' | 'classifica' | 'cre
 type SettingsTab = 'controlli' | 'audio' | 'grafica' | 'comandi';
 
 export interface MenuActions {
-  play(mode: 'poligono' | 'br' | 'lan'): void;
+  play(mode: 'poligono' | 'br' | 'lan' | 'storia'): void;
   resume(): void;
   quitToMenu(): void;
   canEquip(): boolean;
@@ -51,7 +51,7 @@ const MODES: ModeTile[] = [
   { id: 'poligono', title: 'Poligono', info: 'Allenamento libero su tutta la mappa' },
   { id: 'br', title: 'Battle royale', info: 'In solitaria contro 11 bot' },
   { id: 'lan', title: 'Multiplayer LAN', info: 'Fino a 12 giocatori sulla stessa rete', ...(STATIC_SITE ? { locked: 'Solo in locale' } : {}) },
-  { id: 'storia', title: 'Campagna', info: 'Dallo sbarco all’entroterra', locked: 'In arrivo' },
+  { id: 'storia', title: 'Campagna', info: 'Missione 1 · Dog Green — il prologo' },
 ];
 
 export class Menu {
@@ -289,7 +289,7 @@ export class Menu {
         r.querySelector<HTMLButtonElement>('.tab.on')?.focus({ preventScroll: true });
       };
     });
-    r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => this.act.play(b.dataset.mode === 'br' ? 'br' : b.dataset.mode === 'lan' ? 'lan' : 'poligono')));
+    r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => this.act.play((b.dataset.mode ?? 'poligono') as ModeTile['id'])));
     r.querySelectorAll<HTMLElement>('[data-diff]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
