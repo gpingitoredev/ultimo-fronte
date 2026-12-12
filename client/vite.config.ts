@@ -27,6 +27,8 @@ function userAudio(): Plugin {
       });
     },
     closeBundle() {
+      // i file audio dell'utente non vanno sul sito pubblico (licenza da verificare)
+      if (process.env.VITE_STATIC === '1') return;
       if (existsSync(AUDIO_DIR)) cpSync(AUDIO_DIR, resolve(import.meta.dirname, 'dist/audio'), { recursive: true });
     },
   };
@@ -59,6 +61,8 @@ function lanServer(): Plugin {
 }
 
 export default defineConfig({
+  // GitHub Pages serve il gioco da una sottocartella (es. /ultimo-fronte/)
+  base: process.env.UF_BASE ?? '/',
   plugins: [userAudio(), lanServer()],
   server: {
     // host: true rende il gioco raggiungibile anche dagli altri PC della LAN.

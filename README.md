@@ -34,8 +34,11 @@ I soldati sono generati da script Python per Blender, in `tools/blender/`:
 ```
 Il comando crea `client/public/models/soldiers/{us,de,ru}.glb` (stesso scheletro e animazioni:
 idle, walk, run, strafe_l, strafe_r, crouch_idle, crouch_walk, jump, slide, shoot, reload, death)
-e le anteprime in `docs/previews/`. Il corpo è una superficie continua (modificatore Skin + suddivisione)
-con pesi automatici; le gambe sono animate con cinematica inversa (appoggio del tallone, rullata, spinta).
+e le anteprime in `docs/previews/`. I modelli low-poly usano tre materiali e colori per vertice.
+In `tools/blender/soldier/`, `portrait.py` costruisce i volti, `headgear.py` gli elmetti, `tailored.py`
+le uniformi e i pesi delle articolazioni. Le animazioni conservano il rig a 19 ossa e la cinematica
+inversa delle gambe. La scena `tools/blender/Ultimo_Fronte_Personaggi.blend` contiene i tre
+personaggi e le 12 azioni condivise. Il comando rigenera i GLB dai sorgenti Python.
 Opzioni dopo `--`: `--static` (senza animazioni), `--no-export`, `--no-preview`.
 
 Il kit del borgo (moduli di muri, tetti, solai, scale e oggetti, con texture e collisioni) e il cielo:
@@ -58,6 +61,18 @@ Per vedere i modelli animati nel browser: `pnpm dev` e apri http://localhost:517
 - Le piante sono generate da un seme fisso (sempre uguali): la stessa pianta serve a grafica e collisioni.
 - Qualità grafica nel pannello (F1 / P → Grafica): **basso** (niente occlusione ambientale e bloom),
   **medio** (consigliato), **alto** (ombre e occlusione a piena risoluzione, per schede video potenti).
+
+### Costa della Normandia
+
+Il pontile è sulla spiaggia a ovest, a x = −51,4 m. La linea dell'acqua varia lungo la costa.
+Sui fondali bassi si procede a guado. La profondità ai piedi riduce la velocità, ferma le scivolate
+da 16 cm e fa rialzare il personaggio quando lo spazio lo consente. La simulazione a 60 Hz
+usa il livello medio del mare sia sul client sia sul server. Onde e schiuma sono effetti visivi.
+
+- `shared/src/maps/normandia/coast.ts` definisce posizioni e collisioni del kit.
+- `client/src/render/coast.ts` genera i modelli in Three.js. `surf.ts` disegna la superficie del mare.
+- `tools/blender/Normandia_Costa.blend` contiene una copia modificabile dei nuovi elementi
+  e la battigia in posa statica. Le modifiche in Blender non si trasferiscono automaticamente al gioco.
 
 ## Comandi di gioco
 W A S D muoversi · Spazio salto (tenuto: bunny hop) · Shift o C accovacciarsi / scivolata ·
@@ -128,3 +143,12 @@ Come funziona:
 
 Se il Mac chiede di consentire le connessioni in entrata per "node", rispondere di sì, altrimenti gli
 altri PC non riescono a collegarsi.
+
+## Pubblicazione su GitHub Pages
+Il workflow `.github/workflows/pages.yml` si avvia a mano (Actions → Pages → Run workflow): prova i test,
+compila e pubblica `client/dist`. Online ci sono poligono e battle royale contro i bot; il multiplayer
+ha bisogno del server e resta in locale. I file audio dell'utente non vengono pubblicati.
+Per provare in locale la stessa versione:
+```bash
+UF_BASE=/ultimo-fronte/ VITE_STATIC=1 pnpm build
+```
