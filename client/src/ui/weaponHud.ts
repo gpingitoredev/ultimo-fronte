@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { WeaponDef } from '@uf/shared';
+import { Reticle } from './reticle';
 
 const FAMILY_LABEL: Record<string, string> = {
   pistola: 'Pistola', revolver: 'Revolver', mitra: 'Mitra', fucile_assalto: 'Fucile d’assalto', carabina: 'Carabina',
@@ -20,7 +21,7 @@ export class WeaponHud {
   private readonly bar: HTMLDivElement;
   private readonly slots: HTMLDivElement;
   private readonly hint: HTMLDivElement;
-  private readonly cross: HTMLDivElement;
+  private readonly reticle: Reticle;
   private readonly hitmark: HTMLDivElement;
   private readonly scope: HTMLDivElement;
   private readonly numbers: HTMLDivElement;
@@ -44,7 +45,6 @@ export class WeaponHud {
        </div>
        <div class="medals"></div>
        <div class="whud-hint"></div>
-       <div class="xhair"><i></i><i></i><i></i><i></i><b></b></div>
        <div class="hitmark"><i></i><i></i><i></i><i></i></div>
        <div class="scope"><div class="scope-reticle"></div></div>
        <div class="scope-blink"></div>
@@ -59,19 +59,21 @@ export class WeaponHud {
     this.bar = q('.whud-bar > div');
     this.slots = q('.whud-slots');
     this.hint = q('.whud-hint');
-    this.cross = q('.xhair');
     this.hitmark = q('.hitmark');
     this.scope = q('.scope');
     this.numbers = q('.dmg-numbers');
     this.pips = q('.whud-pips');
     this.blink = q('.scope-blink');
     this.medals = q('.medals');
+    // sopra il cannocchiale (il puntino si vede anche lì), sotto il buio di passaggio
+    this.reticle = new Reticle(this.blink);
     // il vecchio mirino fisso non serve più
     root.querySelector('.crosshair')?.remove();
   }
 
   setWeapon(def: WeaponDef, slotIndex: number, slotNames: string[]): void {
     this.name.textContent = `${def.name}`;
+    this.reticle.setWeapon(def);
     this.mode.textContent = `${FAMILY_LABEL[def.family] ?? ''} · ${MODE_LABEL[def.mode]}`;
     this.slots.innerHTML = slotNames.map((n, i) => `<span class="${i === slotIndex ? 'on' : ''}">${i + 1}<em>${n}</em></span>`).join('');
   }
@@ -102,10 +104,7 @@ export class WeaponHud {
     this.hint.textContent = hint;
     this.hint.style.opacity = s.visible && hint ? '1' : '0';
 
-    // mirino: sparisce mirando (si usano i mirini dell'arma)
-    const gap = Math.max(3, Math.min(90, s.spreadPx));
-    this.cross.style.setProperty('--gap', `${gap}px`);
-    this.cross.style.opacity = String(s.visible ? Math.max(0, 1 - s.ads * 3) : 0);
+    this.reticle.update(s);
     // entrando nel cannocchiale: un attimo di buio (l'occhio va alla lente), poi il reticolo
     this.scope.style.opacity = s.scope > 0.5 ? String((s.scope - 0.5) * 2) : '0';
     this.blink.style.opacity = String(Math.sin(Math.PI * s.scope) * 0.95);

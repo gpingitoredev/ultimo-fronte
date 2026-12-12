@@ -286,35 +286,6 @@ body {
   100% { opacity: 0; transform: translateY(-14px); }
 }
 
-/* mirino dinamico: 4 linee che si allargano con la dispersione */
-.xhair {
-  --gap: 10px;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  transition: opacity 0.08s;
-}
-.xhair i {
-  position: absolute;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
-}
-.xhair i:nth-child(1) { width: 2px; height: 10px; left: -1px; top: calc(-1 * var(--gap) - 10px); }
-.xhair i:nth-child(2) { width: 2px; height: 10px; left: -1px; top: var(--gap); }
-.xhair i:nth-child(3) { width: 10px; height: 2px; top: -1px; left: calc(-1 * var(--gap) - 10px); }
-.xhair i:nth-child(4) { width: 10px; height: 2px; top: -1px; left: var(--gap); }
-.xhair b {
-  position: absolute;
-  left: -1.5px;
-  top: -1.5px;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: rgba(255, 250, 235, 0.9);
-}
-
 /* colpo a segno: una X */
 .hitmark {
   position: absolute;

@@ -1,0 +1,63 @@
+/* Mirino: le misure (--gap, --len, --thick) le decide reticle.ts a ogni fotogramma. */
+.xhair {
+  --gap: 10px;
+  --len: 10px;
+  --thick: 2px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+.xhair i {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.xhair i:nth-child(-n + 2) { width: var(--thick); height: var(--len); left: calc(var(--thick) / -2); }
+.xhair i:nth-child(1) { bottom: var(--gap); }
+.xhair i:nth-child(2) { top: var(--gap); }
+.xhair i:nth-child(3),
+.xhair i:nth-child(4) { width: var(--len); height: var(--thick); top: calc(var(--thick) / -2); }
+.xhair i:nth-child(3) { right: var(--gap); }
+.xhair i:nth-child(4) { left: var(--gap); }
+.xhair[data-shape='tre'] i:nth-child(1) { display: none; }
+
+/* fucili a pallini: il cerchio è grande quanto la rosata */
+.xhair u {
+  display: none;
+  position: absolute;
+  box-sizing: border-box;
+  left: calc(-1 * var(--gap));
+  top: calc(-1 * var(--gap));
+  width: calc(2 * var(--gap));
+  height: calc(2 * var(--gap));
+  border: 2px solid #fff;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+.xhair[data-shape='rosata'] u,
+.xhair[data-shape='canne'] u { display: block; }
+.xhair[data-shape='canne'] u { border-width: 3px; border-top-color: transparent; border-bottom-color: transparent; }
+.xhair[data-shape='canne'] i { display: none; }
+
+/* il puntino: sempre acceso, rosso quando si mira */
+.xhair b {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  transition: background 0.1s;
+}
+.xhair.aim b {
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  background: #ff3b28;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 0 7px rgba(255, 59, 40, 0.8);
+}
