@@ -16,7 +16,8 @@ Una missione è una scheda di soli dati. Il motore la esegue, i test la controll
 2. Per ogni tratto: `start`, `objective`, `goal` (`reach`, `eliminate`, `hold`, `carry`), `tip` (che cosa fare, una o due frasi). Metti un `checkpoint` ogni minuto o due.
 3. Aggiungi la missione a `shared/src/campaign/missions/index.ts`.
 4. Le battute stanno in `client/src/campaign/copione.json`; il file audio ha lo stesso nome (`client/public/voce/<id>.mp3`). Senza audio restano i sottotitoli.
-5. Per un esempio completo (sbarco, ferito, muro che salta, perdita di un compagno, chiusura) guarda `missions/dogGreen.ts`.
+5. Aggiungi la traduzione inglese di titolo, obiettivi, consigli, checkpoint e battute in `client/src/i18n/en.json`: il test dice quali mancano.
+6. Per un esempio completo (sbarco, ferito, muro che salta, perdita di un compagno, chiusura) guarda `missions/dogGreen.ts`.
 
 ## Regole del gioco da rispettare
 - Coordinate in metri: x verso est, z verso sud. L'altezza la trova il gioco.

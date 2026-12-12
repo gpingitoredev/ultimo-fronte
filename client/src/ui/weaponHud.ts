@@ -7,8 +7,9 @@ import type { WeaponDef } from '@uf/shared';
 
 import { skull, slotIcon } from './fieldIcons';
 import { Reticle } from './reticle';
+import { tr } from '../i18n';
 
-const MODE_LABEL: Record<string, string> = { auto: 'AUTO', semi: 'SEMI', bolt: 'OTTURATORE', pump: 'POMPA', break: 'DOPPIA' };
+const MODE_LABEL: Record<string, string> = { auto: 'AUTO', semi: 'SEMI', bolt: tr('OTTURATORE'), pump: tr('POMPA'), break: tr('DOPPIA') };
 
 export class WeaponHud {
   private readonly el: HTMLDivElement;
@@ -34,13 +35,13 @@ export class WeaponHud {
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="whud" role="group" aria-label="Equipaggiamento">
-         <div class="whud-slots" role="list" aria-label="Slot armi"></div>
+      `<div class="whud" role="group" aria-label="${tr('Equipaggiamento')}">
+         <div class="whud-slots" role="list" aria-label="${tr('Slot armi')}"></div>
          <div class="whud-panel">
            <div class="whud-ammo">
-             <span class="whud-mag" aria-label="Colpi disponibili">0</span>
+             <span class="whud-mag" aria-label="${tr('Colpi disponibili')}">0</span>
              <span class="whud-sep" aria-hidden="true"></span>
-             <div><small>Riserva</small><span class="whud-res">0</span></div>
+             <div><small>${tr('Riserva')}</small><span class="whud-res">0</span></div>
            </div>
            <div class="whud-status">
              <div class="whud-mode"></div>
@@ -84,10 +85,10 @@ export class WeaponHud {
       row.className = 'whud-slot';
       row.setAttribute('role', 'listitem');
       row.setAttribute('aria-current', String(i === slotIndex));
-      row.setAttribute('aria-label', `Slot ${i+1}, ${item.name}${i === slotIndex ? ', in uso' : ''}`);
+      row.setAttribute('aria-label', `Slot ${i+1}, ${tr(item.name)}${i === slotIndex ? `, ${tr('in uso')}` : ''}`);
       row.innerHTML = `<kbd>${i + 1}</kbd>${slotIcon(item)}<span></span>`;
-      row.lastElementChild!.textContent = item.name;
-      if (item.name.length > 21) row.classList.add('long');
+      row.lastElementChild!.textContent = tr(item.name);
+      if (tr(item.name).length > 21) row.classList.add('long');
       return row;
     }));
     this.pips.dataset.shape = def.slot === 'secondaria' ? 'short'
@@ -130,9 +131,9 @@ export class WeaponHud {
     this.bar.style.width = s.reload !== null ? `${Math.round(s.reload * 100)}%` : '0%';
     this.bar.parentElement!.style.opacity = s.reload !== null ? '1' : '0';
     let hint = '';
-    if (s.reload !== null) hint = 'RICARICA';
-    else if (s.ammo === 0 && s.reserve === 0) hint = 'SENZA MUNIZIONI';
-    else if (s.reserve > 0 && s.ammo <= Math.ceil(s.magazine * 0.25)) hint = 'R per ricaricare';
+    if (s.reload !== null) hint = tr('RICARICA');
+    else if (s.ammo === 0 && s.reserve === 0) hint = tr('SENZA MUNIZIONI');
+    else if (s.reserve > 0 && s.ammo <= Math.ceil(s.magazine * 0.25)) hint = tr('R per ricaricare');
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
     this.hint.style.opacity = s.visible && hint ? '1' : '0';
 
@@ -149,7 +150,7 @@ export class WeaponHud {
   elimination(head: boolean): void {
     const row = document.createElement('div');
     row.className = 'medal kill';
-    row.innerHTML = `${skull}<div>Eliminazione${head ? '<small>Colpo alla testa</small>' : ''}</div><b>+${head ? 150 : 100}</b>`;
+    row.innerHTML = `${skull}<div>${tr('Eliminazione')}${head ? `<small>${tr('Colpo alla testa')}</small>` : ''}</div><b>+${head ? 150 : 100}</b>`;
     this.medals.prepend(row);
     while (this.medals.childElementCount > 2) this.medals.lastElementChild?.remove();
     setTimeout(() => row.remove(), 2050);

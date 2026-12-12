@@ -165,6 +165,11 @@ Per provare in locale la stessa versione:
 UF_BASE=/ultimo-fronte/ VITE_STATIC=1 pnpm build
 ```
 
+## Lingue
+I testi si scrivono in italiano nel codice, dentro `tr('…')`; le traduzioni inglesi stanno in `client/src/i18n/en.json`,
+con la frase italiana come chiave. Vale anche per i dati (obiettivi, consigli, nomi delle armi, battute del copione).
+Se manca una traduzione, `pnpm test` dice quale (`shared/test/lingue.test.mjs`).
+
 ## Immagini di presentazione
 La copertina e i modelli del README sono render veri, rifatti da `tools/blender/vetrina/`:
 ```bash

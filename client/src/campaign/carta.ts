@@ -5,6 +5,7 @@
  * Città e linea di costa vengono da latitudine e longitudine; i settori di Omaha sono schematici.
  * `Vista` è l'inquadratura: centro e larghezza in km. La stessa carta va dalla Francia alla spiaggia.
  */
+import { tr } from '../i18n';
 export interface Vista {
   x: number;
   y: number;
@@ -225,9 +226,9 @@ export class Carta {
     }
     if (vista.w > 90) {
       g.globalAlpha = passa(vista.w, 90, 160);
-      this.testo('LA MANICA', this.s(geo(-0.9, 50.1)), 34 * u, 'rgba(38,56,60,.75)');
-      this.testo('INGHILTERRA', this.s(geo(-1.4, 51.1)), 30 * u, INCHIOSTRO);
-      this.testo('NORMANDIA', this.s(geo(-0.75, 48.95)), 36 * u, INCHIOSTRO);
+      this.testo(tr('LA MANICA'), this.s(geo(-0.9, 50.1)), 34 * u, 'rgba(38,56,60,.75)');
+      this.testo(tr('INGHILTERRA'), this.s(geo(-1.4, 51.1)), 30 * u, INCHIOSTRO);
+      this.testo(tr('NORMANDIA'), this.s(geo(-0.75, 48.95)), 36 * u, INCHIOSTRO);
       g.globalAlpha = 1;
     }
 

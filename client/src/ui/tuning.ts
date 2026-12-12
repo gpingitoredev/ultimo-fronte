@@ -5,6 +5,7 @@
 import GUI from 'lil-gui';
 import { DEFAULT_MOVEMENT, type MovementParams } from '@uf/shared';
 import type { InputSettings } from '../input';
+import { tr } from '../i18n';
 
 export interface ViewSettings {
   fov: number;
@@ -28,7 +29,7 @@ export interface ProfileSettings {
   /** difficoltà dei bot nel battle royale */
   difficulty: 'recluta' | 'veterano' | 'eroe';
 }
-export const DEFAULT_PROFILE: ProfileSettings = { name: 'Soldato', faction: 'us', difficulty: 'veterano' };
+export const DEFAULT_PROFILE: ProfileSettings = { name: tr('Soldato'), faction: 'us', difficulty: 'veterano' };
 
 export interface AudioSettings {
   musicVolume: number;
@@ -70,6 +71,8 @@ export function loadSettings() {
     graphics: load(KEY_GRAPHICS, DEFAULT_GRAPHICS),
     profile: load(KEY_PROFILE, DEFAULT_PROFILE),
   };
+  // chi non ha scelto un nome si chiama «soldato», nella lingua di adesso
+  if (s.profile.name === 'Soldato' || s.profile.name === 'Soldier') s.profile.name = tr('Soldato');
   // versione 2: sensibilità più bassa e campo visivo più naturale. Si aggiorna solo chi aveva
   // ancora i vecchi valori predefiniti (chi li aveva cambiati a mano li tiene).
   if (Number(localStorage.getItem(KEY_VERSION) ?? 1) < 2) {

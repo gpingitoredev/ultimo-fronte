@@ -16,10 +16,11 @@ import type { WeaponController } from '../weapons/controller';
 import copione from './copione.json';
 import { advise } from './advice';
 import { Closing, Landing, type Scene, type Stagecraft } from './scenes';
+import { tr } from '../i18n';
 
 const KEY = 'uf.campagna';
 const LINES = new Map(copione.map((b) => [b.id, b]));
-const NAMES: Record<string, string> = { brandt: 'Brandt', ferrara: 'Ferrara', carter: 'Carter', whitlock: 'Whitlock', doyle: 'Doyle', tom: 'Tom', capitano: 'Capitano Marsh' };
+const NAMES: Record<string, string> = { brandt: 'Brandt', ferrara: 'Ferrara', carter: 'Carter', whitlock: 'Whitlock', doyle: 'Doyle', tom: 'Tom', capitano: tr('Capitano Marsh') };
 
 /** numeri dei soldati che non sono né squadra né nemici */
 const EXTRA = 50, WOUNDED = 60, FALLEN = 70;
@@ -41,7 +42,7 @@ export interface CampaignHost {
   closeGate(): (() => void) | null;
   /** punto in cui salta lo sbarramento */
   gateAt(): Vec3;
-  /** Spazio tenuto premuto: si salta la scena */
+  /** ${tr('Spazio')} tenuto premuto: si salta la scena */
   skipping(): boolean;
   /** punto del mondo al centro dello schermo */
   lookedAt(): { x: number; z: number } | null;
@@ -103,23 +104,23 @@ export class CampaignGame {
     this.el.className = 'cg';
     this.el.hidden = true;
     this.el.innerHTML = `
-      <div class="cg-goal" role="status"><small>Obiettivo</small><b></b><span></span><i><u></u></i></div>
+      <div class="cg-goal" role="status"><small>${tr('Obiettivo')}</small><b></b><span></span><i><u></u></i></div>
       <div class="cg-guns"></div>
       <div class="cg-mark cover"><i></i><span></span></div>
       <div class="cg-mark goal"><i></i><span></span></div>
-      <div class="cg-advice" role="status"><small>Cosa fare</small><p></p></div>
+      <div class="cg-advice" role="status"><small>${tr('Cosa fare')}</small><p></p></div>
       <div class="cg-under"><i></i><i></i><i></i><i></i><i></i></div>
       <div class="cg-black"></div>
       <p class="cg-caption"></p>
-      <div class="cg-skip"><i class="kbd">Spazio</i><span>tieni premuto per saltare</span><u></u></div>
+      <div class="cg-skip"><i class="kbd">${tr('Spazio')}</i><span>${tr('tieni premuto per saltare')}</span><u></u></div>
       <div class="cg-toast" role="status"></div>
       <div class="cg-order"><i class="kbd">F</i><span></span></div>
-      <div class="cg-down" role="status"><b>Sei a terra</b><span>Whitlock sta arrivando, non muoverti</span></div>
+      <div class="cg-down" role="status"><b>${tr('Sei a terra')}</b><span>${tr('Whitlock sta arrivando, non muoverti')}</span></div>
       <div class="cg-line" aria-live="polite"><small></small><p></p></div>
-      <div class="cg-fall"><b>Sei caduto</b><span>Si riparte dal checkpoint</span></div>
-      <div class="cg-end"><small>Missione compiuta</small><b></b>
-        <div><span><b class="cg-k"></b><em>eliminati</em></span><span><b class="cg-t"></b><em>tempo</em></span></div>
-        <button class="cg-menu">Torna al menu</button></div>`;
+      <div class="cg-fall"><b>${tr('Sei caduto')}</b><span>${tr('Si riparte dal checkpoint')}</span></div>
+      <div class="cg-end"><small>${tr('Missione compiuta')}</small><b></b>
+        <div><span><b class="cg-k"></b><em>${tr('eliminati')}</em></span><span><b class="cg-t"></b><em>${tr('tempo')}</em></span></div>
+        <button class="cg-menu">${tr('Torna al menu')}</button></div>`;
     parent.appendChild(this.el);
     this.save = this.load();
   }
@@ -152,7 +153,7 @@ export class CampaignGame {
     if (c?.mission !== m.id) return null;
     // i salvataggi vecchi hanno solo il numero del tratto: se la missione è cambiata potrebbe essere un altro
     const index = m.stages.findIndex((s) => s.id === c.id), stage = m.stages[index];
-    return stage?.checkpoint ? { ...c, stage: index, name: stage.checkpoint } : null;
+    return stage?.checkpoint ? { ...c, stage: index, name: tr(stage.checkpoint) } : null;
   }
 
   completed(m: Mission): { kills: number; time: number } | null {
@@ -280,6 +281,7 @@ export class CampaignGame {
     const ease = this.falls.stage === index && this.falls.count >= 3 ? 1.5 : 1;
     const battery = new Battery(this.host.difficulty(), PLAYER_ID, m.ghosts ?? [], ease);
     this.battery = battery;
+    this.adviceFor = 9; // il primo consiglio compare subito
     this.covers = b.covers(m.guns ?? []);
     this.refuge = null;
     this.gunMarks.clear();
@@ -317,7 +319,7 @@ export class CampaignGame {
     if (!s || !this.director || this.director.done) return;
     const at = s.order.type === 'follow' ? this.host.lookedAt() : null;
     s.order = at ? { type: 'go', x: at.x, z: at.z } : { type: 'follow' };
-    this.toast(at ? 'Squadra · avanti lì' : 'Squadra · con me');
+    this.toast(at ? tr('Squadra · avanti lì') : tr('Squadra · con me'));
   }
 
   get mates(): { x: number; z: number; name: string }[] {
@@ -356,7 +358,7 @@ export class CampaignGame {
     for (const k of this.guns.filter((x) => !m.get(x.id)?.alive)) {
       this.guns = this.guns.filter((x) => x !== k);
       this.gunMarks.get(k.id)?.remove();
-      this.toast('Mitragliatrice eliminata');
+      this.toast(tr('Mitragliatrice eliminata'));
     }
   }
 
@@ -603,13 +605,13 @@ export class CampaignGame {
           time: Math.round(this.time),
         };
         this.store(withCheckpoint(this.save, this.from));
-        this.toast(`Checkpoint · ${e.name}`);
+        this.toast(`Checkpoint · ${tr(e.name)}`);
       } else if (e.type === 'stage') {
         for (const def of e.stage.enemies ?? []) {
           if (def.delay) this.arriving.push({ def, left: def.delay });
           else this.enemy(def);
         }
-        this.q('.cg-goal b').textContent = e.stage.objective;
+        this.q('.cg-goal b').textContent = tr(e.stage.objective);
         if (this.openGate && e.stage.id === this.mission!.blast) this.explode();
         if (e.stage.id === this.mission!.loss?.stage) this.loss = { phase: 'wait', t: 0, shots: 0 };
         // sotto il muro si è quasi al coperto: ci spara una postazione alla volta
@@ -630,7 +632,7 @@ export class CampaignGame {
         this.store(withCompleted(this.save, this.mission!.id, r));
         this.from = null;
         this.say(this.mission!.outro ?? []);
-        this.q('.cg-end > b').textContent = this.mission!.title;
+        this.q('.cg-end > b').textContent = tr(this.mission!.title);
         this.q('.cg-k').textContent = String(r.kills);
         this.q('.cg-t').textContent = `${Math.floor(r.time / 60)}:${String(r.time % 60).padStart(2, '0')}`;
         this.ending = true;
@@ -672,8 +674,8 @@ export class CampaignGame {
     if (!id) return;
     const line = LINES.get(id)!;
     this.q('.cg-line small').textContent = NAMES[line.chi] ?? line.chi;
-    this.q('.cg-line p').textContent = line.testo;
-    this.lineLeft = 1 + line.testo.length / 16;
+    this.q('.cg-line p').textContent = tr(line.testo);
+    this.lineLeft = 1 + tr(line.testo).length / 16;
     this.voice.src = asset(`voce/${id}.mp3`);
     this.voice.volume = Math.min(1, this.host.audio.sfxVolume * 1.2);
     void this.voice.play().catch(() => undefined);
@@ -706,7 +708,7 @@ export class CampaignGame {
     this.showGuns(camera);
     const order = this.q('.cg-order');
     order.hidden = !this.squad;
-    const said = this.squad?.order.type === 'go' ? 'Squadra: con me' : 'Squadra: avanti lì';
+    const said = this.squad?.order.type === 'go' ? tr('Squadra: con me') : tr('Squadra: avanti lì');
     if (order.lastElementChild!.textContent !== said) order.lastElementChild!.textContent = said;
 
     const g = d.stage.goal;
@@ -716,7 +718,7 @@ export class CampaignGame {
     let at: { x: number; y: number; z: number } | null = null;
     if (g.type === 'eliminate') {
       const n = this.alive(g.group);
-      detail = n === 1 ? 'ne resta uno' : `ne restano ${n}`;
+      detail = n === 1 ? tr('ne resta uno') : tr('ne restano {n}', { n });
       // l'ultimo si segna sulla mappa, altrimenti cercarlo annoia
       const last = n === 1 ? this.groups.get(g.group)?.map((id) => this.host.battle.match?.get(id)).find((s) => s?.alive) : undefined;
       if (last) at = { x: last.move.pos.x, y: last.move.pos.y + 2.1, z: last.move.pos.z };
@@ -726,9 +728,9 @@ export class CampaignGame {
       at = dist > 0 ? { x: a.x, y: this.host.groundHeight(a.x, a.z) + 1.7, z: a.z } : null;
       if (g.type === 'hold') {
         const left = Math.ceil(g.seconds - d.held);
-        detail = dist > 0 ? 'torna in posizione' : `ancora ${left} s`;
+        detail = dist > 0 ? tr('torna in posizione') : tr('ancora {n} s', { n: left });
         this.q('.cg-goal u').style.transform = `scaleX(${Math.min(1, d.held / g.seconds)})`;
-      } else if (g.type === 'carry' && !d.carrying && dist <= 0) detail = 'premi E per prenderlo per le spalle';
+      } else if (g.type === 'carry' && !d.carrying && dist <= 0) detail = tr('premi E per prenderlo per le spalle');
       else detail = `${Math.ceil(dist)} m`;
     }
     const span = this.q('.cg-goal > span');
@@ -753,7 +755,7 @@ export class CampaignGame {
     if (out) { x /= k || 1; y /= k || 1; }
     el.style.transform = `translate(${(((x + 1) / 2) * 100).toFixed(2)}vw, ${(((1 - y) / 2) * 100).toFixed(2)}vh)`;
     el.classList.toggle('edge', out);
-    const t = el.classList.contains('cover') ? `riparo · ${Math.round(dist)} m` : `${Math.round(dist)} m`;
+    const t = el.classList.contains('cover') ? `${tr('riparo')} · ${Math.round(dist)} m` : `${Math.round(dist)} m`;
     const label = el.lastElementChild!;
     if (label.textContent !== t) label.textContent = t;
   }

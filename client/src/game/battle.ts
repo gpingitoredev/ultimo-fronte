@@ -43,6 +43,7 @@ import type { Effects } from '../weapons/effects';
 import { BotView } from './botView';
 import { surfaceAt } from './footsteps';
 import { ZoneView } from './zoneView';
+import { tr } from '../i18n';
 
 export const PLAYER_ID = 1;
 
@@ -427,10 +428,10 @@ export class Battle implements ShootTargets {
           const myTeam = m.get(me)?.team;
           // in missione contano solo i nemici: i nostri che cadono non sono righe di un elenco
           const quiet = v.team === myTeam && this.match?.rules === 'campaign';
-          const who = (s: { id: number; name: string; team: number }) => `<b class="${s.id === me ? 'me' : s.team === myTeam ? 'mate' : ''}">${esc(s.name)}</b>`;
+          const who = (s: { id: number; name: string; team: number }) => `<b class="${s.id === me ? 'me' : s.team === myTeam ? 'mate' : ''}">${esc(tr(s.name))}</b>`;
           if (!quiet) {
-            if (!a || a === v) this.cb.feed(`${who(v)} è caduto ${e.weapon === 'zona' ? 'nella zona' : ''}`);
-            else this.cb.feed(`${who(a)} ha eliminato ${who(v)} · ${esc(e.weapon === 'zona' ? 'zona' : e.weapon)}${e.head ? ' · alla testa' : ''}`);
+            if (!a || a === v) this.cb.feed(e.weapon === 'zona' ? tr('{nome} è caduto nella zona', { nome: who(v) }) : tr('{nome} è caduto', { nome: who(v) }));
+            else this.cb.feed(`${tr('{chi} ha eliminato {nome}', { chi: who(a), nome: who(v) })} · ${esc(tr(e.weapon))}${e.head ? ` · ${tr('alla testa')}` : ''}`);
           }
           if (a?.id === me && v.id !== me) this.cb.playerKill(e.head, e.weapon);
           // la squadra è fuori quando cade l'ultimo: allora finisce anche per me

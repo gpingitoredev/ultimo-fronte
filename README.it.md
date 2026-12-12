@@ -75,6 +75,8 @@ Sei Tom, 29ª Divisione. Davanti a te ci sono la spiaggia di Omaha, cinque mitra
 </table>
 
 
+> Il gioco è in **italiano e inglese**: segue la lingua del browser e si cambia con **IT / EN** in cima al menu. Le voci sono in italiano.
+
 ### Un mondo da esplorare
 
 <img src="docs/immagini/mappa_villaggio.jpg" alt="Il villaggio normanno visto dall’alto" width="100%">
@@ -139,7 +141,7 @@ I soldati, la mappa e gli oggetti nascono da **script Python**: si cambia un num
 |---|---|
 | **Circa 20.000** | righe di TypeScript tra gioco, server e test |
 | **Circa 5.700** | righe di Python che generano i modelli in Blender |
-| **108** | test automatici su regole, mappe, armi e missioni |
+| **110** | test automatici su regole, mappe, armi e missioni |
 | **3** | mappe: Normandia, Dog Green e un borgo italiano |
 | **12** | animazioni condivise dai soldati |
 | **35** | battute recitate, con voci sintetiche di personaggi inventati |

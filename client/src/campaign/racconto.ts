@@ -9,6 +9,7 @@ import './racconto.css';
 import { asset } from '../asset';
 import copione from './copione.json';
 import { Carta, SPENTO, dolce, type Strati, type Vista } from './carta';
+import { tr } from '../i18n';
 
 interface Passo {
   id: string;
@@ -35,8 +36,8 @@ export const PROLOGO: Passo[] = [
   { id: 'm1_03', scena: 'lettera', pausa: 1.6 },
 ];
 
-const TESTI = new Map(copione.map((b) => [b.id, b]));
-const CHI: Record<string, string> = { capitano: 'Capitano Marsh', tom: 'Tom Hale' };
+const TESTI = new Map(copione.map((b) => [b.id, { ...b, testo: tr(b.testo) }]));
+const CHI: Record<string, string> = { capitano: tr('Capitano Marsh'), tom: 'Tom Hale' };
 const MOVIMENTO = 2.4;
 
 export class Racconto {
@@ -64,11 +65,11 @@ export class Racconto {
       <canvas class="rc-carta" aria-hidden="true"></canvas>
       <canvas class="rc-mare" aria-hidden="true"></canvas>
       <div class="rc-foglio"><p></p></div>
-      <div class="rc-testa"><small>Campagna · Missione 1</small><b>Dog Green</b></div>
+      <div class="rc-testa"><small>${tr('Campagna · Missione 1')}</small><b>Dog Green</b></div>
       <div class="rc-sotto" aria-live="polite"><small></small><p></p></div>
-      <button class="rc-salta"><i class="kbd">Spazio</i><span>Tieni premuto per saltare</span><u></u></button>
-      <div class="rc-fine"><small>Costa della Normandia — 6 giugno 1944, ore 6:30</small><b>Dog Green</b>
-        <button class="rc-esci">Continua</button></div>`;
+      <button class="rc-salta"><i class="kbd">${tr('Spazio')}</i><span>${tr('Tieni premuto per saltare')}</span><u></u></button>
+      <div class="rc-fine"><small>${tr('Costa della Normandia — 6 giugno 1944, ore 6:30')}</small><b>Dog Green</b>
+        <button class="rc-esci">${tr('Continua')}</button></div>`;
     parent.appendChild(this.el);
     this.carta = new Carta(this.q<HTMLCanvasElement>('.rc-carta'));
     this.mare = this.q<HTMLCanvasElement>('.rc-mare').getContext('2d')!;

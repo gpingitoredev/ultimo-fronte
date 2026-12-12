@@ -8,6 +8,7 @@ import './theme.css';
 import './gameHud.css';
 import { skull } from './fieldIcons';
 import { PIER, type Circle, type MapDef } from '@uf/shared';
+import { tr } from '../i18n';
 
 export interface HudZone {
   current: Circle;
@@ -56,27 +57,27 @@ export class GameHud {
         <div class="g-compass"><div class="g-compass-strip"></div><i></i></div>
         <div class="g-map"><canvas width="180" height="180"></canvas>
           <div class="g-info">
-            <span><b>RIMASTI</b><em class="g-alive">—</em></span>
-            <span><b>UCCISIONI</b><em class="g-kills">0</em></span>
-            <span><b>TEMPO</b><em class="g-clock">0:00</em></span>
+            <span><b>${tr('RIMASTI')}</b><em class="g-alive">—</em></span>
+            <span><b>${tr('UCCISIONI')}</b><em class="g-kills">0</em></span>
+            <span><b>${tr('TEMPO')}</b><em class="g-clock">0:00</em></span>
           </div>
         </div>
-        <div class="g-feed" role="log" aria-label="Eliminazioni"></div>
+        <div class="g-feed" role="log" aria-label="${tr('Eliminazioni')}"></div>
         <div class="g-vitals">
           <div class="g-shield" hidden><div></div><span>0</span></div>
           <div class="g-medical">
             <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/></svg>
-            <strong>100</strong><small>/ 100</small><span>Vita</span>
+            <strong>100</strong><small>/ 100</small><span>${tr('Vita')}</span>
           </div>
-          <div class="g-health" role="meter" aria-label="Vita" aria-valuemin="0" aria-valuemax="100">
+          <div class="g-health" role="meter" aria-label="${tr('Vita')}" aria-valuemin="0" aria-valuemax="100">
             <i></i><div></div>
           </div>
         </div>
-        <div class="g-down" role="status">${skull}Sei stato eliminato</div>
+        <div class="g-down" role="status">${skull}${tr('Sei stato eliminato')}</div>
         <div class="g-zone"><b></b><span></span></div>
         <div class="g-hurt"></div>
         <div class="g-spec"></div>
-        <div class="g-prompt">Clicca per entrare in battaglia</div>
+        <div class="g-prompt">${tr('Clicca per entrare in battaglia')}</div>
         <div class="g-vignette"></div>
         <div class="g-fps"></div>
       </div>`,
@@ -176,7 +177,7 @@ export class GameHud {
   }
 
   private buildCompass(): void {
-    const labels: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SO', 270: 'O', 315: 'NO' };
+    const labels: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: tr('SO'), 270: tr('O'), 315: tr('NO') };
     this.compass.innerHTML = Array.from({ length: 3 }, () =>
       Array.from({ length: 24 }, (_, i) => {
         const a = i * 15;
@@ -252,7 +253,7 @@ export class GameHud {
       const out = z.outside > 0;
       const t = Math.max(0, Math.ceil(z.timeLeft));
       const mmss = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-      (this.zoneEl.firstElementChild as HTMLElement).textContent = out ? 'Sei fuori dalla zona' : z.stage === 'shrink' ? 'La zona si restringe' : z.stage === 'closed' ? 'Zona chiusa' : 'Prossima zona tra';
+      (this.zoneEl.firstElementChild as HTMLElement).textContent = out ? tr('Sei fuori dalla zona') : z.stage === 'shrink' ? tr('La zona si restringe') : z.stage === 'closed' ? tr('Zona chiusa') : tr('Prossima zona tra');
       (this.zoneEl.lastElementChild as HTMLElement).textContent = z.stage === 'closed' ? '' : mmss;
       this.zoneEl.classList.toggle('out', out);
       this.zoneEl.classList.toggle('moving', z.stage === 'shrink');
@@ -334,7 +335,7 @@ export class GameHud {
     }
     // chi si sta seguendo dopo essere stati eliminati
     this.spec.style.display = s.spectating ? '' : 'none';
-    if (s.spectating) this.spec.innerHTML = `Segui <b>${s.spectating.replace(/[<>&]/g, '')}</b>`;
+    if (s.spectating) this.spec.innerHTML = tr('Segui {nome}', { nome: `<b>${s.spectating.replace(/[<>&]/g, '')}</b>` });
     // freccia del giocatore
     g.save();
     g.translate(W / 2, W / 2);

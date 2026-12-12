@@ -2,6 +2,7 @@
 import './game.css';
 import type { Mission } from '@uf/shared';
 import type { CampaignGame } from './game';
+import { lang, tr } from '../i18n';
 
 export interface PanelActions {
   play(m: Mission, resume: boolean): void;
@@ -37,27 +38,27 @@ export class CampaignPanel {
   show(): void {
     const { mission, trial } = this.missions;
     const saved = this.game.checkpointFor(mission), done = this.game.completed(mission);
-    this.el.innerHTML = `<div class="cp-box"><h2>${mission.title}</h2>
-      <p>Omaha Beach, 6 giugno 1944, ore 6:30. Avanza da un riparo all’altro e muoviti quando le mitragliatrici
-      smettono di sparare.${done ? ` Completata in ${clock(done.time)}.` : ''}</p></div>`;
+    this.el.innerHTML = `<div class="cp-box"><h2>${tr(mission.title)}</h2>
+      <p>${tr('Omaha Beach, 6 giugno 1944, ore 6:30. Avanza da un riparo all’altro e muoviti quando le mitragliatrici smettono di sparare.')}
+      ${done ? tr('Completata in {tempo}.', { tempo: clock(done.time) }) : ''}${lang === 'en' ? ' Voices are in Italian, with English subtitles.' : ''}</p></div>`;
     const box = this.el.firstElementChild as HTMLElement;
     const go = (m: Mission, resume: boolean) => {
       this.el.hidden = true;
       this.act.play(m, resume);
     };
-    if (saved) this.button(box, 'Riprendi', `${saved.name} · ${clock(saved.time)}`, false, () => go(mission, true));
+    if (saved) this.button(box, tr('Riprendi'), `${saved.name} · ${clock(saved.time)}`, false, () => go(mission, true));
     let sure = false;
-    this.button(box, saved ? 'Ricomincia' : 'Comincia', 'con il prologo', !!saved, (b) => {
+    this.button(box, saved ? tr('Ricomincia') : tr('Comincia'), tr('con il prologo'), !!saved, (b) => {
       // ricominciare cancella il checkpoint: serve un secondo clic
       if (saved && !sure) {
         sure = true;
-        b.lastElementChild!.textContent = 'Perdi il checkpoint: clicca ancora';
+        b.lastElementChild!.textContent = tr('Perdi il checkpoint: clicca ancora');
         return;
       }
       go(mission, false);
     });
-    this.button(box, trial.title, 'azione breve sull’altra mappa', true, () => go(trial, false));
-    this.button(box, 'Indietro', 'Esc', true, () => (this.el.hidden = true));
+    this.button(box, tr(trial.title), tr('azione breve sull’altra mappa'), true, () => go(trial, false));
+    this.button(box, tr('Indietro'), 'Esc', true, () => (this.el.hidden = true));
     this.el.hidden = false;
     this.el.querySelector('button')!.focus();
   }

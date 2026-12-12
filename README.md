@@ -38,22 +38,22 @@ This is more than a game. It’s **everything you need to remake it your way**: 
 
 ## June 6, 1944. The ramp drops.
 
-<img src="docs/immagini/clip_sbarco.webp" alt="Animation: the squad stands in the landing craft, the ramp drops, you plunge underwater" width="100%">
+<img src="docs/immagini/en/clip_sbarco.webp" alt="Animation: the squad stands in the landing craft, the ramp drops, you plunge underwater" width="100%">
 
 You are Tom, 29th Division. Ahead of you are Omaha Beach, five machine guns, and five squadmates who are counting on you.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/immagini/clip_spiaggia.webp" alt="Running between obstacles under fire" width="100%"><br><sub><b>From cover to cover</b><br>Machine guns give a warning before they hit. Read the rhythm, then run.</sub></td>
-<td width="50%" valign="top"><img src="docs/immagini/clip_varco.webp" alt="The wall blows open" width="100%"><br><sub><b>Open the breach</b><br>Cover the man placing the charge, then get across.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/en/clip_spiaggia.webp" alt="Running between obstacles under fire" width="100%"><br><sub><b>From cover to cover</b><br>Machine guns give a warning before they hit. Read the rhythm, then run.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/en/clip_varco.webp" alt="The wall blows open" width="100%"><br><sub><b>Open the breach</b><br>Cover the man placing the charge, then get across.</sub></td>
 </tr>
 </table>
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/immagini/gioco_mira.jpg" alt="Aiming at the gun pits from the wall" width="100%"><br><sub><b>Aim and return fire</b><br>Red markers show who is shooting.</sub></td>
-<td width="33%" valign="top"><img src="docs/immagini/gioco_trincea.jpg" alt="The trench at the top of the bluff" width="100%"><br><sub><b>Take the top</b><br>Trenches, minefield signs, then silence.</sub></td>
-<td width="33%" valign="top"><img src="docs/immagini/gioco_lettera.jpg" alt="The beach seen from above" width="100%"><br><sub><b>The letter</b><br>The ending, with the true facts of that day.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/en/gioco_mira.jpg" alt="Aiming at the gun pits from the wall" width="100%"><br><sub><b>Aim and return fire</b><br>Red markers show who is shooting.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/en/gioco_trincea.jpg" alt="The trench at the top of the bluff" width="100%"><br><sub><b>Take the top</b><br>Trenches, minefield signs, then silence.</sub></td>
+<td width="33%" valign="top"><img src="docs/immagini/en/gioco_lettera.jpg" alt="The beach seen from above" width="100%"><br><sub><b>The letter</b><br>The ending, with the true facts of that day.</sub></td>
 </tr>
 </table>
 
@@ -69,13 +69,13 @@ You are Tom, 29th Division. Ahead of you are Omaha Beach, five machine guns, and
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/immagini/clip_villaggio.webp" alt="A firefight between the village houses" width="100%"><br><sub><b>Battle royale</b><br>Bots see and hear like you do. They don’t cheat.</sub></td>
-<td width="50%" valign="top"><img src="docs/immagini/gioco_menu.jpg" alt="The game menu" width="100%"><br><sub><b>The menu</b><br>Even the interface is homemade.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/en/clip_villaggio.webp" alt="A firefight between the village houses" width="100%"><br><sub><b>Battle royale</b><br>Bots see and hear like you do. They don’t cheat.</sub></td>
+<td width="50%" valign="top"><img src="docs/immagini/en/gioco_menu.jpg" alt="The game menu" width="100%"><br><sub><b>The menu</b><br>Even the interface is homemade.</sub></td>
 </tr>
 </table>
 
 
-> The game itself is currently in Italian: menus, subtitles and voices.
+> The game is in **English and Italian**: it follows your browser’s language, and you can switch with **IT / EN** at the top of the menu. Voices are in Italian, with English subtitles.
 
 ### A world to explore
 
@@ -135,13 +135,13 @@ The soldiers, the map and the props come from **Python scripts**: change a numbe
 
 ### Inside the game
 
-<img src="docs/immagini/gioco_armeria.jpg" alt="The in-game armory" width="100%">
+<img src="docs/immagini/en/gioco_armeria.jpg" alt="The in-game armory" width="100%">
 
 | The work behind it | |
 |---|---|
 | **About 20,000** | lines of TypeScript across game, server and tests |
 | **About 5,700** | lines of Python that generate the models in Blender |
-| **108** | automated tests for rules, maps, weapons and missions |
+| **110** | automated tests for rules, maps, weapons and missions |
 | **3** | maps: Normandy, Dog Green and an Italian village |
 | **12** | animations shared by all soldiers |
 | **35** | voiced lines, with synthetic voices for fictional characters |

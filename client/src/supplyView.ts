@@ -3,6 +3,7 @@ import { claimSupply, grantFor, reachable, type Grant, type PhysicsWorld, type M
 import { Parts } from './render/coast';
 import { loadWeaponModel } from './weapons/models';
 import type { WeaponController } from './weapons/controller';
+import { tr } from './i18n';
 
 /** La cassa resta nello scenario. Il contenuto e il contrassegno spariscono alla raccolta. */
 export function supplyModels(scene: T.Scene, points: readonly Supply[]) {
@@ -50,6 +51,12 @@ export function supplyModels(scene: T.Scene, points: readonly Supply[]) {
   });
 }
 
+/** Che cosa si prende: il nome dell'arma o quante munizioni. */
+const what = (g: Grant): string => {
+  const n = /^\+(\d+) munizioni$/.exec(g.label)?.[1];
+  return n ? tr('+{n} munizioni', { n }) : tr(g.label);
+};
+
 export class Supplies {
   readonly taken = new Set<number>();
   private readonly models: T.Group[];
@@ -93,7 +100,7 @@ export class Supplies {
     if (!grant) return;
     if (grant.equip) this.inventory.equip(grant.equip);
     this.inventory.slots.forEach((s, i) => (s.reserve = grant.reserves[i] ?? s.reserve));
-    this.notice = grant.equip ? 'Raccolto · ' + grant.label : grant.label;
+    this.notice = grant.equip ? `${tr('Raccolto')} · ${what(grant)}` : what(grant);
     this.until = performance.now() + 1450;
     this.sound();
   }
@@ -128,8 +135,8 @@ export class Supplies {
       const proposal = grantFor(p.item, inv.slots, inv.active);
       if (proposal) {
         text = proposal.equip
-          ? 'Raccogli · ' + proposal.label
-          : (p.item === 'ammo' ? 'Munizioni · ' : 'Apri cassa · ') + proposal.label;
+          ? `${tr('Raccogli')} · ${what(proposal)}`
+          : `${p.item === 'ammo' ? tr('Munizioni') : tr('Apri cassa')} · ${what(proposal)}`;
         key = 'E';
         if (pressed && this.pending <= time) {
           if (request) {
@@ -143,10 +150,10 @@ export class Supplies {
       } else
         text =
           p.item === 'ammo'
-            ? 'Riserva piena · cambia equipaggiamento'
+            ? tr('Riserva piena · cambia equipaggiamento')
             : p.item === 'store'
-              ? 'Riserve piene'
-              : 'Già in dotazione';
+              ? tr('Riserve piene')
+              : tr('Già in dotazione');
     }
     if (enabled && !text && state.grounded && !state.vault) {
       for (const w of this.physics.windows) {
@@ -157,8 +164,8 @@ export class Supplies {
           Math.abs(dx * w.nz - dz * w.nx) < 0.61 &&
           Math.sign(dx * w.nx + dz * w.nz) * (Math.sin(yaw) * w.nx + Math.cos(yaw) * w.nz) > 0.65
         ) {
-          text = 'Scavalca';
-          key = 'W + Spazio';
+          text = tr('Scavalca');
+          key = tr('W + Spazio');
           break;
         }
       }

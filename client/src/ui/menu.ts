@@ -7,6 +7,7 @@ import type { Faction } from './lobby';
 import { icon } from './icons';
 import { logoHtml } from './logo';
 import type { loadSettings } from './tuning';
+import { decimal, lang, setLang, tr, type Lang } from '../i18n';
 
 type Settings = ReturnType<typeof loadSettings>;
 export type MenuTab = 'gioca' | 'soldato' | 'impostazioni' | 'classifica' | 'crediti';
@@ -23,16 +24,16 @@ export interface MenuActions {
 }
 
 const FACTIONS: { id: Faction; name: string; desc: string; color: string }[] = [
-  { id: 'us', name: 'Stati Uniti', desc: 'Elmetto M1, uniforme verde oliva, ghette di tela', color: '#7d7650' },
-  { id: 'de', name: 'Germania', desc: 'Elmetto Stahlhelm, uniforme grigio-verde, stivali alti', color: '#6a7060' },
-  { id: 'ru', name: 'Unione Sovietica', desc: 'Elmetto SSh-40, uniforme kaki, cappotto a tracolla', color: '#9c8f60' },
+  { id: 'us', name: tr('Stati Uniti'), desc: tr('Elmetto M1, uniforme verde oliva, ghette di tela'), color: '#7d7650' },
+  { id: 'de', name: tr('Germania'), desc: tr('Elmetto Stahlhelm, uniforme grigio-verde, stivali alti'), color: '#6a7060' },
+  { id: 'ru', name: tr('Unione Sovietica'), desc: tr('Elmetto SSh-40, uniforme kaki, cappotto a tracolla'), color: '#9c8f60' },
 ];
 
 const CONTROLS: [string, string][] = [
-  ['W A S D', 'Muoversi'], ['Spazio', 'Salta, tieni premuto per ripetere'], ['Shift / C', 'Accovacciati o scivola durante la corsa'],
-  ['Mouse sinistro', 'Sparare'], ['Mouse destro', 'Mirare'], ['R', 'Ricaricare'], ['1 · 2 · Q · rotellina', 'Cambiare arma'],
-  ['E', 'Raccogli oggetto o apri la cassa'], ['Avanti + Spazio', 'Scavalca una finestra aperta'],
-  ['B', 'Armeria'], ['Esc', 'Pausa'], ['K', 'Cambia punto di partenza nel poligono'],
+  ['W A S D', tr('Muoversi')], [tr('Spazio'), tr('Salta, tieni premuto per ripetere')], ['Shift / C', tr('Accovacciati o scivola durante la corsa')],
+  [tr('Mouse sinistro'), tr('Sparare')], [tr('Mouse destro'), tr('Mirare')], ['R', tr('Ricaricare')], [tr('1 · 2 · Q · rotellina'), tr('Cambiare arma')],
+  ['E', tr('Raccogli oggetto o apri la cassa')], [tr('Avanti + Spazio'), tr('Scavalca una finestra aperta')],
+  ['B', tr('Armeria')], ['Esc', tr('Pausa')], ['K', tr('Cambia punto di partenza nel poligono')],
 ];
 
 interface ModeTile {
@@ -42,16 +43,16 @@ interface ModeTile {
   locked?: string;
 }
 const DIFFS: { id: Difficulty; name: string }[] = [
-  { id: 'recluta', name: 'Recluta' },
-  { id: 'veterano', name: 'Veterano' },
-  { id: 'eroe', name: 'Eroe' },
+  { id: 'recluta', name: tr('Recluta') },
+  { id: 'veterano', name: tr('Veterano') },
+  { id: 'eroe', name: tr('Eroe') },
 ];
 
 const MODES: ModeTile[] = [
-  { id: 'poligono', title: 'Poligono', info: 'Allenamento libero su tutta la mappa' },
-  { id: 'br', title: 'Battle royale', info: 'In solitaria contro 11 bot' },
-  { id: 'lan', title: 'Multiplayer LAN', info: 'Fino a 12 giocatori sulla stessa rete', ...(STATIC_SITE ? { locked: 'Solo in locale' } : {}) },
-  { id: 'storia', title: 'Campagna', info: 'Missione 1 · Dog Green' },
+  { id: 'poligono', title: tr('Poligono'), info: tr('Allenamento libero su tutta la mappa') },
+  { id: 'br', title: 'Battle royale', info: tr('In solitaria contro 11 bot') },
+  { id: 'lan', title: 'Multiplayer LAN', info: tr('Fino a 12 giocatori sulla stessa rete'), ...(STATIC_SITE ? { locked: tr('Solo in locale') } : {}) },
+  { id: 'storia', title: tr('Campagna'), info: tr('Missione 1 · Dog Green') },
 ];
 
 export class Menu {
@@ -122,36 +123,39 @@ export class Menu {
     if (this.screen === 'pause') {
       r.innerHTML = `
         <div class="pause-wrap">
-          <div class="pause-title"><small>Ultimo Fronte</small>Pausa</div>
+          <div class="pause-title"><small>Ultimo Fronte</small>${tr('Pausa')}</div>
           ${this.pauseTab === 'pausa'
             ? `<nav class="list">
-                ${this.item('Riprendi', 'resume', 'Continua la partita')}
-                ${this.act.canEquip() ? this.item('Armeria', 'arsenal', 'Gestisci l’equipaggiamento') : ''}
-                ${this.item('Impostazioni', 'pause-settings', 'Mouse, audio, grafica')}
-                ${this.item('Esci dalla partita', 'quit', 'Torna al menu principale')}
+                ${this.item(tr('Riprendi'), 'resume', tr('Continua la partita'))}
+                ${this.act.canEquip() ? this.item(tr('Armeria'), 'arsenal', tr('Gestisci l’equipaggiamento')) : ''}
+                ${this.item(tr('Impostazioni'), 'pause-settings', tr('Mouse, audio, grafica'))}
+                ${this.item(tr('Esci dalla partita'), 'quit', tr('Torna al menu principale'))}
               </nav>`
-            : `<div class="sheet"><button class="back" data-a="back">${icon('back')} Pausa</button>${this.settingsHtml()}</div>`}
+            : `<div class="sheet"><button class="back" data-a="back">${icon('back')} ${tr('Pausa')}</button>${this.settingsHtml()}</div>`}
         </div>
-        ${this.footer(this.pauseTab === 'pausa' ? [['Esc', 'Riprendi']] : [['Esc', 'Indietro']])}`;
+        ${this.footer(this.pauseTab === 'pausa' ? [['Esc', tr('Riprendi')]] : [['Esc', tr('Indietro')]])}`;
       this.bind();
       return;
     }
-    const tabs: [MenuTab, string][] = [['gioca', 'Gioca'], ['soldato', 'Soldato'], ['impostazioni', 'Impostazioni'], ['classifica', 'Classifica'], ['crediti', 'Crediti']];
+    const tabs: [MenuTab, string][] = [['gioca', tr('Gioca')], ['soldato', tr('Soldato')], ['impostazioni', tr('Impostazioni')], ['classifica', tr('Classifica')], ['crediti', tr('Crediti')]];
     const faction = FACTIONS.find((f) => f.id === this.s.profile.faction)!;
     r.innerHTML = `
       <header class="topbar">
         ${logoHtml(42)}
-        <nav class="tabs" aria-label="Menu principale">
+        <nav class="tabs" aria-label="${tr('Menu principale')}">
           ${tabs.map(([id, label]) => `<button class="tab ${this.tab === id ? 'on' : ''}" data-tab="${id}" aria-current="${this.tab === id ? 'page' : 'false'}">${icon(id)}${label}</button>`).join('')}
-          <button class="tab" data-a="arsenal">${icon('arsenal')}Armeria</button>
+          <button class="tab" data-a="arsenal">${icon('arsenal')}${tr('Armeria')}</button>
         </nav>
-        <button class="player" data-tab="soldato" title="Modifica profilo">
+        <div class="langs" role="group" aria-label="${tr('Lingua')}">
+          ${(['it', 'en'] as const).map((l) => `<button data-lang="${l}" aria-pressed="${lang === l}" title="${l === 'it' ? 'Italiano' : 'English'}">${l.toUpperCase()}</button>`).join('')}
+        </div>
+        <button class="player" data-tab="soldato" title="${tr('Modifica profilo')}">
           <div class="p-emblem" style="--fc:${faction.color}">${icon('rank')}</div>
-          <div class="p-text"><b>${esc(this.s.profile.name)}</b><small>${faction.name} · Liv. 1</small></div>
+          <div class="p-text"><b>${esc(this.s.profile.name)}</b><small>${faction.name} · ${tr('Liv. 1')}</small></div>
         </button>
       </header>
       <main class="page page-${this.tab}">${this.page()}</main>
-      ${this.footer(this.tab === 'gioca' ? [['Invio', 'Avvia poligono'], ['B', 'Armeria']] : [['Esc', 'Indietro']])}`;
+      ${this.footer(this.tab === 'gioca' ? [[tr('Invio'), tr('Avvia poligono')], ['B', tr('Armeria')]] : [['Esc', tr('Indietro')]])}`;
     this.bind();
   }
 
@@ -159,7 +163,7 @@ export class Menu {
     return `<footer class="bottombar">
       <div class="keys">${keys.map(([k, l]) => `<span><i class="kbd">${k}</i>${l}</span>`).join('')}</div>
       ${import.meta.env.DEV && this.screen === 'menu' && this.tab === 'gioca'
-        ? `<a class="coast-link" href="/src/costa/">${icon('waves')} Esplora la costa ${icon('arrow')}</a>`
+        ? `<a class="coast-link" href="/src/costa/">${icon('waves')} ${tr('Esplora la costa')} ${icon('arrow')}</a>`
         : '<span class="ver">Ultimo Fronte</span>'}
     </footer>`;
   }
@@ -175,7 +179,7 @@ export class Menu {
         return `
           <div class="play-stack">
             <div class="hero">
-              <div class="kicker">${icon('pin')} Normandia <span></span> 6 giugno 1944</div>
+              <div class="kicker">${icon('pin')} ${tr('Normandia')} <span></span> ${tr('6 giugno 1944')}</div>
               <h1>Ultimo <em>Fronte</em></h1>
             </div>
             <div class="tiles">
@@ -187,42 +191,42 @@ export class Menu {
                     <span class="t-body"><b>${m.title}</b><small>${m.info}</small></span>
                     <span class="t-go">${m.locked ? `${icon('lock')}${m.locked}` : icon('arrow')}</span>
                   </button>
-                  ${m.id === 'br' ? `<div class="t-diff" role="group" aria-label="Difficoltà dei bot">
+                  ${m.id === 'br' ? `<div class="t-diff" role="group" aria-label="${tr('Difficoltà dei bot')}">
                     ${DIFFS.map(d => `<button data-diff="${d.id}" aria-pressed="${this.s.profile.difficulty === d.id}">${d.name}</button>`).join('')}
                   </div>` : ''}
                 </div>`).join('')}
             </div>
           </div>
-          <div class="rotate-hint">${icon('turn')} Trascina per ruotare il soldato</div>`;
+          <div class="rotate-hint">${icon('turn')} ${tr('Trascina per ruotare il soldato')}</div>`;
       case 'soldato':
         return `
           <section class="col">
-            <h2>Soldato</h2>
-            <label class="field"><span>Nome giocatore</span><input class="m-name" maxlength="16" value="${esc(this.s.profile.name)}"></label>
-            <h3>Fazione</h3>
+            <h2>${tr('Soldato')}</h2>
+            <label class="field"><span>${tr('Nome giocatore')}</span><input class="m-name" maxlength="16" value="${esc(this.s.profile.name)}"></label>
+            <h3>${tr('Fazione')}</h3>
             <div class="factions">
               ${FACTIONS.map(
                 (f) => `<button class="faction ${this.s.profile.faction === f.id ? 'on' : ''}" data-f="${f.id}" aria-pressed="${this.s.profile.faction === f.id}" style="--fc:${f.color}">
                   <i>${icon('check')}</i><b>${f.name}</b><small>${f.desc}</small></button>`,
               ).join('')}
             </div>
-            <p class="hint">Trascina il soldato per ruotarlo.</p>
+            <p class="hint">${tr('Trascina il soldato per ruotarlo.')}</p>
           </section>`;
       case 'impostazioni':
         return `<section class="col wide">${this.settingsHtml()}</section>`;
       case 'classifica':
         return `<section class="col wide">
-          <h2>Classifica</h2>
-          <table class="board"><thead><tr><th>#</th><th>Soldato</th><th>Partite</th><th>Vittorie</th><th>Uccisioni</th><th>Punti</th></tr></thead>
-          <tbody><tr><td colspan="6" class="empty">La classifica online sarà disponibile in un prossimo aggiornamento.</td></tr></tbody></table>
+          <h2>${tr('Classifica')}</h2>
+          <table class="board"><thead><tr><th>#</th>${[tr('Soldato'), 'Partite', 'Vittorie', 'Uccisioni', 'Punti'].map((x) => `<th>${tr(x)}</th>`).join('')}</tr></thead>
+          <tbody><tr><td colspan="6" class="empty">${tr('La classifica online sarà disponibile in un prossimo aggiornamento.')}</td></tr></tbody></table>
         </section>`;
       case 'crediti':
         return `<section class="col wide credits">
-          <h2>Crediti</h2>
-          <p><b>Ultimo Fronte</b> — gioco originale. Soldati, elmetti, mappe, texture e cielo generati con gli script Blender del progetto.</p>
-          <p><b>Armi</b> — Quaternius, Ultimate Gun Pack (CC0).</p>
-          <p><b>Effetti sonori</b> — spari, armamento e passi da Pixabay (licenza Pixabay), più i suoni sintetizzati dal gioco.</p>
-          <p><b>Tecnologia</b> — Three.js, Rapier, Vite, TypeScript, Blender.</p>
+          <h2>${tr('Crediti')}</h2>
+          <p><b>Ultimo Fronte</b> — ${tr('gioco originale. Soldati, elmetti, mappe, texture e cielo generati con gli script Blender del progetto.')}</p>
+          <p><b>${tr('Armi')}</b> — ${tr('Serie 44 originale del progetto; le altre 40 sono di Quaternius, Ultimate Gun Pack (CC0).')}</p>
+          <p><b>${tr('Effetti sonori')}</b> — ${tr('spari, armamento e passi da registrazioni di Pixabay (licenza Pixabay); vento, mare e schizzi generati dal gioco.')}</p>
+          <p><b>${tr('Tecnologia')}</b> — Three.js, Rapier, Vite, TypeScript, Blender.</p>
         </section>`;
     }
   }
@@ -230,8 +234,8 @@ export class Menu {
   private settingsHtml(): string {
     const tabs: SettingsTab[] = ['controlli', 'audio', 'grafica', 'comandi'];
     return `
-      <h2>Impostazioni</h2>
-      <div class="subtabs">${tabs.map((t) => `<button class="${this.settingsTab === t ? 'on' : ''}" data-st="${t}" aria-pressed="${this.settingsTab === t}">${t}</button>`).join('')}</div>
+      <h2>${tr('Impostazioni')}</h2>
+      <div class="subtabs">${tabs.map((t) => `<button class="${this.settingsTab === t ? 'on' : ''}" data-st="${t}" aria-pressed="${this.settingsTab === t}">${tr(t)}</button>`).join('')}</div>
       <div class="opts">${this.settingsBody()}</div>`;
   }
 
@@ -245,7 +249,7 @@ export class Menu {
 
   private toggle(label: string, obj: object, key: string, kind: Parameters<MenuActions['changed']>[0]): string {
     const on = (obj as Record<string, boolean>)[key];
-    return `<div class="opt"><label>${label}</label><button class="tg ${on ? 'on' : ''}" role="switch" aria-label="${label}" aria-checked="${on}" data-tk="${key}" data-kind="${kind}"><i></i></button><output>${on ? 'Sì' : 'No'}</output></div>`;
+    return `<div class="opt"><label>${label}</label><button class="tg ${on ? 'on' : ''}" role="switch" aria-label="${label}" aria-checked="${on}" data-tk="${key}" data-kind="${kind}"><i></i></button><output>${on ? tr('Sì') : tr('No')}</output></div>`;
   }
 
   private settingsBody(): string {
@@ -254,25 +258,25 @@ export class Menu {
     switch (this.settingsTab) {
       case 'controlli':
         return [
-          this.slider('Sensibilità del mouse', s.input, 'sensitivity', 0.0004, 0.006, 0.0001, 'controls', (v) => (v * 1000).toFixed(1).replace('.', ',')),
-          this.slider('Sensibilità in mira', s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05, 'controls', (v) => (v.toFixed(2).replace('.', ',') + '×')),
-          this.slider('Mira assistita (non in LAN)', s.input, 'aimAssist', 0, 1, 0.05, 'controls', (v) => (v === 0 ? 'spenta' : pct(v))),
-          this.slider('Campo visivo', s.view, 'fov', 70, 110, 1, 'controls', (v) => `${v}°`),
-          this.slider('Movimento della visuale', s.view, 'cameraMotion', 0, 1.5, 0.05, 'controls', (v) => (v === 0 ? 'spento' : `${Math.round(v * 100)}%`)),
-          this.toggle('Inverti asse verticale', s.input, 'invertY', 'controls'),
+          this.slider(tr('Sensibilità del mouse'), s.input, 'sensitivity', 0.0004, 0.006, 0.0001, 'controls', (v) => decimal((v * 1000).toFixed(1))),
+          this.slider(tr('Sensibilità in mira'), s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05, 'controls', (v) => (decimal(v.toFixed(2)) + '×')),
+          this.slider(tr('Mira assistita (non in LAN)'), s.input, 'aimAssist', 0, 1, 0.05, 'controls', (v) => (v === 0 ? tr('spenta') : pct(v))),
+          this.slider(tr('Campo visivo'), s.view, 'fov', 70, 110, 1, 'controls', (v) => `${v}°`),
+          this.slider(tr('Movimento della visuale'), s.view, 'cameraMotion', 0, 1.5, 0.05, 'controls', (v) => (v === 0 ? tr('spento') : `${Math.round(v * 100)}%`)),
+          this.toggle(tr('Inverti asse verticale'), s.input, 'invertY', 'controls'),
         ].join('');
       case 'audio':
         return [
-          this.slider('Musica', s.audio, 'musicVolume', 0, 1, 0.01, 'audio', pct),
-          this.slider('Effetti sonori', s.audio, 'sfxVolume', 0, 1, 0.01, 'audio', pct),
-          this.slider('Suoni ambientali', s.audio, 'ambienceVolume', 0, 1, 0.01, 'audio', pct),
+          this.slider(tr('Musica'), s.audio, 'musicVolume', 0, 1, 0.01, 'audio', pct),
+          this.slider(tr('Effetti sonori'), s.audio, 'sfxVolume', 0, 1, 0.01, 'audio', pct),
+          this.slider(tr('Suoni ambientali'), s.audio, 'ambienceVolume', 0, 1, 0.01, 'audio', pct),
         ].join('');
       case 'grafica':
-        return `<div class="opt"><label>Qualità</label><div class="seg">${(['basso', 'medio', 'alto'] as const)
-          .map((p) => `<button class="${s.graphics.preset === p ? 'on' : ''}" data-preset="${p}" aria-pressed="${s.graphics.preset === p}">${p}</button>`)
+        return `<div class="opt"><label>${tr('Qualità')}</label><div class="seg">${(['basso', 'medio', 'alto'] as const)
+          .map((p) => `<button class="${s.graphics.preset === p ? 'on' : ''}" data-preset="${p}" aria-pressed="${s.graphics.preset === p}">${tr(p)}</button>`)
           .join('')}</div><output></output></div>
-          <p class="note">Il livello medio bilancia dettaglio e fluidità. Se il gioco rallenta, scegli il livello basso.</p>
-          ${this.toggle('Mostra FPS', s.graphics, 'showFps', 'graphics')}`;
+          <p class="note">${tr('Il livello medio bilancia dettaglio e fluidità. Se il gioco rallenta, scegli il livello basso.')}</p>
+          ${this.toggle(tr('Mostra FPS'), s.graphics, 'showFps', 'graphics')}`;
       case 'comandi':
         return `<table class="keys-table">${CONTROLS.map(([k, d]) => `<tr><td><i class="kbd">${k}</i></td><td>${d}</td></tr>`).join('')}</table>`;
     }
@@ -283,13 +287,14 @@ export class Menu {
   private bind(): void {
     const r = this.root;
     const fmtFor = (key: string, kind: string, v: number) =>
-      key === 'aimAssist' ? (v === 0 ? 'spenta' : `${Math.round(v * 100)}%`) : key === 'sensitivity' ? (v * 1000).toFixed(1).replace('.', ',') : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? 'spento' : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : v.toFixed(2).replace('.', ',') + '×';
+      key === 'aimAssist' ? (v === 0 ? tr('spenta') : `${Math.round(v * 100)}%`) : key === 'sensitivity' ? decimal((v * 1000).toFixed(1)) : key === 'fov' ? `${v}°` : key === 'cameraMotion' ? (v === 0 ? tr('spento') : `${Math.round(v * 100)}%`) : kind === 'audio' ? `${Math.round(v * 100)}%` : decimal(v.toFixed(2)) + '×';
     r.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
       b.onclick = () => {
         this.showMenu(b.dataset.tab as MenuTab);
         r.querySelector<HTMLButtonElement>('.tab.on')?.focus({ preventScroll: true });
       };
     });
+    r.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => (b.onclick = () => setLang(b.dataset.lang as Lang)));
     r.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => this.act.play((b.dataset.mode ?? 'poligono') as ModeTile['id'])));
     r.querySelectorAll<HTMLElement>('[data-diff]').forEach((el) => {
       el.onclick = (e) => {
@@ -325,7 +330,7 @@ export class Menu {
     if (name) {
       name.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); };
       name.onchange = () => {
-        this.s.profile.name = name.value.trim().slice(0, 16) || 'Soldato';
+        this.s.profile.name = name.value.trim().slice(0, 16) || tr('Soldato');
         name.value = this.s.profile.name;
         const caption = r.querySelector('.p-text b');
         if (caption) caption.textContent = name.value;

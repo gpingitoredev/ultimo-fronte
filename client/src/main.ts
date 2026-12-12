@@ -60,6 +60,7 @@ import { WeaponHud } from './ui/weaponHud';
 import { WeaponController } from './weapons/controller';
 import { Effects } from './weapons/effects';
 import { Viewmodel } from './weapons/viewmodel';
+import { tr } from './i18n';
 
 const DEG = Math.PI / 180;
 
@@ -79,14 +80,14 @@ function dummyPoints(map: MapDef, id: MapId): { pos: Vec3; yaw: number }[] {
 }
 
 const TIPS = [
-  'Avanza verso una finestra aperta e premi Spazio per scavalcare.',
-  'Cerca le casse segnate in ambra sulla minimappa e premi E per raccogliere.',
-  'Mirando, la sensibilità del mouse si riduce in proporzione allo zoom: il bersaglio scorre sempre alla stessa velocità.',
-  'Scivolata + salto: lo slide-hop conserva la velocità.',
-  'I proiettili hanno una velocità e cadono: con il fucile di precisione, oltre i 200 m mira un po’ più in alto.',
-  'Colpire alla testa vale molto di più: la X dorata te lo conferma.',
-  'Le siepi del bocage fermano i proiettili, il filo spinato si salta solo con la rincorsa.',
-  'Dal campanile si vede tutta la spiaggia, ma si viene visti da lontano.',
+  tr('Avanza verso una finestra aperta e premi Spazio per scavalcare.'),
+  tr('Cerca le casse segnate in ambra sulla minimappa e premi E per raccogliere.'),
+  tr('Mirando, la sensibilità del mouse si riduce in proporzione allo zoom: il bersaglio scorre sempre alla stessa velocità.'),
+  tr('Scivolata + salto: lo slide-hop conserva la velocità.'),
+  tr('I proiettili hanno una velocità e cadono: con il fucile di precisione, oltre i 200 m mira un po’ più in alto.'),
+  tr('Colpire alla testa vale molto di più: la X dorata te lo conferma.'),
+  tr('Le siepi del bocage fermano i proiettili, il filo spinato si salta solo con la rincorsa.'),
+  tr('Dal campanile si vede tutta la spiaggia, ma si viene visti da lontano.'),
 ];
 
 /** Avanzamento della schermata di caricamento. */
@@ -106,9 +107,9 @@ function loading(frac: number, step: string): void {
 async function main(): Promise<void> {
   const ldEmblem = document.querySelector('.ld-emblem');
   if (ldEmblem) ldEmblem.innerHTML = emblemSvg(96, 'ld');
-  loading(0.05, 'Motore fisico');
+  loading(0.05, tr('Motore fisico'));
   await initPhysics();
-  loading(0.15, 'Generazione della mappa');
+  loading(0.15, tr('Generazione della mappa'));
   const param = new URLSearchParams(location.search).get('map');
   const mapId: MapId = param === 'test' || param === 'borgo' || param === 'omaha' ? param : 'normandia';
   usePeriodArt(mapId === 'normandia' || mapId === 'omaha');
@@ -130,9 +131,9 @@ async function main(): Promise<void> {
     scene.add(buildMapMeshes(map));
   } else if (mapId === 'omaha') {
     scene = new THREE.Scene();
-    loading(0.3, 'Cielo e luce');
+    loading(0.3, tr('Cielo e luce'));
     env = createOvercast(scene, renderer);
-    loading(0.45, 'Spiaggia, ostacoli e difese');
+    loading(0.45, tr('Spiaggia, ostacoli e difese'));
     scene.add(await buildOmahaMeshes(map, renderer));
     surf = new OmahaSea(map.terrain!);
     scene.add(surf.mesh);
@@ -140,9 +141,9 @@ async function main(): Promise<void> {
   } else {
     scene = new THREE.Scene();
     // in Normandia il sole del tardo pomeriggio sta a sud-ovest, alle spalle di chi sbarca
-    loading(0.3, 'Cielo e luce');
+    loading(0.3, tr('Cielo e luce'));
     env = await createEnvironment(scene, renderer, mapId === 'normandia' ? Math.PI / 2 : 0);
-    loading(0.45, 'Edifici, difese e terreno');
+    loading(0.45, tr('Edifici, difese e terreno'));
     scene.add(await buildBorgoMeshes(map, renderer));
     if (map.terrain?.seaLevel !== undefined) {
       surf = new Surf(map.terrain);
@@ -180,7 +181,7 @@ async function main(): Promise<void> {
   void targets.spawn(dummyPoints(map, mapId));
   const weaponHud = new WeaponHud(hudRoot);
   const weapons = new WeaponController(camera, viewmodel, effects, sfx, weaponHud, targets, physics);
-  loading(0.8, 'Armi');
+  loading(0.8, tr('Armi'));
   await weapons.init(map.supplies?villageLoadout():undefined);
   const supplies=new Supplies(scene,hudRoot,map.supplies??[],weapons,physics,()=>sfx.uiClick());
   gameHud.taken=supplies.taken;
@@ -569,7 +570,7 @@ async function main(): Promise<void> {
   weapons.onKill = (head, weaponName) => {
     if (mode !== 'poligono') return; // nelle partite il registro arriva dagli eventi della partita
     kills++;
-    gameHud.killFeed(`<b class="me">Tu</b> hai abbattuto un bersaglio · ${weaponName}${head ? ' · colpo alla testa' : ''}`);
+    gameHud.killFeed(`${tr('{tu} hai abbattuto un bersaglio', { tu: `<b class="me">${tr('Tu')}</b>` })} · ${tr(weaponName)}${head ? ` · ${tr('alla testa')}` : ''}`);
   };
   const pauseGame = () => {
     gameState = 'paused';
@@ -659,7 +660,7 @@ async function main(): Promise<void> {
   const assist = new AimAssist();
   let accumulator = 0;
   let last = performance.now();
-  loading(1, 'Pronto');
+  loading(1, tr('Pronto'));
   const query = new URLSearchParams(location.search);
   if (query.has('armeria')) void arsenal.open();
   if (query.has('campagna')) campaignPanel.show();

@@ -13,6 +13,7 @@ Le procedure stanno in `.claude/skills/<nome>/SKILL.md`. Claude Code le trova da
 
 ## Regole
 - Codice leggibile, commenti in italiano: chi legge sta imparando.
+- Ogni testo a schermo passa da `tr('frase in italiano')` e ha la traduzione in `client/src/i18n/en.json` (un test lo controlla).
 - Regole di gioco in `shared/`, con un test. Simulazione a 60 passi al secondo fissi.
 - Prima di dire che funziona: `pnpm typecheck && pnpm test`, e una prova nel gioco.
 - Mostra i modelli nuovi prima di usarli. Chiedi a una persona di giudicare suoni, aspetto e sensazione del mouse.

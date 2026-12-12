@@ -9,22 +9,23 @@ import './arsenal.css';
 import * as THREE from 'three';
 import { ATELIER44, WEAPONS, type WeaponDef } from '@uf/shared';
 import { loadWeaponModel } from '../weapons/models';
+import { tr } from '../i18n';
 
 const series = new Map(ATELIER44.map((obj, index) => [obj.id, { ...obj, index: index + 1 }]));
 
 const GROUPS: { title: string; families: string[] }[] = [
-  { title: 'Fucili d’assalto', families: ['fucile_assalto', 'carabina', 'bullpup'] },
-  { title: 'Semiautomatici', families: ['semiautomatico'] },
-  { title: 'Mitra', families: ['mitra'] },
-  { title: 'Fucili a pompa', families: ['fucile_pompa', 'doppietta'] },
-  { title: 'Precisione', families: ['precisione'] },
-  { title: 'Pistole', families: ['pistola', 'revolver'] },
+  { title: tr('Fucili d’assalto'), families: ['fucile_assalto', 'carabina', 'bullpup'] },
+  { title: tr('Semiautomatici'), families: ['semiautomatico'] },
+  { title: tr('Mitra|gruppo'), families: ['mitra'] },
+  { title: tr('Fucili a pompa'), families: ['fucile_pompa', 'doppietta'] },
+  { title: tr('Precisione|gruppo'), families: ['precisione'] },
+  { title: tr('Pistole'), families: ['pistola', 'revolver'] },
 ];
 
-const MODE: Record<string, string> = { auto: 'Automatica', semi: 'Semiautomatica', bolt: 'Otturatore', pump: 'A pompa', break: 'Doppia canna' };
+const MODE: Record<string, string> = { auto: tr('Automatica'), semi: tr('Semiautomatica'), bolt: tr('Otturatore'), pump: tr('A pompa'), break: tr('Doppia canna') };
 const FAMILY: Record<string, string> = {
-  pistola: 'Pistola', revolver: 'Revolver', mitra: 'Mitra', fucile_assalto: 'Fucile d’assalto', carabina: 'Carabina', bullpup: 'Bullpup',
-  semiautomatico: 'Semiautomatico', fucile_pompa: 'Fucile a pompa', doppietta: 'Doppietta', precisione: 'Fucile di precisione',
+  pistola: tr('Pistola'), revolver: tr('Revolver'), mitra: tr('Mitra'), fucile_assalto: tr('Fucile d’assalto'), carabina: tr('Carabina'), bullpup: tr('Bullpup'),
+  semiautomatico: tr('Semiautomatico'), fucile_pompa: tr('Fucile a pompa'), doppietta: tr('Doppietta'), precisione: tr('Fucile di precisione'),
 };
 
 interface Stat {
@@ -33,12 +34,12 @@ interface Stat {
   text: (w: WeaponDef) => string;
 }
 const STATS: Stat[] = [
-  { label: 'Danno', value: (w) => Math.min(100, w.damage * w.pellets), text: (w) => (w.pellets > 1 ? `${w.pellets} × ${w.damage}` : `${w.damage}`) },
-  { label: 'Cadenza', value: (w) => w.rpm, text: (w) => `${w.rpm} colpi/min` },
-  { label: 'Gittata', value: (w) => w.range.full, text: (w) => `${w.range.full} m` },
-  { label: 'Precisione', value: (w) => 1 / (0.35 + w.spread.ads + w.recoil.pitch * 0.25), text: (w) => `rinculo ${w.recoil.pitch.toFixed(1)}°` },
-  { label: 'Maneggevolezza', value: (w) => 1 / w.ads.time, text: (w) => `mira in ${Math.round(w.ads.time * 1000)} ms` },
-  { label: 'Mobilità', value: (w) => w.moveMul - 0.8, text: (w) => `${Math.round(w.moveMul * 100)}%` },
+  { label: tr('Danno'), value: (w) => Math.min(100, w.damage * w.pellets), text: (w) => (w.pellets > 1 ? `${w.pellets} × ${w.damage}` : `${w.damage}`) },
+  { label: tr('Cadenza'), value: (w) => w.rpm, text: (w) => tr('{n} colpi/min', { n: w.rpm }) },
+  { label: tr('Gittata'), value: (w) => w.range.full, text: (w) => `${w.range.full} m` },
+  { label: tr('Precisione'), value: (w) => 1 / (0.35 + w.spread.ads + w.recoil.pitch * 0.25), text: (w) => tr('rinculo {n}°', { n: w.recoil.pitch.toFixed(1) }) },
+  { label: tr('Maneggevolezza'), value: (w) => 1 / w.ads.time, text: (w) => tr('mira in {n} ms', { n: Math.round(w.ads.time * 1000) }) },
+  { label: tr('Mobilità'), value: (w) => w.moveMul - 0.8, text: (w) => `${Math.round(w.moveMul * 100)}%` },
 ];
 const MAX = STATS.map((s) => Math.max(...WEAPONS.map(s.value)));
 
@@ -223,48 +224,48 @@ export class Arsenal {
     const atelier = this.items.filter(x => series.has(x.id));
     const classic = this.items.filter(x => !series.has(x.id));
     const item = (x: WeaponDef) => `<button type="button" class="a-item ${x.id === w.id ? 'sel' : ''} ${eq.includes(x.id) ? 'eq' : ''}"
-      data-id="${x.id}" aria-pressed="${x.id === w.id}" aria-label="${x.name}">
+      data-id="${x.id}" aria-pressed="${x.id === w.id}" aria-label="${tr(x.name)}">
         ${this.thumbs.get(x.id) ? `<img src="${this.thumbs.get(x.id)}" alt="">` : '<span class="ph"></span>'}
-        <span>${x.name}</span>${original ? `<small>${FAMILY[x.family]}</small>` : ''}</button>`;
+        <span>${tr(x.name)}</span>${original ? `<small>${FAMILY[x.family]}</small>` : ''}</button>`;
     const slotCard = (i: number) => {
       const def = this.items.find((x) => x.id === eq[i]);
       return `<div class="a-slot ${i === (w.slot === 'primaria' ? 0 : 1) ? 'target' : ''}">
-        <small>${i === 0 ? 'Primaria' : 'Secondaria'}</small><b>${def?.name ?? '—'}</b>
+        <small>${i === 0 ? tr('Primaria') : tr('Secondaria')}</small><b>${def ? tr(def.name) : '—'}</b>
         ${def && this.thumbs.get(def.id) ? `<img src="${this.thumbs.get(def.id)}" alt="">` : ''}</div>`;
     };
     const equipped = eq.includes(w.id);
     this.el.innerHTML = `
       <header class="a-top">
-        <div class="a-title"><small>${this.items === WEAPONS ? 'Equipaggiamento' : 'Normandia · 1944'}</small>Armeria</div>
+        <div class="a-title"><small>${this.items === WEAPONS ? tr('Equipaggiamento') : tr('Normandia · 1944')}</small>${tr('Armeria')}</div>
         <div class="a-slots">${slotCard(0)}${slotCard(1)}</div>
-        <button class="a-close"><i class="kbd">Esc</i>Chiudi</button>
+        <button class="a-close"><i class="kbd">Esc</i>${tr('Chiudi')}</button>
       </header>
       <aside class="a-list ${original ? 'a-series' : ''}">
         ${atelier.length ? `<div class="a-filter">
-          <button data-set="atelier" aria-pressed="${!!original}">Serie 44 <b>${atelier.length}</b></button>
-          <button data-set="classic" aria-pressed="${!original}">Classici <b>${classic.length}</b></button>
+          <button data-set="atelier" aria-pressed="${!!original}">${tr('Serie 44')} <b>${atelier.length}</b></button>
+          <button data-set="classic" aria-pressed="${!original}">${tr('Classici')} <b>${classic.length}</b></button>
         </div>` : ''}
         ${original ? atelier.map(item).join('') : GROUPS.map(g => {
           const group = classic.filter(x => g.families.includes(x.family));
           if (!group.length) return '';
-          const label = atelier.length && g.families.includes('carabina') ? 'Carabine' : g.title;
+          const label = atelier.length && g.families.includes('carabina') ? tr('Carabine') : g.title;
           return `<h4>${label}</h4>${group.map(item).join('')}`;
         }).join('')}
       </aside>
       <section class="a-stage">
         ${original ? `<div class="a-plate"><b>N° ${String(original.index).padStart(2, '0')}</b>
-          <span>${original.finish}</span></div>` : ''}
-        <div class="a-stage-hint">Trascina per ruotare</div>
+          <span>${tr(original.finish)}</span></div>` : ''}
+        <div class="a-stage-hint">${tr('Trascina per ruotare')}</div>
       </section>
       <section class="a-info">
-        <small class="a-fam">${FAMILY[w.family]} · ${MODE[w.mode]} · ${w.slot}</small>
-        <h2>${w.name}</h2>
-        <div class="a-ammo"><b>${w.magazine}</b><span>colpi</span><b>${w.reserve}</b><span>di riserva</span><b>${(w.reloadPerShell || w.reloadTime).toFixed(1)}s</b><span>${w.reloadPerShell ? 'per colpo' : 'ricarica'}</span></div>
+        <small class="a-fam">${FAMILY[w.family]} · ${MODE[w.mode]} · ${tr(w.slot)}</small>
+        <h2>${tr(w.name)}</h2>
+        <div class="a-ammo"><b>${w.magazine}</b><span>${tr('colpi')}</span><b>${w.reserve}</b><span>${tr('di riserva')}</span><b>${(w.reloadPerShell || w.reloadTime).toFixed(1)}s</b><span>${w.reloadPerShell ? tr('per colpo') : tr('ricarica')}</span></div>
         <div class="a-stats">
           ${STATS.map((s, i) => `<div class="a-stat"><label>${s.label}</label><div class="bar"><i style="width:${Math.max(4, Math.round((s.value(w) / MAX[i]!) * 100))}%"></i></div><output>${s.text(w)}</output></div>`).join('')}
         </div>
-        <div class="a-extra">Testa ×${w.headMul} · gambe ×${w.limbMul} · ingrandimento ${w.ads.zoom}× ${w.ads.scope ? '(cannocchiale)' : ''} · proiettile ${w.bulletSpeed} m/s</div>
-        <button class="a-equip ${equipped ? 'done' : ''}">${equipped ? 'Equipaggiata' : `Equipaggia come ${w.slot}`}</button>
+        <div class="a-extra">${tr('Testa')} ×${w.headMul} · ${tr('gambe')} ×${w.limbMul} · ${tr('ingrandimento')} ${w.ads.zoom}× ${w.ads.scope ? tr('(cannocchiale)') : ''} · ${tr('proiettile')} ${w.bulletSpeed} m/s</div>
+        <button class="a-equip ${equipped ? 'done' : ''}">${equipped ? tr('Equipaggiata') : tr('Equipaggia come {slot}', { slot: tr(w.slot) })}</button>
       </section>`;
     const list = this.el.querySelector<HTMLElement>('.a-list')!;
     list.scrollTop = scroll;

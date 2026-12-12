@@ -7,6 +7,7 @@ import type { Mission, Vec3 } from '@uf/shared';
 import type { Sfx } from '../audio/sfx';
 import type { Battle } from '../game/battle';
 import type { Effects } from '../weapons/effects';
+import { tr } from '../i18n';
 
 export interface Stagecraft {
   world: THREE.Scene;
@@ -213,7 +214,7 @@ export class Closing implements Scene {
     if (before < 2.2 && this.t >= 2.2) this.lines.push(...this.def.lines);
     if (this.readAt < 0 && this.t > 4 && quiet) this.readAt = this.t + 1.2;
     const reading = this.readAt >= 0 ? this.t - this.readAt : -1;
-    if (reading > 0) this.caption = this.def.caption;
+    if (reading > 0) this.caption = tr(this.def.caption);
     // si entra dal nero e si esce nel nero, con il tempo di leggere
     this.black = Math.max(1 - smooth(0.3, 2, this.t), smooth(8, 9.5, reading));
     return reading > 9.6;

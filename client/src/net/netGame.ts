@@ -46,6 +46,7 @@ import {
 } from '@uf/shared';
 import type { Arena } from '../game/battle';
 import type { ShootTargets } from '../weapons/controller';
+import { tr } from '../i18n';
 
 /** ritardo con cui si mostrano gli altri (s) */
 const INTERP_DELAY = 0.1;
@@ -118,13 +119,13 @@ export class NetGame implements ShootTargets, Arena {
         resolve();
       };
       ws.onerror = () => {
-        if (!opened) reject(new Error('Server non raggiungibile'));
+        if (!opened) reject(new Error(tr('Server non raggiungibile')));
       };
       ws.onclose = (e) => {
         if (this.ws === ws) {
           this.ws = null;
           this.leaveMatch();
-          if (opened) this.cb.closed(e.reason || 'Collegamento interrotto');
+          if (opened) this.cb.closed(tr(e.reason) || tr('Collegamento interrotto'));
         }
       };
       ws.onmessage = (e) => this.onMessage(JSON.parse(String(e.data)) as ServerMsg);

@@ -20,6 +20,16 @@
       </div>
       <div class="ld-tip"></div>
     </div>
+    <script>
+      // prima del gioco: la schermata di caricamento nella lingua giusta (poi ci pensa src/i18n)
+      try {
+        if (!(localStorage.getItem('uf.lang') || navigator.language).toLowerCase().startsWith('it')) {
+          document.documentElement.lang = 'en';
+          document.querySelector('.ld-kicker').textContent = 'Normandy · June 6, 1944';
+          document.querySelector('.ld-step').textContent = 'Getting ready…';
+        }
+      } catch {}
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

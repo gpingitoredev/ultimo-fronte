@@ -226,3 +226,10 @@
   .tiles { gap: 5px }
   .col,.sheet { flex: none }
 }
+
+/* scelta della lingua */
+.langs { display: flex; margin-left: auto; flex: none }
+.langs + .player { margin-left: 0 }
+.langs button { padding: 8px 10px; color: var(--c-dim); font: 700 15px/1 var(--font-title); letter-spacing: .08em; border-bottom: 2px solid transparent }
+.langs button:hover { color: #fff }
+.langs button[aria-pressed=true] { color: var(--gold); border-color: var(--gold) }
