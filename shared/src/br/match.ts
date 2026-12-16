@@ -94,6 +94,8 @@ export interface Soldier {
   grenades: number;
   /** quando potrà lanciare la prossima (secondi di partita) */
   nextThrow: number;
+  /** caricatore che non finisce mai (modalità nascosta): niente ricarica */
+  bottomless: boolean;
 }
 
 /** Comandi di un soldato per un passo: quelli di un bot o quelli che arrivano dalla rete. */
@@ -207,6 +209,7 @@ export class Match {
       lastSeq: -1,
       grenades: GRENADE.start,
       nextThrow: 0,
+      bottomless: false,
     };
     this.soldiers.push(s);
     return s;
@@ -423,9 +426,15 @@ export class Match {
     s.ads = Math.max(0, Math.min(1, s.ads + (cmd.ads ? 1 : -1) * (dt / wd.def.ads.time)));
     stepMovement(s.move, { ...cmd.move, speedMul: (cmd.move.speedMul ?? 1) * wd.def.moveMul }, dt, this.world.movement, s.motor!);
 
+    // caricatore che non finisce: sempre pieno, e nessuna ricarica in corso
+    if (s.bottomless) {
+      wd.ammo = wd.def.magazine;
+      wd.reserve = wd.def.reserve;
+      wd.reloading = 0;
+    }
     const ev = tickWeapon(
       wd,
-      { trigger: cmd.trigger, reload: cmd.reload, ads: s.ads, moveFrac: Math.hypot(s.move.vel.x, s.move.vel.z) / this.world.movement.runSpeed, grounded: s.move.grounded, yaw: cmd.yaw, pitch: cmd.pitch },
+      { trigger: cmd.trigger, reload: cmd.reload && !s.bottomless, ads: s.ads, moveFrac: Math.hypot(s.move.vel.x, s.move.vel.z) / this.world.movement.runSpeed, grounded: s.move.grounded, yaw: cmd.yaw, pitch: cmd.pitch },
       dt,
       this.rng,
     );

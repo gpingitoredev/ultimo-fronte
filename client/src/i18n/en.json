@@ -442,5 +442,15 @@
  "Lunghissima": "Very long",
  "Durata": "Length",
  "La zona si chiude del tutto in circa {n} minuti.": "The zone closes completely in about {n} minutes.",
- "{n} m": "{n} m"
+ "{n} m": "{n} m",
+ "ACCESO": "ON",
+ "SPENTO": "OFF",
+ "OMBRA": "SHADOW",
+ "Rettangoli rossi sugli avversari": "Red boxes on enemies",
+ "Aggancio con il tasto destro": "Right-click lock-on",
+ "Colpi infiniti": "Infinite ammo",
+ "Velocità aggancio": "Lock-on speed",
+ "Istantaneo": "Instant",
+ "Veloce": "Fast",
+ "Scrivi «ombra» o premi Esc per chiudere.": "Type “ombra” or press Esc to close."
 }

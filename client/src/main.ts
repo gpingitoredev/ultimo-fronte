@@ -178,11 +178,8 @@ async function main(): Promise<void> {
   const input = new Input(canvas, settings.input);
   const hudRoot = document.getElementById('hud')!;
   const gameHud = new GameHud(hudRoot, map);
-  // Modalità nascosta: F8 tre volte di fila (entro un secondo e mezzo) la accende o la spegne.
-  // Resta accesa anche dopo F5 su questo browser.
+  // Modalità nascosta: si apre scrivendo «ombra» (vedi ui/hackerView.ts). Le scelte restano salvate.
   const hacker = new HackerView(document.body);
-  hacker.setOn(localStorage.getItem('uf-ombra') === '1');
-  const f8Taps: number[] = [];
   /** bersaglio agganciato (modalità nascosta) */
   let lockedId: number | null = null;
   const gui = createTuningPanel(settings, () => motor.applyParams(), applyGraphics);
@@ -538,6 +535,9 @@ async function main(): Promise<void> {
       lanLobby.offline();
     },
   });
+  // modalità nascosta: i colpi infiniti in LAN li deve sapere il server (è lui che conta le munizioni)
+  net.setBottomless(hacker.opts.ammo);
+  hacker.onChange = (o) => net.setBottomless(o.ammo);
   /** nome di chi si segue dopo essere stati eliminati ('' = ancora nessuno, null = non si guarda) */
   let spectating: string | null = null;
   /** accanto al nome: «ti ha eliminato» o «compagno» */
@@ -808,17 +808,6 @@ async function main(): Promise<void> {
         input.lock();
       }
     }
-    if (input.consumePressed('F8')) {
-      const t = performance.now();
-      f8Taps.push(t);
-      while (f8Taps.length && t - f8Taps[0]! > 1500) f8Taps.shift();
-      if (f8Taps.length >= 3) {
-        f8Taps.length = 0;
-        hacker.setOn(!hacker.on);
-        localStorage.setItem('uf-ombra', hacker.on ? '1' : '0');
-        lockedId = null;
-      }
-    }
     if (input.consumePressed('KeyK') && mode === 'poligono' && gameState==='playing' && !arsenal.isOpen) respawn();
     weapons.handleKeys(input);
     if (input.consumePressed('KeyF') && mode === 'storia' && gameState === 'playing') campaign.command();
@@ -831,6 +820,15 @@ async function main(): Promise<void> {
     const burdened = mode === 'storia' && campaign.carrying;
     supplies.update(state,input.yaw,playing,usePressed,mode==='lan'?id=>net.collect(id):undefined);
     const w = weapons.current.def;
+    // modalità nascosta, colpi infiniti: caricatori sempre pieni e nessuna ricarica
+    // (in LAN lo stesso lo fa il server, che decide gli spari)
+    if (hacker.opts.ammo && (mode === 'br' || mode === 'lan')) {
+      for (const s of weapons.slots) {
+        s.ammo = s.def.magazine;
+        s.reserve = s.def.reserve;
+        s.reloading = 0;
+      }
+    }
     if (deadTime >= 0) deadTime += dt;
     if (playing) playTime += dt;
 
@@ -930,17 +928,17 @@ async function main(): Promise<void> {
     weapons.steady = assisted;
     weapons.bend.yaw = weapons.bend.pitch = 0;
     // l'aggancio della modalità nascosta funziona anche con la mira assistita spenta
-    if (playing && !burdened && (assisted > 0 || hacker.on)) {
+    if (playing && !burdened && (assisted > 0 || hacker.opts.lock)) {
       const r = weapons.recoil, mouse = input.peekLook();
       // occhi in questo istante (la telecamera si sposta più sotto: sarebbe ancora quella di prima)
       const assistEye = { x: prevPos.x + (curPos.x - prevPos.x) * alpha, y: prevPos.y + (curPos.y - prevPos.y) * alpha + eye, z: prevPos.z + (curPos.z - prevPos.z) * alpha };
       // modalità nascosta, tasto destro: aggancio dell'avversario più vicino al mirino (solo se si vede)
-      const enemies = hacker.on && input.aiming && (mode === 'br' || lanPlaying)
+      const enemies = hacker.opts.lock && input.aiming && (mode === 'br' || lanPlaying)
         ? lanPlaying ? battle.enemiesOf(net.soldiers, net.me) : battle.match ? battle.enemiesOf(battle.match.soldiers, 1, alpha) : []
         : [];
       const lock = enemies.length
         ? pickLock(
-            { eye: assistEye, yaw: input.yaw + r.yaw, pitch: input.pitch + r.pitch, bulletSpeed: w.bulletSpeed, gravity: w.gravity, maxAngle: 40 * DEG, maxDist: 220 },
+            { eye: assistEye, yaw: input.yaw + r.yaw, pitch: input.pitch + r.pitch, bulletSpeed: w.bulletSpeed, gravity: w.gravity, maxAngle: 60 * DEG, maxDist: 250 },
             enemies.map((e) => ({
               id: e.id,
               // testa, poi petto (più bassi se accovacciato)
@@ -953,10 +951,11 @@ async function main(): Promise<void> {
         : null;
       lockedId = lock?.id ?? null;
       if (lock) {
-        const t = lockTurn(lock, input.yaw + r.yaw, input.pitch + r.pitch, 28, dt);
+        // veloce: arriva in circa 50 ms; istantaneo: subito, nello stesso fotogramma
+        const t = lockTurn(lock, input.yaw + r.yaw, input.pitch + r.pitch, hacker.opts.snap ? 1e6 : 60, dt);
         input.nudge(t.yaw, t.pitch);
         // il mouse quasi non conta finché si è agganciati: non si "lotta" con la mira
-        input.sensScale *= 0.3;
+        input.sensScale *= 0.5;
         // i colpi partono già dritti sul bersaglio, anche mentre la visuale sta ancora arrivando
         weapons.bend.yaw = t.missYaw - t.yaw;
         weapons.bend.pitch = t.missPitch - t.pitch;
@@ -1070,7 +1069,7 @@ async function main(): Promise<void> {
     targets.update(dt);
     battle.eye.copy(camera.position);
     // modalità nascosta: rettangoli sugli avversari (anche dietro i muri)
-    if (hacker.on && (gameState === 'playing' || gameState === 'over') && (mode === 'br' || (mode === 'lan' && net.inMatch))) {
+    if (hacker.opts.esp && (gameState === 'playing' || gameState === 'over') && (mode === 'br' || (mode === 'lan' && net.inMatch))) {
       const list = mode === 'lan' ? battle.enemiesOf(net.soldiers, net.me) : battle.match ? battle.enemiesOf(battle.match.soldiers, 1, alpha) : [];
       const eyeNow = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
       hacker.draw(camera, list.map((e) => ({

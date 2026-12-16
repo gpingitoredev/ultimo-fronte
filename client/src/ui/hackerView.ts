@@ -1,11 +1,20 @@
 /**
- * Modalità nascosta: rettangoli rossi attorno agli avversari, anche dietro i muri.
- *  - rettangolo pieno: si vede (niente in mezzo); tratteggiato e più tenue: è coperto
- *  - sopra: nome e distanza; a sinistra: barra della vita
- *  - bersaglio agganciato: angoli gialli più spessi
- *  - chi è alle spalle o fuori dallo schermo: una freccia sul bordo che indica da che parte
+ * Modalità nascosta ("Ombra"). Si apre scrivendo la parola «ombra» sulla tastiera, in qualsiasi
+ * momento (non serve nessun tasto speciale): compare un piccolo pannello con le opzioni.
+ *  1  rettangoli rossi attorno agli avversari, anche dietro i muri
+ *  2  aggancio con il tasto destro sull'avversario più vicino al mirino
+ *  3  colpi infiniti (il caricatore non finisce mai, niente ricarica)
+ *  4  velocità dell'aggancio: veloce o istantaneo
+ * Con il pannello aperto i tasti 1-4 cambiano le opzioni (e non cambiano arma); si chiude
+ * riscrivendo «ombra» o con Esc. Le scelte restano salvate in questo browser.
+ * Quando qualcosa è acceso, in alto a destra c'è solo un puntino verde.
  *
- * Si disegna su una tela 2D sopra il gioco (non tocca la scena 3D), a ogni fotogramma.
+ * Rettangoli:
+ *  - pieno: si vede (niente in mezzo); tratteggiato e più tenue: è coperto
+ *  - sopra: nome e distanza; a sinistra: barra della vita
+ *  - bersaglio agganciato: angoli gialli
+ *  - chi è alle spalle o fuori dallo schermo: una freccia sul bordo che indica da che parte
+ * Si disegnano su una tela 2D sopra il gioco (non tocca la scena 3D), a ogni fotogramma.
  */
 import * as THREE from 'three';
 import { tr } from '../i18n';
@@ -21,20 +30,35 @@ export interface EspEnemy {
   visible: boolean;
 }
 
+export interface ShadowOptions {
+  esp: boolean;
+  lock: boolean;
+  ammo: boolean;
+  /** aggancio istantaneo invece che veloce */
+  snap: boolean;
+}
+
 const RED = '#ff2b2b';
 const LOCK = '#ffd23a';
+const WORD = 'ombra';
+const STORE = 'uf-ombra';
 
 export class HackerView {
   private readonly canvas: HTMLCanvasElement;
   private readonly g: CanvasRenderingContext2D;
-  /** puntino discreto in alto a destra: dice che la modalità è accesa */
+  /** puntino discreto in alto a destra: dice che qualcosa è acceso */
   private readonly dot: HTMLDivElement;
+  private readonly panel: HTMLDivElement;
   private readonly tmp = new THREE.Vector3();
   private readonly camPos = new THREE.Vector3();
   private readonly fwd = new THREE.Vector3();
-  on = false;
+  readonly opts: ShadowOptions = { esp: false, lock: false, ammo: false, snap: false };
+  /** ultime lettere scritte (per riconoscere la parola) */
+  private typed = '';
   /** c'è qualcosa disegnato (per non ripulire la tela a vuoto a ogni fotogramma) */
   private drawn = false;
+  /** chiamato quando cambia un'opzione */
+  onChange: ((o: ShadowOptions) => void) | null = null;
 
   constructor(parent: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -45,13 +69,84 @@ export class HackerView {
       position: 'fixed', top: '6px', right: '6px', width: '6px', height: '6px', borderRadius: '50%',
       background: '#3dff7a', boxShadow: '0 0 4px #3dff7a', pointerEvents: 'none', zIndex: '7', display: 'none',
     });
-    parent.append(this.canvas, this.dot);
+    this.panel = document.createElement('div');
+    Object.assign(this.panel.style, {
+      position: 'fixed', top: '14px', left: '14px', zIndex: '60', display: 'none', minWidth: '270px',
+      padding: '10px 12px', background: 'rgba(8,12,10,0.88)', border: '1px solid rgba(61,255,122,0.35)',
+      borderLeft: '3px solid #3dff7a', color: '#d8f5e2', font: '600 13px/1.5 "Segoe UI", Arial, sans-serif',
+      boxShadow: '0 6px 24px rgba(0,0,0,0.5)', userSelect: 'none',
+    });
+    parent.append(this.canvas, this.dot, this.panel);
+    try {
+      Object.assign(this.opts, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
+    } catch {
+      /* scelte salvate illeggibili: si riparte da spente */
+    }
+    this.refresh();
+    // in fase di "cattura": arriva prima del gioco, così con il pannello aperto 1-4 ed Esc restano qui
+    window.addEventListener('keydown', (e) => this.onKey(e), true);
+    this.panel.addEventListener('click', (e) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-o]');
+      if (row) this.toggle(Number(row.dataset.o));
+    });
   }
 
-  setOn(on: boolean): void {
-    this.on = on;
-    this.dot.style.display = on ? '' : 'none';
-    if (!on) this.clear();
+  /** Qualcosa è acceso? */
+  get on(): boolean {
+    return this.opts.esp || this.opts.lock || this.opts.ammo;
+  }
+
+  get open(): boolean {
+    return this.panel.style.display !== 'none';
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    // mentre si scrive in un campo (nome del soldato) non si fa nulla
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    if (e.key.length === 1) {
+      this.typed = (this.typed + e.key.toLowerCase()).slice(-WORD.length);
+      if (this.typed === WORD) {
+        this.typed = '';
+        this.panel.style.display = this.open ? 'none' : '';
+        this.refresh();
+      }
+    }
+    if (!this.open) return;
+    const n = /^Digit([1-4])$/.exec(e.code)?.[1] ?? /^Numpad([1-4])$/.exec(e.code)?.[1];
+    if (n || e.code === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (n && !e.repeat) this.toggle(Number(n));
+      else if (e.code === 'Escape') this.panel.style.display = 'none';
+    }
+  }
+
+  private toggle(n: number): void {
+    const key = (['esp', 'lock', 'ammo', 'snap'] as const)[n - 1];
+    if (!key) return;
+    this.opts[key] = !this.opts[key];
+    localStorage.setItem(STORE, JSON.stringify(this.opts));
+    this.refresh();
+    this.onChange?.(this.opts);
+  }
+
+  private refresh(): void {
+    this.dot.style.display = this.on ? '' : 'none';
+    if (!this.opts.esp) this.clear();
+    const row = (n: number, label: string, value: string, lit: boolean) =>
+      `<div data-o="${n}" style="display:flex;gap:10px;align-items:center;cursor:pointer;padding:2px 0">
+        <kbd style="min-width:18px;text-align:center;border:1px solid #3dff7a66;border-radius:3px;font:700 11px/16px monospace;color:#3dff7a">${n}</kbd>
+        <span style="flex:1">${label}</span>
+        <b style="color:${lit ? '#3dff7a' : '#7d8a82'}">${value}</b></div>`;
+    const onOff = (v: boolean) => (v ? tr('ACCESO') : tr('SPENTO'));
+    this.panel.innerHTML =
+      `<div style="font:800 11px/1 'Segoe UI',Arial;letter-spacing:.22em;color:#3dff7a;margin-bottom:8px">◆ ${tr('OMBRA')}</div>` +
+      row(1, tr('Rettangoli rossi sugli avversari'), onOff(this.opts.esp), this.opts.esp) +
+      row(2, tr('Aggancio con il tasto destro'), onOff(this.opts.lock), this.opts.lock) +
+      row(3, tr('Colpi infiniti'), onOff(this.opts.ammo), this.opts.ammo) +
+      row(4, tr('Velocità aggancio'), this.opts.snap ? tr('Istantaneo') : tr('Veloce'), true) +
+      `<div style="margin-top:8px;font-size:11px;color:#8aa596">${tr('Scrivi «ombra» o premi Esc per chiudere.')}</div>`;
   }
 
   clear(): void {
@@ -70,7 +165,7 @@ export class HackerView {
     }
     const g = this.g;
     g.clearRect(0, 0, W, H);
-    if (!this.on) return;
+    if (!this.opts.esp) return;
     this.drawn = true;
     camera.updateMatrixWorld();
     camera.getWorldPosition(this.camPos);

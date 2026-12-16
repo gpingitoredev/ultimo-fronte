@@ -59,6 +59,8 @@ interface Client {
   /** colpi segnalati, applicati dopo i comandi dello stesso passo */
   claims: { target: number; zone: string; dist: number }[];
   inMatch: boolean;
+  /** caricatore che non finisce (modalità nascosta) */
+  bottomless: boolean;
 }
 
 const FACTIONS = ['us', 'de', 'ru'];
@@ -109,7 +111,7 @@ export class Room {
       ws.close(4000, 'Server pieno');
       return;
     }
-    const c: Client = { id: this.nextId++, ws, name: 'Soldato', faction: 'us', loadout: ['assaultrifle_2', 'pistol_1'], queue: [], claims: [], inMatch: false };
+    const c: Client = { id: this.nextId++, ws, name: 'Soldato', faction: 'us', loadout: ['assaultrifle_2', 'pistol_1'], queue: [], claims: [], inMatch: false, bottomless: false };
     this.clients.set(c.id, c);
     ws.on('message', (data) => {
       try {
@@ -186,6 +188,12 @@ export class Room {
         this.match.throwGrenade(c.id, o, v);
         break;
       }
+      case 'cfg': {
+        c.bottomless = m.b === true;
+        const s = this.match?.get(c.id);
+        if (s && c.inMatch) s.bottomless = c.bottomless;
+        break;
+      }
       case 'hit':
         if (!c.inMatch || c.claims.length > 30) return;
         c.claims.push({ target: Number(m.target), zone: String(m.zone), dist: Number(m.dist) });
@@ -253,6 +261,7 @@ export class Room {
       h.queue = [];
       h.claims = [];
       const init = inits.find((i) => i.id === h.id)!;
+      this.match.get(h.id)!.bottomless = h.bottomless;
       this.send(h, { t: 'start', seed, roster, spawn: { pos: v3(init.pos), yaw: init.yaw }, loadout: init.loadout });
     }
     this.state = 'playing';

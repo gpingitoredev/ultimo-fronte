@@ -74,6 +74,8 @@ export type ClientMsg =
   /** granata lanciata: punto di partenza e velocità (il server controlla che siano plausibili) */
   | { t: 'nade'; o: [number, number, number]; v: [number, number, number] }
   | { t: 'cmd'; list: NetCmd[] }
+  /** preferenze del giocatore: `b` = caricatore che non finisce (modalità nascosta) */
+  | { t: 'cfg'; b: boolean }
   | { t: 'loadout'; loadout: string[] }
   /** "ho colpito": il colpo lo vede chi spara, il server controlla che sia possibile e lo applica */
   | { t: 'hit'; target: number; zone: HitZone; dist: number };

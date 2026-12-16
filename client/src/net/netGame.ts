@@ -152,6 +152,16 @@ export class NetGame implements ShootTargets, Arena {
     this.send({ t: 'start', difficulty, mode, size, length });
   }
 
+  /** caricatore che non finisce (modalità nascosta) */
+  private bottomless = false;
+
+  /** Chiede al server il caricatore che non finisce (vale anche per le partite successive). */
+  setBottomless(on: boolean): void {
+    if (on === this.bottomless) return;
+    this.bottomless = on;
+    this.send({ t: 'cfg', b: on });
+  }
+
   /** Lancia una granata: la decide il server (che la toglie dalla tasca e la fa esplodere). */
   throwGrenade(from: Vec3, vel: Vec3): void {
     if (!this.inMatch || this.grenades <= 0) return;
@@ -176,6 +186,8 @@ export class NetGame implements ShootTargets, Arena {
     switch (m.t) {
       case 'welcome':
         this.me = m.id;
+        // riconnessione: il server non ricorda le preferenze, si rimandano
+        if (this.bottomless) this.send({ t: 'cfg', b: true });
         // indirizzo da condividere: l'IP del PC che ospita con la porta da cui si sta giocando
         try {
           const ip = new URL(m.address).hostname;
@@ -246,6 +258,7 @@ export class NetGame implements ShootTargets, Arena {
         lastSeq: -1,
         grenades: 0,
         nextThrow: 0,
+        bottomless: false,
       };
       this.soldiers.push(s);
       this.byId.set(s.id, s);
