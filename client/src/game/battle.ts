@@ -36,6 +36,9 @@ import {
   type MateDef,
   type MatchWorld,
   type AssistTarget,
+  GRENADE,
+  stepGrenade,
+  type Grenade,
 } from '@uf/shared';
 import type { Sfx } from '../audio/sfx';
 import type { ShootTargets } from '../weapons/controller';
@@ -78,6 +81,10 @@ export interface BattleCallbacks {
   zoneShrinking(): void;
   /** eliminato, ma la squadra è ancora in gioco: si segue un compagno */
   playerDown?(killer: string | null): void;
+  /** ogni eliminazione della partita (chi, da chi, con cosa): serve allo spettatore */
+  killed?(victim: number, attacker: number | null, weapon: string, head: boolean): void;
+  /** la partita ha un vincitore (per tutti, non solo per chi ha vinto) */
+  matchEnd?(): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -99,6 +106,9 @@ export class Battle implements ShootTargets {
   private readonly whizzed = new Set<number>();
   /** "scossa" da applicare alla visuale (colpi vicini, impatti) */
   onShake: ((amount: number) => void) | null = null;
+  /** granate che si vedono volare: copie locali, fatte volare con le stesse regole della partita */
+  private readonly nades = new Map<number, { g: Grenade; mesh: THREE.Group; blink: THREE.Mesh }>();
+  private readonly nadeGroup = new THREE.Group();
 
   constructor(
     scene: THREE.Scene,
@@ -111,6 +121,56 @@ export class Battle implements ShootTargets {
   ) {
     this.view = new BotView(scene);
     this.zone = new ZoneView(scene);
+    this.nadeGroup.name = 'Granate';
+    scene.add(this.nadeGroup);
+  }
+
+  /** Il giocatore lancia una granata (battle royale nel browser). */
+  throwGrenade(from: Vec3, vel: Vec3): boolean {
+    return this.match?.throwGrenade(PLAYER_ID, from, vel) ?? false;
+  }
+
+  /** Modello della granata: corpo verde oliva, leva e spoletta grigie, una lucina rossa che lampeggia. */
+  private makeNade(): { mesh: THREE.Group; blink: THREE.Mesh } {
+    const mesh = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshStandardMaterial({ color: 0x4b5434, roughness: 0.75 }));
+    body.scale.set(1, 1.3, 1);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.035, 8), new THREE.MeshStandardMaterial({ color: 0x6d6d66, metalness: 0.6, roughness: 0.4 }));
+    cap.position.y = 0.075;
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.08, 0.02), cap.material);
+    lever.position.set(0.045, 0.04, 0);
+    lever.rotation.z = -0.25;
+    // lucina rossa sempre visibile (anche al buio e dietro l'erba): si capisce subito dov'è
+    const blink = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, depthTest: false }));
+    blink.renderOrder = 12;
+    blink.position.y = 0.1;
+    mesh.add(body, cap, lever, blink);
+    return { mesh, blink };
+  }
+
+  /** Fa volare le granate che si vedono e lampeggia la lucina (più veloce quando sta per scoppiare). */
+  private stepNades(dt: number): void {
+    for (const [id, n] of this.nades) {
+      stepGrenade(n.g, dt, (o, d, t) => this.physics.raycast(o, d, t));
+      n.mesh.position.set(n.g.pos.x, n.g.pos.y, n.g.pos.z);
+      if (!n.g.rest) n.mesh.rotation.x += dt * 9;
+      else n.mesh.rotation.x = 0;
+      const rate = n.g.fuse < 1 ? 10 : 4;
+      n.blink.visible = Math.sin(n.g.fuse * rate * Math.PI) > 0;
+      // se l'esplosione non arriva (evento perso), la si toglie comunque
+      if (n.g.fuse < -1.5) this.removeNade(id);
+    }
+  }
+
+  private removeNade(id: number): void {
+    const n = this.nades.get(id);
+    if (!n) return;
+    this.nadeGroup.remove(n.mesh);
+    this.nades.delete(id);
+  }
+
+  private clearNades(): void {
+    for (const id of [...this.nades.keys()]) this.removeNade(id);
   }
 
   get active(): boolean {
@@ -322,6 +382,7 @@ export class Battle implements ShootTargets {
     this.view.clear();
     this.zone.update(0, null);
     this.tracers.clear();
+    this.clearNades();
   }
 
   get player() {
@@ -365,6 +426,7 @@ export class Battle implements ShootTargets {
   present(m: Arena, dt: number, listener: THREE.Vector3): void {
     const me = m.me;
     this.view.afterStep(m.soldiers);
+    this.stepNades(dt);
     if (m.zone.stage !== this.lastStage) {
       if (m.zone.stage === 'shrink') this.cb.zoneShrinking();
       this.lastStage = m.zone.stage;
@@ -425,6 +487,7 @@ export class Battle implements ShootTargets {
           const v = m.get(e.victim)!;
           const a = m.get(e.attacker);
           this.view.die(e.victim);
+          this.cb.killed?.(e.victim, a && a !== v ? a.id : null, e.weapon, !!e.head);
           const myTeam = m.get(me)?.team;
           // in missione contano solo i nemici: i nostri che cadono non sono righe di un elenco
           const quiet = v.team === myTeam && this.match?.rules === 'campaign';
@@ -444,7 +507,26 @@ export class Battle implements ShootTargets {
           }
           break;
         }
+        case 'grenade': {
+          // copia locale: vola da sola con le stesse regole; l'esplosione la decide la partita
+          if (this.nades.has(e.id)) break;
+          const n = this.makeNade();
+          n.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
+          this.nadeGroup.add(n.mesh);
+          this.nades.set(e.id, { g: { id: e.id, owner: e.owner, pos: { ...e.pos }, vel: { ...e.vel }, fuse: GRENADE.fuse, rest: false }, ...n });
+          break;
+        }
+        case 'blast': {
+          this.removeNade(e.id);
+          const at = new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z);
+          this.fx.blast(at, 1.1, 0x6d6152);
+          this.sfx.blast(e.pos, 0.85);
+          const d = at.distanceTo(listener);
+          if (d < 18) this.onShake?.(0.7 * (1 - d / 18));
+          break;
+        }
         case 'end': {
+          this.cb.matchEnd?.();
           const p = m.get(me)!;
           if (e.team === p.team && !this.ended) {
             this.ended = true;
@@ -534,16 +616,14 @@ export class Battle implements ShootTargets {
 
   /** Da chiamare dopo aver aggiornato posizioni e stati dei soldati (a ogni passo). */
   externalStep(m: Arena, dt: number, listener: THREE.Vector3): void {
-    this.view.afterStep(m.soldiers);
-    if (m.zone.stage !== this.lastStage) {
-      if (m.zone.stage === 'shrink') this.cb.zoneShrinking();
-      this.lastStage = m.zone.stage;
-    }
+    // present() fa già avanzare le posizioni (afterStep): chiamarlo due volte azzerava
+    // l'interpolazione e gli altri soldati si muovevano a scatti
     this.present(m, dt, listener);
   }
 
-  externalFrame(dt: number, alpha: number, soldiers: readonly Soldier[], zone: Circle | null): void {
-    this.view.frame(dt, alpha, soldiers);
+  /** Le posizioni dei soldati arrivano già calcolate per questo istante (vedi NetGame.interpolate). */
+  externalFrame(dt: number, soldiers: readonly Soldier[], zone: Circle | null): void {
+    this.view.frame(dt, 1, soldiers, true);
     this.zone.update(dt, zone);
   }
 
@@ -571,12 +651,22 @@ export class Battle implements ShootTargets {
     if (this.physics.segmentClear({ x: cam.x, y: cam.y, z: cam.z }, { x: p.x, y: p.y + 1.2, z: p.z })) this.view.reveal(best.s.id, 0.5);
   }
 
-  /** Nemici per la mira assistita: il punto che si vede di ognuno. */
-  assistTargets(): AssistTarget[] {
-    const m = this.match, mine = m?.get(PLAYER_ID);
-    if (!m || !mine) return [];
-    return m.soldiers.filter((s) => s.alive && !s.down && s.team !== mine.team).map((s) => {
-      const at = (h: number) => ({ x: s.move.pos.x, y: s.move.pos.y + h, z: s.move.pos.z });
+  /**
+   * Nemici per la mira assistita: il punto che si vede di ognuno.
+   * `alpha`: frazione del passo, per usare la posizione che si vede sullo schermo (non quella dell'ultimo passo).
+   */
+  assistTargets(alpha = 1): AssistTarget[] {
+    const m = this.match;
+    return m ? this.assistTargetsOf(m.soldiers, PLAYER_ID, alpha) : [];
+  }
+
+  /** Come sopra, ma con i soldati dati (in LAN arrivano dal server) e il nostro id. */
+  assistTargetsOf(soldiers: readonly Soldier[], me: number, alpha?: number): AssistTarget[] {
+    const mine = soldiers.find((s) => s.id === me);
+    if (!mine) return [];
+    return soldiers.filter((s) => s.alive && !s.down && s.team !== mine.team).map((s) => {
+      const p = (alpha !== undefined ? this.view.smoothPos(s.id, alpha) : null) ?? s.move.pos;
+      const at = (h: number) => ({ x: p.x, y: p.y + h, z: p.z });
       // dei mitraglieri spuntano solo testa e spalle; degli altri prima il petto, poi la testa
       const heights = s.weapons[0]?.def.id === EMPLACED_GUN ? [1.5] : s.move.crouching ? [0.7, 1] : [1.25, 1.65];
       return { id: s.id, points: heights.map(at), vel: s.move.vel };
@@ -594,16 +684,23 @@ export class Battle implements ShootTargets {
     return m.soldiers.find((s) => s.alive && s.id !== m.me && s.team === mine.team) ?? null;
   }
 
-  /** Mostra il nome sopra la testa dei compagni di squadra. */
+  /**
+   * Nomi sopra la testa in LAN: azzurri i compagni (anche dietro i muri),
+   * rossi gli avversari (solo quando si vedono).
+   */
   labelMates(m: Arena): void {
     const mine = m.get(m.me);
     if (!mine) return;
-    for (const s of m.soldiers) if (s.id !== m.me && s.team === mine.team) this.view.label(s.id, s.name);
+    for (const s of m.soldiers) {
+      if (s.id === m.me || !s.name) continue;
+      this.view.label(s.id, tr(s.name), s.team === mine.team ? 'mate' : 'enemy');
+    }
   }
 
   endExternal(): void {
     this.view.clear();
     this.zone.update(0, null);
     this.tracers.clear();
+    this.clearNades();
   }
 }

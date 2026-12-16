@@ -260,7 +260,7 @@ export class Menu {
         return [
           this.slider(tr('Sensibilità del mouse'), s.input, 'sensitivity', 0.0004, 0.006, 0.0001, 'controls', (v) => decimal((v * 1000).toFixed(1))),
           this.slider(tr('Sensibilità in mira'), s.input, 'aimSensitivityMul', 0.3, 1.5, 0.05, 'controls', (v) => (decimal(v.toFixed(2)) + '×')),
-          this.slider(tr('Mira assistita (non in LAN)'), s.input, 'aimAssist', 0, 1, 0.05, 'controls', (v) => (v === 0 ? tr('spenta') : pct(v))),
+          this.slider(tr('Mira assistita'), s.input, 'aimAssist', 0, 1, 0.05, 'controls', (v) => (v === 0 ? tr('spenta') : pct(v))),
           this.slider(tr('Campo visivo'), s.view, 'fov', 70, 110, 1, 'controls', (v) => `${v}°`),
           this.slider(tr('Movimento della visuale'), s.view, 'cameraMotion', 0, 1.5, 0.05, 'controls', (v) => (v === 0 ? tr('spento') : `${Math.round(v * 100)}%`)),
           this.toggle(tr('Inverti asse verticale'), s.input, 'invertY', 'controls'),

@@ -26,6 +26,9 @@ import {
   stepMovement,
   type MapDef,
   type MoveState,
+  type Soldier,
+  GRENADE,
+  throwVelocity,
   type Vec3,
 } from '@uf/shared';
 import { Supplies } from './supplyView';
@@ -183,7 +186,18 @@ async function main(): Promise<void> {
   const weapons = new WeaponController(camera, viewmodel, effects, sfx, weaponHud, targets, physics);
   loading(0.8, tr('Armi'));
   await weapons.init(map.supplies?villageLoadout():undefined);
-  const supplies=new Supplies(scene,hudRoot,map.supplies??[],weapons,physics,()=>sfx.uiClick());
+  const supplies = new Supplies(scene, hudRoot, map.supplies ?? [], weapons, physics, () => sfx.uiClick(),
+    // vita e granate di chi gioca: in LAN le dice il server, nel battle royale la partita locale
+    () => (mode === 'lan' ? { health: net.health, grenades: net.grenades }
+      : isLocal() && battle.player ? { health: battle.player.health, grenades: battle.player.grenades }
+      : { health: 100, grenades: GRENADE.max }),
+    // in LAN vita e granate le aggiorna il server (arrivano con l'istantanea); qui solo per la partita locale
+    (g) => {
+      const p = isLocal() ? battle.player : null;
+      if (!p) return;
+      if (g.heal) p.health = Math.min(100, p.health + g.heal);
+      if (g.grenades) p.grenades += g.grenades;
+    });
   gameHud.taken=supplies.taken;
   // La dotazione scelta in armeria resta separata dai ritrovamenti della singola partita.
   const starting=weapons.ids;
@@ -225,6 +239,8 @@ async function main(): Promise<void> {
   const isLocal = () => mode === 'br' || mode === 'storia';
   let kills = 0;
   let playTime = 0;
+  /** attesa prima della prossima granata (secondi) */
+  let nadeCool = 0;
   /** secondi dalla propria eliminazione (-1 = vivo) */
   let deadTime = -1;
   const battle = new Battle(scene, physics, map, settings.movement, effects, sfx, {
@@ -247,6 +263,13 @@ async function main(): Promise<void> {
         campaign.fallen();
         return;
       }
+      // LAN: chi è eliminato resta a guardare la partita; i risultati arrivano quando finisce
+      if (mode === 'lan' && !r.won) {
+        if (deadTime < 0) deadTime = 0;
+        pendingResult = r;
+        if (spectating === null) spectating = '';
+        return;
+      }
       if (!r.won) deadTime = 0;
       setTimeout(() => {
         if (mode === 'br' ? !battle.active : mode === 'lan' ? !net.inMatch : true) return;
@@ -265,9 +288,53 @@ async function main(): Promise<void> {
       }
       spectating = '';
     },
+    killed: (victim, attacker, weapon, head) => {
+      if (mode !== 'lan') return;
+      if (victim === net.me) {
+        // chi ci ha eliminato: scritto sotto «Sei stato eliminato», poi lo si segue
+        killerId = attacker;
+        const who = attacker !== null ? net.get(attacker) : undefined;
+        gameHud.setKiller(who ? tr(who.name) : null, weapon, head);
+      } else if (victim === watchId && attacker !== null && attacker !== net.me) {
+        // chi stavamo seguendo è caduto: si passa a chi l'ha eliminato
+        watchId = attacker;
+        specSnap = true;
+      }
+    },
+    matchEnd: () => {
+      // c'è un vincitore: chi guardava vede ancora un attimo la scena, poi i risultati
+      if (mode !== 'lan' || !pendingResult) return;
+      setTimeout(() => showPendingResult(), 2500);
+    },
   });
+  /** risultato di chi è stato eliminato in LAN, mostrato a fine partita */
+  let pendingResult: ResultData | null = null;
+  /** in LAN, da eliminati: chi ci ha eliminato e chi si sta seguendo (id dei soldati) */
+  let killerId: number | null = null;
+  let watchId: number | null = null;
+  /** posizione della telecamera da spettatore (ammorbidita) e se va spostata di colpo */
+  const specCam = new THREE.Vector3();
+  let specSnap = true;
+  const resetSpectator = () => {
+    pendingResult = null;
+    killerId = null;
+    watchId = null;
+    specSnap = true;
+    gameHud.setKiller(null);
+  };
+  const showPendingResult = () => {
+    const r = pendingResult;
+    if (!r || mode !== 'lan' || results.visible) return;
+    pendingResult = null;
+    spectating = null;
+    gameState = 'over';
+    input.allowLock = false;
+    document.exitPointerLock();
+    results.show(r);
+  };
   const leaveBattle = () => {
     spectating = null;
+    resetSpectator();
     campaign.stop();
     if (mode === 'storia') viewmodel.setSleeveColor(SLEEVES[settings.profile.faction]);
     battle.stop();
@@ -400,14 +467,18 @@ async function main(): Promise<void> {
   // --- multiplayer in rete locale
   let lastLobby: Parameters<LanLobby['update']> | null = null;
   const net = new NetGame(physics, {
-    lobby: (st, players, countdown, difficulty, teamMode) => {
-      lastLobby = [st, players, countdown, difficulty, teamMode, net.address];
+    lobby: (st, players, countdown, difficulty, teamMode, size, length) => {
+      lastLobby = [st, players, countdown, difficulty, teamMode, size, length, net.address];
       lanLobby.me = net.me;
       // il server è tornato in sala d'attesa: la partita è finita per tutti
       if (st === 'lobby' && net.inMatch && mode === 'lan') {
+        // eliminati che stavano guardando: se i risultati non sono ancora apparsi, è il momento
+        showPendingResult();
+        resetSpectator();
         net.leaveMatch();
         battle.endExternal();
         gameHud.setZone(null);
+        spectating = null;
         if (!results.visible) {
           gameState = 'menu';
           input.allowLock = false;
@@ -423,6 +494,7 @@ async function main(): Promise<void> {
         await battle.beginExternal(net.soldiers, net.me);
         battle.labelMates(net);
         spectating = null;
+        resetSpectator();
         state = createMoveState(spawn.pos);
         input.yaw = spawn.yaw;
         input.pitch = 0;
@@ -456,8 +528,31 @@ async function main(): Promise<void> {
       lanLobby.offline();
     },
   });
-  /** compagno seguito dalla visuale dopo essere stati eliminati (squadre) */
+  /** nome di chi si segue dopo essere stati eliminati ('' = ancora nessuno, null = non si guarda) */
   let spectating: string | null = null;
+  /** accanto al nome: «ti ha eliminato» o «compagno» */
+  let specNote = '';
+  /**
+   * Chi seguire da eliminati. Finché la propria squadra ha qualcuno in piedi si seguono solo
+   * i compagni; poi chiunque, cominciando da chi ci ha eliminato. Spazio passa al successivo.
+   */
+  const pickWatched = (): Soldier | null => {
+    const mine = net.get(net.me);
+    const others = net.soldiers.filter((s) => s.alive && s.id !== net.me);
+    const mates = others.filter((s) => !!mine && s.team === mine.team);
+    const pool = mates.length ? mates : others;
+    if (!pool.length) return null;
+    const cam = camera.position;
+    const nearest = () => pool.reduce((a, b) => (Math.hypot(b.move.pos.x - cam.x, b.move.pos.z - cam.z) < Math.hypot(a.move.pos.x - cam.x, a.move.pos.z - cam.z) ? b : a));
+    let t = pool.find((s) => s.id === watchId) ?? pool.find((s) => s.id === killerId) ?? nearest();
+    // la prima volta si scartano gli Spazio premuti mentre si giocava
+    const next = input.consumePressed('Space');
+    if (watchId !== null && next && pool.length > 1) t = pool[(pool.indexOf(t) + 1) % pool.length]!;
+    // cambio di persona: la telecamera salta, non attraversa la mappa
+    if (t.id !== watchId) specSnap = true;
+    watchId = t.id;
+    return t;
+  };
   const showLan = async () => {
     results.hide();
     menu.hide();
@@ -486,7 +581,7 @@ async function main(): Promise<void> {
     if (mode === 'lan' && !net.inMatch) net.setLoadout(ids);
   };
   const lanLobby = new LanLobby(document.body, {
-    start: (d, teamMode) => net.requestStart(d, teamMode),
+    start: (d, teamMode, size, length) => net.requestStart(d, teamMode, size, length),
     arsenal: () => void arsenal.open(),
     leave: () => {
       leaveBattle();
@@ -718,6 +813,29 @@ async function main(): Promise<void> {
     if (deadTime >= 0) deadTime += dt;
     if (playing) playTime += dt;
 
+    // Granata (tasto G): parte poco davanti agli occhi, nella direzione dello sguardo.
+    // Chi decide davvero è la partita (o il server in LAN): qui si controlla solo il minimo
+    // per non mandare richieste inutili.
+    nadeCool = Math.max(0, nadeCool - dt);
+    const throwPressed = input.consumePressed('KeyG');
+    const nadeMode = mode === 'br' || (mode === 'lan' && net.inMatch);
+    if (throwPressed && playing && nadeMode && !burdened && nadeCool <= 0) {
+      const c = Math.cos(input.pitch);
+      const eyeY = state.pos.y + eye;
+      const from = { x: state.pos.x - Math.sin(input.yaw) * c * 0.35, y: eyeY + Math.sin(input.pitch) * 0.35, z: state.pos.z - Math.cos(input.yaw) * c * 0.35 };
+      const v = throwVelocity(input.yaw, input.pitch, state.vel);
+      let thrown = false;
+      if (mode === 'br') thrown = battle.throwGrenade(from, v);
+      else if (net.grenades > 0) {
+        net.throwGrenade(from, v);
+        thrown = true;
+      }
+      if (thrown) {
+        nadeCool = GRENADE.cooldown;
+        sfx.charge();
+      } else sfx.dryFire();
+    }
+
     // --- Simulazione a passo fisso ---
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
@@ -763,6 +881,9 @@ async function main(): Promise<void> {
       accumulator -= FIXED_DT;
     }
     const alpha = accumulator / FIXED_DT;
+    // LAN: gli altri soldati nella posizione di questo istante (non dell'ultimo passo),
+    // per la grafica e per la mira assistita
+    if (mode === 'lan' && net.inMatch) net.interpolate();
 
     // --- Telecamera ---
     const k = 1 - Math.exp(-dt * 14);
@@ -782,16 +903,19 @@ async function main(): Promise<void> {
     }
     // sensibilità proporzionale allo zoom: mirando il bersaglio "scorre" sullo schermo alla stessa velocità
     input.sensScale = (Math.tan((fov * DEG) / 2) / Math.tan((v.fov * DEG) / 2)) * (weapons.ads > 0.01 ? settings.input.aimSensitivityMul : 1);
-    // mira assistita: contro i bot e al poligono, mai in rete
-    const assisted = mode !== 'lan' ? settings.input.aimAssist : 0;
+    // mira assistita: vale anche in LAN (la si regola da Impostazioni → Mira assistita)
+    const lanPlaying = mode === 'lan' && net.inMatch;
+    const assisted = mode !== 'lan' || lanPlaying ? settings.input.aimAssist : 0;
     weapons.steady = assisted;
     weapons.bend.yaw = weapons.bend.pitch = 0;
     if (playing && assisted > 0 && !burdened) {
       const r = weapons.recoil, mouse = input.peekLook();
+      // occhi in questo istante (la telecamera si sposta più sotto: sarebbe ancora quella di prima)
+      const assistEye = { x: prevPos.x + (curPos.x - prevPos.x) * alpha, y: prevPos.y + (curPos.y - prevPos.y) * alpha + eye, z: prevPos.z + (curPos.z - prevPos.z) * alpha };
       const help = assist.step({
-        eye: camera.position, yaw: input.yaw + r.yaw, pitch: input.pitch + r.pitch, mouseYaw: mouse.yaw, mousePitch: mouse.pitch,
-        ads: input.aiming, firing: input.firing, bulletSpeed: w.bulletSpeed, gravity: w.gravity,
-      }, mode === 'poligono' ? targets.assistTargets() : battle.assistTargets(), assisted, dt, (p) => battle.inSight(camera.position, p));
+        eye: assistEye, yaw: input.yaw + r.yaw, pitch: input.pitch + r.pitch, mouseYaw: mouse.yaw, mousePitch: mouse.pitch,
+        ads: input.aiming, firing: input.firing, bulletSpeed: w.bulletSpeed, gravity: w.gravity, vel: state.vel,
+      }, mode === 'poligono' ? targets.assistTargets() : lanPlaying ? battle.assistTargetsOf(net.soldiers, net.me) : battle.assistTargets(alpha), assisted, dt, (p) => battle.inSight(assistEye, p));
       input.nudge(help.yaw, help.pitch);
       input.sensScale *= help.slow;
       weapons.bend.yaw = help.bendYaw;
@@ -857,15 +981,26 @@ async function main(): Promise<void> {
       const shRoll = n(23, 4.2) * 0.035 * sh;
       const recoil = weapons.recoil;
       camera.rotation.set(input.pitch + recoil.pitch + feel.landY * 0.04 * cm + shPitch, input.yaw + recoil.yaw + shYaw, feel.roll * cm + shRoll);
-      // squadre: eliminati, si segue un compagno ancora in piedi (visuale alle sue spalle)
-      if (spectating !== null && mode === 'lan' && net.inMatch && deadTime > 1.5) {
-        const mate = battle.mateToFollow(net);
-        spectating = mate?.name ?? null;
-        if (mate) {
-          const p = mate.move.pos;
-          const back = new THREE.Vector3(Math.sin(mate.yaw), 0, Math.cos(mate.yaw)).multiplyScalar(3.4);
-          camera.position.set(p.x + back.x, p.y + 2.3, p.z + back.z);
-          camera.lookAt(p.x, p.y + 1.5, p.z);
+      // eliminati in LAN: dopo qualche secondo sul punto della caduta si segue un altro giocatore
+      // (visuale alle sue spalle) fino alla fine della partita
+      if (spectating !== null && mode === 'lan' && net.inMatch && deadTime > 2.5) {
+        const target = pickWatched();
+        spectating = target ? tr(target.name) : '';
+        specNote = !target ? '' : target.id === killerId ? tr('ti ha eliminato') : target.team === net.get(net.me)?.team ? tr('compagno') : '';
+        if (target) {
+          const p = target.move.pos;
+          const head = new THREE.Vector3(p.x, p.y + 1.6, p.z);
+          // un po' dietro e sopra la testa; se c'è un muro la telecamera si avvicina
+          const dir = new THREE.Vector3(Math.sin(target.yaw) * 3.4, 0.8, Math.cos(target.yaw) * 3.4);
+          const len = dir.length();
+          dir.divideScalar(len);
+          const hit = physics.raycast(head, dir, len);
+          const want = head.clone().addScaledVector(dir, hit ? Math.max(0.3, hit.t - 0.3) : len);
+          if (specSnap) specCam.copy(want);
+          else specCam.lerp(want, 1 - Math.exp(-dt * 9));
+          specSnap = false;
+          camera.position.copy(specCam);
+          camera.lookAt(head.x, head.y - 0.1, head.z);
         }
       }
     }
@@ -883,7 +1018,7 @@ async function main(): Promise<void> {
     targets.update(dt);
     battle.eye.copy(camera.position);
     if (mode === 'lan' && net.inMatch) {
-      battle.externalFrame(dt, alpha, net.soldiers, net.zone.current);
+      battle.externalFrame(dt, net.soldiers, net.zone.current);
       const z = net.zone;
       const out = Math.hypot(state.pos.x - z.current.x, state.pos.z - z.current.z) - z.current.r;
       gameHud.setZone({ current: z.current, next: z.next, stage: z.stage, timeLeft: z.timeLeft, outside: out });
@@ -925,8 +1060,9 @@ async function main(): Promise<void> {
     sfx.seaNear = map.terrain?.seaLevel !== undefined ? Math.max(0, Math.min(1, toSea)) : 0;
     sfx.updateAmbience(dt, gameState === 'playing' || gameState === 'over');
     gameHud.setVisible((gameState === 'playing' || gameState === 'over') && !arsenal.isOpen && !(mode === 'storia' && (campaign.inScene || gameState === 'over')));
+    gameHud.setGrenades(mode === 'br' && battle.player ? battle.player.grenades : mode === 'lan' && net.inMatch ? net.grenades : null);
     gameHud.setPrompt(gameState === 'playing' && !input.locked && !arsenal.isOpen && alive);
-    gameHud.update(dt, { spectating, mates: mode === 'storia' ? campaign.mates : mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: isLocal() ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : mode === 'storia' ? campaign.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: mode === 'storia' ? campaign.time : playTime, showFps: settings.graphics.showFps });
+    gameHud.update(dt, { spectating, specNote, specHint: mode === 'lan' && net.alive > 1, mates: mode === 'storia' ? campaign.mates : mode === 'lan' && net.inMatch ? net.soldiers.filter((s) => s.alive && s.id !== net.me && s.team === net.get(net.me)?.team).map((s) => ({ x: s.move.pos.x, z: s.move.pos.z, name: s.name })) : [], x: state.pos.x, z: state.pos.z, yaw: input.yaw, health: isLocal() ? Math.max(0, battle.player?.health ?? 0) : mode === 'lan' ? net.health : 100, shield: 0, kills: mode === 'lan' ? net.kills : mode === 'storia' ? campaign.kills : kills, alive: mode === 'br' ? battle.alive : mode === 'lan' ? net.alive : null, time: mode === 'storia' ? campaign.time : playTime, showFps: settings.graphics.showFps });
 
     requestAnimationFrame(frame);
   };

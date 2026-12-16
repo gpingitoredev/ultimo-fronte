@@ -140,10 +140,15 @@
   color: var(--c-faint);
 }
 
-.lan-mode {
+.lan-mode,
+.lan-size {
   flex-wrap: wrap;
   margin-bottom: 6px;
 }
+/* numeri: pulsanti tutti larghi uguali */
+.lan .lan-size button { min-width: 52px; font-variant-numeric: tabular-nums }
+/* la riga dei bot sparisce quando i posti sono già tutti di giocatori */
+.lan-players li[hidden] { display: none }
 .lan-note {
   margin: 0 0 14px;
   font-size: 12px;

@@ -145,6 +145,51 @@ describe('partita di soli bot', () => {
   }, 240000);
 });
 
+describe('partita affollata in LAN (24 soldati)', () => {
+  it('ognuno ha una partenza sua, e il server regge 60 passi al secondo', async () => {
+    const { Match, squadSpawns, randomLoadout } = await import('../src/br/match.js');
+    const { RapierMotor } = await import('../src/physics/world.js');
+    const { createMovementParams } = await import('../src/config/movement.js');
+    const { Rng } = await import('../src/maps/borgo/rng.js');
+    const { MATCH_SIZES, matchSize } = await import('../src/net/protocol.js');
+    const size = Math.max(...MATCH_SIZES);
+    expect(size).toBe(24);
+    // dalla rete arriva qualsiasi cosa: solo le misure previste passano
+    expect(matchSize(24)).toBe(24);
+    expect(matchSize(999)).toBe(12);
+    expect(matchSize('24')).toBe(12);
+    const map = buildNormandy();
+    const phys = new PhysicsWorld(map);
+    const probe = phys.navProbe(map.terrain!.seaLevel);
+    const nav = new NavGrid(map.terrain!.half, 2, probe);
+    const movement = createMovementParams();
+    const rng = new Rng(5);
+    // tutti contro tutti: 24 squadre da uno, come fa il server
+    const teams = Array.from({ length: size }, (_, i) => i);
+    const spawns = squadSpawns(nav, teams, rng, { x: 0, z: 0, r: 71 }, (a, b) => phys.segmentClear(a, b));
+    expect(spawns).toHaveLength(size);
+    // nessuno parte addosso a un altro
+    for (let i = 0; i < size; i++) {
+      for (let j = i + 1; j < size; j++) expect(Math.hypot(spawns[i]!.x - spawns[j]!.x, spawns[i]!.z - spawns[j]!.z)).toBeGreaterThan(6);
+    }
+    const match = new Match(
+      { raycast: (o, d, t) => phys.raycast(o, d, t), clear: probe.clear, nav, makeMotor: () => new RapierMotor(phys, movement), movement },
+      spawns.map((p, i) => ({ id: 1000 + i, name: `B${i}`, faction: 'us', bot: 'veterano' as const, loadout: randomLoadout(rng, 'veterano'), pos: p, yaw: 0, team: teams[i] })),
+      { x: 0, z: -4, r: 78 },
+      5,
+    );
+    // 60 secondi di partita: il passo medio deve stare ben sotto 1/60 s (16,7 ms)
+    const steps = 60 * 60;
+    const t0 = performance.now();
+    for (let i = 0; i < steps && match.winner === null; i++) {
+      match.step(1 / 60);
+      match.events.length = 0;
+    }
+    const perStep = (performance.now() - t0) / steps;
+    expect(perStep, `${perStep.toFixed(2)} ms per passo`).toBeLessThan(8);
+  }, 240000);
+});
+
 describe('partita a squadre', () => {
   it('niente fuoco amico, vince una squadra, la classifica è per squadra', async () => {
     const { Match, squadSpawns, randomLoadout } = await import('../src/br/match.js');

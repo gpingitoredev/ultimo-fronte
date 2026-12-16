@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ATELIER44, MISSIONS, WEAPONS } from '../src/index.ts';
+import { ATELIER44, GRENADE_NAME, MISSIONS, WEAPONS } from '../src/index.ts';
 
 const CLIENT = resolve(import.meta.dirname, '../../client/src');
 const en = JSON.parse(readFileSync(join(CLIENT, 'i18n/en.json'), 'utf8'));
@@ -16,6 +16,7 @@ function texts() {
     for (const m of code.matchAll(/\btr\('((?:[^'\\]|\\.)*)'/g)) out.add(m[1].replace(/\\'/g, "'"));
   }
   for (const w of [...WEAPONS, ...ATELIER44]) out.add(w.name);
+  out.add(GRENADE_NAME);
   for (const a of ATELIER44) out.add(a.finish);
   for (const s of ['primaria', 'secondaria', 'controlli', 'audio', 'grafica', 'comandi', 'basso', 'medio', 'alto', 'zona', 'Mitragliere', 'Mitragliatrice', 'Server pieno', 'Soldato', 'Partite', 'Vittorie', 'Uccisioni', 'Punti']) out.add(s);
   for (const m of MISSIONS) {

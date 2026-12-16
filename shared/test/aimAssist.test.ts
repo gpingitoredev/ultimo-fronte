@@ -45,6 +45,38 @@ describe('mira assistita', () => {
     expect(new AimAssist().step({ ...base, yaw: 1 * DEG }, [foe()], 1, 1 / 60, () => false).yaw).toBe(0);
   });
 
+  it('fluida anche se il nemico arriva dalla rete a scatti (30 al secondo, schermo a 144)', () => {
+    const a = new AimAssist();
+    const dt = 1 / 144;
+    let yaw = 0, prevTurn = 0, worstJerk = 0, err = 0;
+    for (let i = 0; i < 288; i++) {
+      const time = i * dt;
+      // la posizione si aggiorna solo quando arriva un pacchetto
+      const x = Math.floor(time * 30) / 30 * 5;
+      const turn = a.step({ ...base, yaw }, [foe(x, 5)], 1, dt, yes).yaw;
+      yaw += turn;
+      // dopo il primo mezzo secondo: quanto cambia la rotazione da un fotogramma all'altro
+      if (i > 72) {
+        worstJerk = Math.max(worstJerk, Math.abs(turn - prevTurn) / DEG);
+        err += Math.abs(Math.atan2(-time * 5, 30) - yaw) / DEG;
+      }
+      prevTurn = turn;
+    }
+    // un nemico a 5 m/s a 30 m gira di circa 0,07° per fotogramma: gli scatti devono restare molto sotto
+    expect(worstJerk).toBeLessThan(0.03);
+    expect(err / (288 - 73)).toBeLessThan(1);
+  });
+
+  it('il rallentamento del mouse arriva e se ne va con dolcezza', () => {
+    const a = new AimAssist();
+    const slows: number[] = [];
+    for (let i = 0; i < 30; i++) slows.push(a.step({ ...base, yaw: 0.2 * DEG }, [foe()], 1, 1 / 60, yes).slow);
+    for (let i = 0; i < 30; i++) slows.push(a.step({ ...base, yaw: 0.2 * DEG }, [], 1, 1 / 60, yes).slow);
+    for (let i = 1; i < slows.length; i++) expect(Math.abs(slows[i]! - slows[i - 1]!)).toBeLessThan(0.15);
+    expect(Math.min(...slows)).toBeLessThan(0.5);
+    expect(slows.at(-1)!).toBeGreaterThan(0.97);
+  });
+
   it('raddrizza i colpi quasi a segno, non quelli sbagliati', () => {
     const a = new AimAssist();
     expect(a.step({ ...base, yaw: 1 * DEG }, [foe()], 1, 1 / 60, yes).bendYaw).toBeCloseTo(-1 * DEG, 3);

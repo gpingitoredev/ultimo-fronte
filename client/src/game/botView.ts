@@ -5,6 +5,12 @@
  *
  * La simulazione va a 60 Hz; qui la posizione e la rotazione vengono interpolate tra gli
  * ultimi due passi, così il movimento resta fluido a qualsiasi frequenza dello schermo.
+ *
+ * Con tanti soldati (24 in LAN) il costo maggiore è disegnarli. Per questo:
+ *  - chi è fuori dall'inquadratura non si disegna (e nemmeno la sua ombra, se è lontana);
+ *  - da lontano non proietta ombra (non si vedrebbe comunque);
+ *  - da lontano l'animazione si aggiorna meno spesso (a 80 m nessuno nota la differenza);
+ *  - a morte finita lo scheletro non si aggiorna più.
  */
 import { asset } from '../asset';
 import * as THREE from 'three';
@@ -16,6 +22,12 @@ import { cloneSkinned } from './targets';
 
 /** velocità (m/s) a cui ciascuna animazione di passo va a velocità normale */
 const CLIP_SPEED: Record<string, number> = { run: 8.5, walk: 3.4, strafe_l: 4.2, strafe_r: 4.2, crouch_walk: 3 };
+/** oltre questa distanza (m) il soldato non proietta ombra */
+const SHADOW_DIST = 45;
+/** ogni quanto si aggiorna l'animazione, secondo la distanza (s): 0 = a ogni fotogramma */
+const animStep = (d: number) => (d < 25 ? 0 : d < 60 ? 1 / 30 : d < 120 ? 1 / 15 : 1 / 8);
+/** dopo quanto la morte è finita e lo scheletro può restare fermo (s) */
+const DEATH_DONE = 3;
 
 interface Visual {
   id: number;
@@ -40,6 +52,14 @@ interface Visual {
   /** barra della vita (nemici): visibile fino a questo istante (s) */
   barUntil: number;
   bar: { sprite: THREE.Sprite; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; shown: number; lag: number } | null;
+  /** parti del corpo (per accendere e spegnere l'ombra senza cercarle ogni volta) */
+  meshes: THREE.Mesh[];
+  shadow: boolean;
+  /** tempo accumulato dall'ultimo aggiornamento dell'animazione */
+  animAcc: number;
+  /** secondi da quando è morto */
+  deadFor: number;
+  label: THREE.Sprite | null;
 }
 
 function flashTexture(): THREE.Texture {
@@ -88,11 +108,23 @@ export class BotView {
     if (!this.models) return;
     const g = this.models[s.faction] ?? this.models.us!;
     const root = cloneSkinned(g.scene);
+    const meshes: THREE.Mesh[] = [];
     root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-        o.frustumCulled = false;
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      meshes.push(mesh);
+      const sk = o as THREE.SkinnedMesh;
+      if (sk.isSkinnedMesh) {
+        // La sfera che contiene il corpo, presa larga: copre anche le braccia in movimento
+        // e il corpo disteso a terra. Così Three.js può saltare chi è fuori dall'inquadratura
+        // (prima si disegnavano sempre tutti, anche alle spalle).
+        sk.geometry.computeBoundingSphere();
+        const sphere = sk.geometry.boundingSphere!.clone();
+        sphere.radius *= 1.8;
+        sk.boundingSphere = sphere;
+        sk.frustumCulled = true;
       }
     });
     this.group.add(root);
@@ -115,6 +147,7 @@ export class BotView {
     this.visuals.set(s.id, {
       id: s.id, root, mixer, actions, clip: 'idle', weapon: null, weaponId: '', loadingWeapon: '',
       prev: p.clone(), cur: p.clone(), prevYaw: s.yaw, curYaw: s.yaw, flash, flashTime: 0, dead: false, down: false, reloadTime: 0, bodyTime: 0, barUntil: 0, bar: null,
+      meshes, shadow: true, animAcc: 0, deadFor: 0, label: null,
     });
   }
 
@@ -212,53 +245,87 @@ export class BotView {
     bar.tex.needsUpdate = true;
   }
 
-  /** Nome sopra la testa (compagni di squadra): visibile anche attraverso i muri. */
-  label(id: number, text: string): void {
+  /**
+   * Nome sopra la testa.
+   *  - compagni (azzurro): si vedono anche attraverso i muri, per sapere sempre dove sono
+   *  - avversari (rosso): solo se sono a vista (i muri li coprono) e non troppo lontani,
+   *    altrimenti il nome diventerebbe un modo per scoprire chi si nasconde
+   */
+  label(id: number, text: string, kind: 'mate' | 'enemy' = 'mate'): void {
     const v = this.visuals.get(id);
-    if (!v || v.root.getObjectByName('label')) return;
+    if (!v || v.label) return;
+    const W = 512, H = 128;
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 64;
+    c.width = W;
+    c.height = H;
     const g = c.getContext('2d')!;
-    g.font = '600 30px -apple-system, "Segoe UI", Arial, sans-serif';
-    const w = Math.min(240, g.measureText(text).width + 34);
-    g.fillStyle = 'rgba(10, 14, 20, 0.72)';
-    g.fillRect((256 - w) / 2, 8, w, 42);
-    g.fillStyle = '#6fb4f0';
-    g.fillRect((256 - w) / 2, 8, 5, 42);
-    g.fillStyle = '#e8f2ff';
+    // carattere grande e spesso; se il nome è lungo si stringe per starci
+    let size = 60;
+    const font = () => `800 ${size}px "Segoe UI", -apple-system, Arial, sans-serif`;
+    g.font = font();
+    while (g.measureText(text).width > W - 90 && size > 30) {
+      size -= 2;
+      g.font = font();
+    }
+    const accent = kind === 'mate' ? '#6fb4f0' : '#f0503c';
+    const w = Math.min(W - 8, g.measureText(text).width + 64);
+    const x0 = (W - w) / 2, top = 10, boxH = 84;
+    // fondo scuro con bordo chiaro: si legge sia sul cielo sia sui muri
+    g.fillStyle = 'rgba(8, 12, 18, 0.82)';
+    g.fillRect(x0, top, w, boxH);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    g.lineWidth = 3;
+    g.strokeRect(x0 + 1.5, top + 1.5, w - 3, boxH - 3);
+    g.fillStyle = accent;
+    g.fillRect(x0, top, 10, boxH);
+    // testo con contorno nero
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, 128 + 2, 30);
+    g.lineJoin = 'round';
+    g.lineWidth = 8;
+    g.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+    g.strokeText(text, W / 2 + 5, top + boxH / 2 + 2);
+    g.fillStyle = '#ffffff';
+    g.fillText(text, W / 2 + 5, top + boxH / 2 + 2);
     // freccia verso il basso
-    g.fillStyle = '#6fb4f0';
+    g.fillStyle = accent;
     g.beginPath();
-    g.moveTo(120, 52);
-    g.lineTo(136, 52);
-    g.lineTo(128, 62);
+    g.moveTo(W / 2 - 16, top + boxH);
+    g.lineTo(W / 2 + 16, top + boxH);
+    g.lineTo(W / 2, H - 4);
     g.fill();
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }));
+    tex.anisotropy = 4;
+    const mate = kind === 'mate';
+    const mat = new THREE.SpriteMaterial({ map: tex, depthTest: !mate, depthWrite: false, transparent: true });
+    const sprite = new THREE.Sprite(mat);
     sprite.name = 'label';
     sprite.renderOrder = 10;
+    // la punta della freccia sta sopra la testa: l'etichetta cresce verso l'alto, non copre il soldato
+    sprite.center.set(0.5, 0);
     sprite.position.y = 2.15;
-    sprite.scale.set(1.1, 0.275, 1);
-    // dimensione costante sullo schermo (circa): si ingrandisce con la distanza
+    const BASE_W = 1.9, BASE_H = BASE_W * (H / W);
+    sprite.scale.set(BASE_W, BASE_H, 1);
+    // dimensione circa costante sullo schermo: si ingrandisce con la distanza
     sprite.onBeforeRender = (_r, _s, cam) => {
       const d = cam.position.distanceTo(sprite.getWorldPosition(new THREE.Vector3()));
-      // da vicino si rimpicciolisce: un nome grande coprirebbe la mira
-      const k = d < 12 ? Math.max(0.3, d / 12) : d / 12;
-      sprite.scale.set(1.1 * k, 0.275 * k, 1);
+      // da vicino si rimpicciolisce un po': un nome enorme coprirebbe la mira
+      const k = d < 10 ? Math.max(0.45, d / 10) : d / 10;
+      sprite.scale.set(BASE_W * k, BASE_H * k, 1);
+      // sopra la barra della vita (che è a 2,05 m e cresce anche lei con la distanza)
+      sprite.position.y = 2.12 + 0.08 * k;
+      // avversari: il nome svanisce tra 70 e 90 metri
+      if (!mate) mat.opacity = Math.max(0, Math.min(1, (90 - d) / 20));
     };
     v.root.add(sprite);
+    v.label = sprite;
   }
 
   /** Nomi sopra la testa: nelle scene non servono. */
   showLabels(on: boolean): void {
     for (const v of this.visuals.values()) {
-      const l = v.root.getObjectByName('label');
-      if (l) l.visible = on && !v.dead;
+      if (v.label) v.label.visible = on && !v.dead;
     }
   }
 
@@ -281,22 +348,37 @@ export class BotView {
     const v = this.visuals.get(id);
     if (!v || v.dead) return;
     v.dead = true;
-    const lbl = v.root.getObjectByName('label');
-    if (lbl) lbl.visible = false;
+    if (v.label) v.label.visible = false;
     if (v.bar) v.bar.sprite.visible = false;
     v.barUntil = 0;
     this.play(v, 'death', 0.12);
   }
 
-  /** Aggiorna posizioni interpolate e animazioni. */
-  frame(dt: number, alpha: number, soldiers: readonly Soldier[]): void {
+  /**
+   * Aggiorna posizioni e animazioni.
+   * `live`: le posizioni dei soldati sono già quelle di questo istante (LAN, interpolate a ogni
+   * fotogramma): si usano così come sono, invece di interpolare tra gli ultimi due passi.
+   */
+  frame(dt: number, alpha: number, soldiers: readonly Soldier[], live = false): void {
     for (const s of soldiers) {
       const v = this.visuals.get(s.id);
       if (!v) continue;
-      v.root.position.lerpVectors(v.prev, v.cur, alpha);
+      if (live) {
+        v.root.position.set(s.move.pos.x, s.move.pos.y, s.move.pos.z);
+        v.prev.copy(v.root.position);
+        v.cur.copy(v.root.position);
+        v.prevYaw = v.curYaw = s.yaw;
+      } else v.root.position.lerpVectors(v.prev, v.cur, alpha);
       const p = v.root.position, high = this.eye.y - p.y;
+      const dist = Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z);
       v.root.visible = high < -0.2 || high > 2.1 || Math.hypot(p.x - this.eye.x, p.z - this.eye.z) > 0.6;
-      const yaw = v.prevYaw + angDiff(v.curYaw, v.prevYaw) * alpha;
+      // ombra solo da vicino (e mai per chi è a terra da un pezzo)
+      const shadow = dist < SHADOW_DIST && v.deadFor < DEATH_DONE;
+      if (shadow !== v.shadow) {
+        v.shadow = shadow;
+        for (const m of v.meshes) m.castShadow = shadow;
+      }
+      const yaw = live ? s.yaw : v.prevYaw + angDiff(v.curYaw, v.prevYaw) * alpha;
       // il modello guarda verso +Z; nella convenzione di gioco yaw 0 = -Z
       v.root.rotation.y = yaw + Math.PI;
       v.flashTime -= dt;
@@ -318,7 +400,14 @@ export class BotView {
         }
       }
       if (!v.dead && !v.down) this.pickClip(v, s);
-      v.mixer.update(dt);
+      if (v.dead) v.deadFor += dt;
+      // morte finita: la posa resta quella, inutile ricalcolarla
+      if (v.deadFor > DEATH_DONE) continue;
+      v.animAcc += dt;
+      if (v.animAcc >= animStep(dist)) {
+        v.mixer.update(v.animAcc);
+        v.animAcc = 0;
+      }
     }
   }
 
@@ -353,6 +442,13 @@ export class BotView {
     next.play();
     if (prev && prev !== next) next.crossFadeFrom(prev, fade, false);
     v.clip = clip;
+  }
+
+  /** Dove si vede il soldato in questo istante (tra gli ultimi due passi). */
+  smoothPos(id: number, alpha: number): { x: number; y: number; z: number } | null {
+    const v = this.visuals.get(id);
+    if (!v) return null;
+    return { x: v.prev.x + (v.cur.x - v.prev.x) * alpha, y: v.prev.y + (v.cur.y - v.prev.y) * alpha, z: v.prev.z + (v.cur.z - v.prev.z) * alpha };
   }
 
   /** Posizione del soldato (per i suoni). */

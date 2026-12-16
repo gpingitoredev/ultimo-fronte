@@ -73,7 +73,8 @@ export class GameHud {
             <i></i><div></div>
           </div>
         </div>
-        <div class="g-down" role="status">${skull}${tr('Sei stato eliminato')}</div>
+        <div class="g-nades" hidden aria-label="${tr('Granate')}"><kbd>G</kbd><svg viewBox="0 0 16 20" width="13" height="16" aria-hidden="true"><path fill="currentColor" d="M6 0h5v3H6zM4 4h8l1 2a6 6 0 1 1-10 0z"/></svg><b>0</b><span>${tr('Granate')}</span></div>
+        <div class="g-down" role="status">${skull}<div>${tr('Sei stato eliminato')}<small class="g-down-by"></small></div></div>
         <div class="g-zone"><b></b><span></span></div>
         <div class="g-hurt"></div>
         <div class="g-spec"></div>
@@ -199,6 +200,38 @@ export class GameHud {
     while (this.feed.children.length > 5) this.feed.lastElementChild?.remove();
   }
 
+  /**
+   * Chi ci ha eliminato, sotto la scritta «Sei stato eliminato» (null = nessuno: zona o caduta).
+   * Il nome arriva dalla rete: lo si mette come testo, mai come HTML.
+   */
+  setKiller(name: string | null, weapon = '', head = false): void {
+    const by = this.el.querySelector('.g-down-by') as HTMLElement;
+    by.replaceChildren();
+    if (!name) return;
+    const b = document.createElement('b');
+    b.textContent = name;
+    const [before, after = ''] = tr('da {nome}').split('{nome}');
+    by.append(before ?? '', b, after);
+    const extra = [weapon && weapon !== 'zona' ? tr(weapon) : '', head ? tr('alla testa') : ''].filter(Boolean).join(' · ');
+    if (extra) by.append(` · ${extra}`);
+  }
+
+  /** Quante granate restano (null = modalità senza granate: il riquadro sparisce). */
+  setGrenades(n: number | null): void {
+    const box = this.el.querySelector('.g-nades') as HTMLElement;
+    box.hidden = n === null;
+    if (n === null) return;
+    const b = box.querySelector('b')!;
+    if (b.textContent !== String(n)) {
+      b.textContent = String(n);
+      // piccolo "salto" quando il numero cambia, per accorgersene
+      box.classList.remove('bump');
+      void box.offsetWidth;
+      box.classList.add('bump');
+    }
+    box.classList.toggle('empty', n === 0);
+  }
+
   /** Svuota il registro delle uccisioni (cambio di modalità). */
   clearFeed(): void {
     this.feed.innerHTML = '';
@@ -224,7 +257,7 @@ export class GameHud {
     this.arcs.push({ el, angle, life: 1.2 });
   }
 
-  update(dt: number, s: { spectating?: string | null; mates?: { x: number; z: number; name: string }[]; x: number; z: number; yaw: number; health: number; shield: number; kills: number; alive: number | null; time: number; showFps: boolean }): void {
+  update(dt: number, s: { spectating?: string | null; specNote?: string; specHint?: boolean; mates?: { x: number; z: number; name: string }[]; x: number; z: number; yaw: number; health: number; shield: number; kills: number; alive: number | null; time: number; showFps: boolean }): void {
     // vita e scudo
     const hp = Math.min(100, Math.max(0, Math.ceil(s.health)));
     if (this.vitals.dataset.hp !== String(hp)) {
@@ -335,7 +368,15 @@ export class GameHud {
     }
     // chi si sta seguendo dopo essere stati eliminati
     this.spec.style.display = s.spectating ? '' : 'none';
-    if (s.spectating) this.spec.innerHTML = tr('Segui {nome}', { nome: `<b>${s.spectating.replace(/[<>&]/g, '')}</b>` });
+    // mentre si segue qualcuno la scritta grande dell'eliminazione lascia il posto a questa
+    this.el.classList.toggle('watching', !!s.spectating);
+    const label = s.spectating ? `${s.spectating}|${s.specNote ?? ''}|${s.specHint ? 1 : 0}` : '';
+    if (s.spectating && this.spec.dataset.label !== label) {
+      this.spec.dataset.label = label;
+      const note = s.specNote ? ` <em>${s.specNote}</em>` : '';
+      const hint = s.specHint ? `<small>${tr('Spazio: segui un altro giocatore')}</small>` : '';
+      this.spec.innerHTML = tr('Segui {nome}', { nome: `<b>${s.spectating.replace(/[<>&]/g, '')}</b>` }) + note + hint;
+    }
     // freccia del giocatore
     g.save();
     g.translate(W / 2, W / 2);

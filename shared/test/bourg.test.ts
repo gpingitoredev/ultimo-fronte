@@ -79,7 +79,7 @@ describe('Borgo normanno', () => {
     const list = map.supplies!;
     expect(list.length).toBeGreaterThan(25);
     for (const [id, p] of list.entries()) {
-      if (!['store', 'ammo'].includes(p.item)) expect(getWeapon(p.item)).toBeDefined();
+      if (!['store', 'ammo', 'medkit', 'grenades'].includes(p.item)) expect(getWeapon(p.item)).toBeDefined();
       let n = 0;
       for (let i = 0; i < 16; i++) {
         const x = p.pos.x + 1.5 * Math.cos((Math.PI * i) / 8),

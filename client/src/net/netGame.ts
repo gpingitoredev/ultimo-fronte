@@ -16,6 +16,8 @@ import {
   F_GROUNDED,
   F_SLIDE,
   FIXED_DT,
+  GRENADE,
+  v3,
   createMoveState,
   createWeaponState,
   fireBullet,
@@ -30,6 +32,7 @@ import {
   type HitZone,
   type LobbyPlayer,
   type MatchEvent,
+  type MatchLength,
   type MovementParams,
   type MoveInput,
   type MoveState,
@@ -52,7 +55,7 @@ import { tr } from '../i18n';
 const INTERP_DELAY = 0.1;
 
 export interface NetCallbacks {
-  lobby(state: RoomState, players: LobbyPlayer[], countdown: number, difficulty: Difficulty, mode: TeamMode): void;
+  lobby(state: RoomState, players: LobbyPlayer[], countdown: number, difficulty: Difficulty, mode: TeamMode, size: number, length: MatchLength): void;
   start(spawn: { pos: Vec3; yaw: number }, loadout: string[]): void;
   /** un mio colpo è andato a segno (deciso dal server) */
   myHit(zone: HitZone | 'zona', damage: number, killed: boolean, point: Vec3): void;
@@ -82,6 +85,8 @@ export class NetGame implements ShootTargets, Arena {
   alive = 0;
   health = 100;
   kills = 0;
+  /** granate in tasca (le conta il server) */
+  grenades = 0;
   // --- previsione
   private seq = 0;
   private pending: { seq: number; move: MoveInput }[] = [];
@@ -143,8 +148,16 @@ export class NetGame implements ShootTargets, Arena {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
-  requestStart(difficulty: Difficulty, mode: TeamMode): void {
-    this.send({ t: 'start', difficulty, mode });
+  requestStart(difficulty: Difficulty, mode: TeamMode, size: number, length: MatchLength): void {
+    this.send({ t: 'start', difficulty, mode, size, length });
+  }
+
+  /** Lancia una granata: la decide il server (che la toglie dalla tasca e la fa esplodere). */
+  throwGrenade(from: Vec3, vel: Vec3): void {
+    if (!this.inMatch || this.grenades <= 0) return;
+    this.send({ t: 'nade', o: v3(from), v: v3(vel) });
+    // si toglie subito anche qui, così la scritta in basso non aspetta il server
+    this.grenades--;
   }
 
   setLoadout(loadout: string[]): void {
@@ -172,7 +185,7 @@ export class NetGame implements ShootTargets, Arena {
         }
         break;
       case 'lobby':
-        this.cb.lobby(m.state, m.players, m.countdown, m.difficulty, m.mode);
+        this.cb.lobby(m.state, m.players, m.countdown, m.difficulty, m.mode, m.size, m.length);
         break;
       case 'start':
         this.beginMatch(m.roster, m.loadout);
@@ -203,6 +216,7 @@ export class NetGame implements ShootTargets, Arena {
     this.clockOffset = null;
     this.health = 100;
     this.kills = 0;
+    this.grenades = GRENADE.start;
     for (const r of roster) {
       const s: Soldier = {
         id: r.id,
@@ -230,6 +244,8 @@ export class NetGame implements ShootTargets, Arena {
         heard: [],
         firedAt: -1,
         lastSeq: -1,
+        grenades: 0,
+        nextThrow: 0,
       };
       this.soldiers.push(s);
       this.byId.set(s.id, s);
@@ -267,6 +283,7 @@ export class NetGame implements ShootTargets, Arena {
       this.serverMove = m.me.move;
       this.health = m.me.health;
       this.kills = m.me.kills;
+      this.grenades = m.me.grenades ?? this.grenades;
     }
     const z = m.zone;
     this.zone.current = { x: z.c[0], z: z.c[1], r: z.c[2] };
@@ -338,7 +355,11 @@ export class NetGame implements ShootTargets, Arena {
     }
   }
 
-  private interpolate(): void {
+  /**
+   * Posizioni degli altri soldati in questo istante. Si chiama a ogni passo e anche a ogni
+   * fotogramma, così il movimento è fluido anche con schermi a 120/144 Hz.
+   */
+  interpolate(): void {
     if (this.clockOffset === null || this.snaps.length === 0) return;
     const t = performance.now() / 1000 + this.clockOffset - INTERP_DELAY;
     let a = this.snaps[0]!, b = this.snaps[this.snaps.length - 1]!;
@@ -350,13 +371,16 @@ export class NetGame implements ShootTargets, Arena {
       }
     }
     const k = b.time > a.time ? Math.max(0, Math.min(1, (t - a.time) / (b.time - a.time))) : 1;
+    // istantanea in ritardo (rete o PC impegnato): invece di fermarli di colpo si lasciano
+    // proseguire con la loro velocità, per al massimo un decimo di secondo
+    const ahead = k >= 1 ? Math.max(0, Math.min(0.1, t - b.time)) : 0;
     for (const s of this.soldiers) {
       if (s.id === this.me) continue;
       const sa = a.sol.get(s.id), sb = b.sol.get(s.id);
       if (!sb) continue;
       const src = sa ?? sb;
       const l = (i: number) => src[i] as number + ((sb[i] as number) - (src[i] as number)) * k;
-      s.move.pos = { x: l(1), y: l(2), z: l(3) };
+      s.move.pos = { x: l(1) + sb[4] * ahead, y: l(2) + (sb[9] & F_GROUNDED ? 0 : sb[5] * ahead), z: l(3) + sb[6] * ahead };
       s.move.vel = { x: sb[4], y: sb[5], z: sb[6] };
       let dy = sb[7] - src[7];
       if (dy > Math.PI) dy -= Math.PI * 2;
@@ -427,6 +451,12 @@ export class NetGame implements ShootTargets, Arena {
           this.events.push({ type: 'end', winner: e.w, team: e.tm });
           break;
         }
+        case 'nade':
+          this.events.push({ type: 'grenade', id: e.i, owner: e.s, pos: vec(e.p), vel: vec(e.v) });
+          break;
+        case 'blast':
+          this.events.push({ type: 'blast', id: e.i, owner: e.s, pos: vec(e.p) });
+          break;
       }
     }
   }

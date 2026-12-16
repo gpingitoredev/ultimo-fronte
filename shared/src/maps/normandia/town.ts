@@ -267,28 +267,32 @@ export function townSupplies(t: TerrainDef, defs: BuildingDef[]): NonNullable<Ma
   add(-2.18, 51.92, 'uf_ecume', 0.16);
   add(-2.44, 43.7, 'ammo', 0.14);
   add(-39.8, 51.9, 'revolver_5');
-  add(36.8, 52.4, 'ammo');
-  add(-49.3, 45, 'store', 0.2);
+  // casse mediche ('medkit') e di granate ('grenades') sparse in tutta la mappa:
+  // in paese, sulla scogliera e vicino alla spiaggia
+  add(36.8, 52.4, 'medkit');
+  add(-49.3, 45, 'grenades', 0.2);
   add(47.7, 44, 'uf_verger');
   add(-2.26, 23, 'store', -0.16);
-  add(2.63, 8, 'ammo', -0.08);
+  add(2.63, 8, 'grenades', -0.08);
   add(-1.9, 9.78, 'submachinegun_2', 0.11);
   add(6.6, -14.5, 'store');
   add(-8.8, -17.6, 'ammo');
   add(0, -29, 'uf_galet');
-  add(-23, -57, 'ammo');
-  add(-54, 5.9, 'store');
+  add(-23, -57, 'medkit');
+  add(-54, 5.9, 'medkit');
   add(54.6, 6.6, 'uf_vire');
-  add(15, -45.5, 'ammo');
+  add(15, -45.5, 'grenades');
   add(1.35, -65.4, 'uf_vigie');
-  add(63, -8.7, 'store');
+  add(63, -8.7, 'medkit');
   add(-61, -9.6, 'uf_ronce');
   const indoor = ['uf_aigle', 'uf_orage', 'assaultrifle_4', 'uf_bocage', 'uf_orne', 'shotgun_3'];
-  let art = 0;
+  // nelle case, dove prima c'era solo la scorta grande: a turno scorta, cassa medica, granate
+  const kits = ['store', 'medkit', 'grenades'];
+  let art = 0, kit = 0;
   for (const [i, b] of defs.entries()) {
     if (b.damage === 3 || (i % 3 !== 0 && i !== 31 && i !== 32)) continue;
     const p = toWorld(b, 1.17, b.d * 3 - 2.55);
-    const item = i % 5 === 0 ? 'ammo' : i % 5 === 2 ? 'store' : indoor[art++ % indoor.length]!;
+    const item = i % 5 === 0 ? 'ammo' : i % 5 === 2 ? kits[kit++ % kits.length]! : indoor[art++ % indoor.length]!;
     add(p.x, p.z, item, b.rot, b.base);
   }
   return goods;

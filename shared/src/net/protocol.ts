@@ -14,7 +14,25 @@ import type { Difficulty } from '../br/bot.js';
 export const NET_PORT = 8080;
 /** istantanee al secondo mandate dal server */
 export const SNAPSHOT_HZ = 30;
+/** giocatori veri collegati al massimo */
 export const MAX_PLAYERS = 12;
+/**
+ * Quanti soldati in partita, giocatori più bot: si sceglie nella sala d'attesa.
+ * I bot riempiono i posti che i giocatori lasciano liberi.
+ */
+export const MATCH_SIZES = [8, 12, 18, 24] as const;
+export const DEFAULT_MATCH_SIZE = 12;
+/** Un numero arrivato dalla rete diventa una delle misure ammesse (altrimenti quella normale). */
+export const matchSize = (n: unknown): number => (MATCH_SIZES as readonly unknown[]).includes(n) ? (n as number) : DEFAULT_MATCH_SIZE;
+
+/**
+ * Durata della partita: allunga ogni fase della zona (attesa e restringimento).
+ * Normale ≈ 3 minuti e mezzo, lunga ≈ 5 e mezzo, molto lunga ≈ 8.
+ */
+export type MatchLength = 'normale' | 'lunga' | 'lunghissima';
+export const MATCH_PACE: Record<MatchLength, number> = { normale: 1, lunga: 1.6, lunghissima: 2.4 };
+export const DEFAULT_MATCH_LENGTH: MatchLength = 'lunga';
+export const matchLength = (v: unknown): MatchLength => (typeof v === 'string' && v in MATCH_PACE ? (v as MatchLength) : DEFAULT_MATCH_LENGTH);
 
 /** Un comando del giocatore (nomi corti: ne partono 60 al secondo). */
 export interface NetCmd {
@@ -51,8 +69,10 @@ export const SQUAD_SIZE: Record<TeamMode, number> = { solo: 1, squad2: 2, squad3
 
 export type ClientMsg =
   | { t: 'hello'; name: string; faction: string; loadout: string[] }
-  | { t: 'start'; difficulty: Difficulty; mode: TeamMode }
+  | { t: 'start'; difficulty: Difficulty; mode: TeamMode; size: number; length: MatchLength }
   | { t: 'collect'; id:number }
+  /** granata lanciata: punto di partenza e velocità (il server controlla che siano plausibili) */
+  | { t: 'nade'; o: [number, number, number]; v: [number, number, number] }
   | { t: 'cmd'; list: NetCmd[] }
   | { t: 'loadout'; loadout: string[] }
   /** "ho colpito": il colpo lo vede chi spara, il server controlla che sia possibile e lo applica */
@@ -84,6 +104,8 @@ export interface NetMe {
   ammo: number;
   reserve: number;
   kills: number;
+  /** granate in tasca */
+  grenades: number;
 }
 
 export type NetEvent =
@@ -92,7 +114,9 @@ export type NetEvent =
   | { e: 'hit'; v: number; a: number; dmg: number; z: HitZone | 'zona'; p: [number, number, number]; k: boolean; f: [number, number, number] }
   | { e: 'kill'; v: number; a: number; w: string; h: boolean; pl: number }
   | { e: 'reload'; s: number }
-  | { e: 'end'; w: number; tm: number };
+  | { e: 'end'; w: number; tm: number }
+  | { e: 'nade'; i: number; s: number; p: [number, number, number]; v: [number, number, number] }
+  | { e: 'blast'; i: number; s: number; p: [number, number, number] };
 
 export interface RosterEntry {
   id: number;
@@ -104,7 +128,7 @@ export interface RosterEntry {
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; address: string }
-  | { t: 'lobby'; state: RoomState; players: LobbyPlayer[]; countdown: number; difficulty: Difficulty; mode: TeamMode }
+  | { t: 'lobby'; state: RoomState; players: LobbyPlayer[]; countdown: number; difficulty: Difficulty; mode: TeamMode; size: number; length: MatchLength }
   | { t: 'start'; seed: number; roster: RosterEntry[]; spawn: { pos: [number, number, number]; yaw: number }; loadout: string[] }
   | { t: 'snap'; time: number; ack: number; me: NetMe | null; sol: NetSoldier[]; zone: NetZone; alive: number }
   | { t: 'ev'; list: NetEvent[] }

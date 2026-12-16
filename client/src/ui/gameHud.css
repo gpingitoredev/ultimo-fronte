@@ -159,6 +159,12 @@
   text-transform:uppercase;
 }
 .g-down .field-skull { width:28px; height:28px; margin-bottom:3px }
+/* seconda riga: chi ci ha eliminato e con cosa */
+.g-down-by { display:block; margin-top:4px; font:600 15px/1.2 var(--font-ui); letter-spacing:.06em; color:#ffd9d2 }
+.g-down-by:empty { display:none }
+.g-down-by b { color:#fff }
+/* seguendo un altro giocatore la scritta grande sparisce */
+.ghud.down.watching .g-down { display:none }
 @media (min-width:1800px) and (min-height:920px) { .g-vitals { transform:scale(1.16) } }
 @media (max-width:1000px), (max-height:680px) {
   .g-vitals { transform:scale(.86) }
@@ -286,6 +292,17 @@
 .g-spec b {
   color: var(--c-shield);
 }
+.g-spec em {
+  font-style: normal;
+  color: var(--c-danger);
+}
+.g-spec small {
+  display: block;
+  margin-top: 3px;
+  font: 500 11px var(--font-ui);
+  color: var(--c-faint);
+  text-align: center;
+}
 
 .g-prompt {
   display: block;
@@ -319,3 +336,21 @@
 }
 .supply-action .kbd {background:var(--action);color:var(--ink);border-color:#edb76b;text-shadow:none}
 .supply-action [hidden]{display:none}
+
+/* Granate: piccolo riquadro sopra la salute, con il tasto da premere */
+.g-nades {
+  position:absolute; left:var(--hud-x); bottom:calc(var(--hud-y) + 92px);
+  display:flex; align-items:center; gap:8px; padding:5px 12px 5px 9px;
+  color:#ffb07a; background:linear-gradient(105deg,#3a2414e8,#1a1410d8 85%);
+  border-left:3px solid #ff7a32; box-shadow:var(--field-edge);
+  font:700 20px/1 var(--font-num); font-variant-numeric:tabular-nums;
+}
+.g-nades[hidden] { display:none }
+.g-nades kbd {
+  font:800 11px/1 var(--font-ui); padding:3px 5px; border:1px solid #ffb07a88; border-radius:3px; color:#ffd9bf;
+}
+.g-nades span { font:800 10px/1 var(--font-ui); letter-spacing:.14em; text-transform:uppercase; color:#ffd9bf }
+.g-nades.empty { opacity:.45 }
+.g-nades.bump { animation:uf-nade .35s ease-out }
+@keyframes uf-nade { from { transform:scale(1.18) } }
+@media (max-width:760px) { .g-nades { bottom:calc(var(--hud-y) + 80px) } }

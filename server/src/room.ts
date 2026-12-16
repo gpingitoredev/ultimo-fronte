@@ -6,7 +6,7 @@
  * In partita il server è autoritativo: applica i comandi dei giocatori nell'ordine in cui
  * arrivano (uno per passo da 1/60 s), fa avanzare bot, proiettili e zona, e manda a tutti
  * gli eventi (spari, colpi, eliminazioni) e 30 istantanee al secondo.
- * I posti liberi (fino a 12) vengono riempiti con bot.
+ * I posti liberi vengono riempiti con bot (in tutto 8, 12, 18 o 24 soldati, si sceglie nella sala).
  */
 import type { WebSocket } from 'ws';
 import {
@@ -17,6 +17,12 @@ import {
   F_SLIDE,
   FIXED_DT,
   MAX_PLAYERS,
+  DEFAULT_MATCH_SIZE,
+  DEFAULT_MATCH_LENGTH,
+  MATCH_PACE,
+  matchSize,
+  matchLength,
+  type MatchLength,
   Match,
   NavGrid,
   RapierMotor,
@@ -56,10 +62,11 @@ interface Client {
 }
 
 const FACTIONS = ['us', 'de', 'ru'];
+// cognomi comuni di ogni paese: bastano per 24 soldati senza doppioni
 const BOT_NAMES: Record<string, string[]> = {
-  us: ['Miller', 'Carter', 'Walsh', 'Hayes', 'Brooks', 'Doyle', 'Turner', 'Price'],
-  de: ['Bauer', 'Keller', 'Wolf', 'Brandt', 'Vogel', 'Lang', 'Krause', 'Hahn'],
-  ru: ['Ivanov', 'Petrov', 'Sokolov', 'Volkov', 'Orlov', 'Morozov', 'Lebedev', 'Kozlov'],
+  us: ['Miller', 'Carter', 'Walsh', 'Hayes', 'Brooks', 'Doyle', 'Turner', 'Price', 'Collins', 'Murphy', 'Reed', 'Foster', 'Bennett', 'Sullivan', 'Parker', 'Grant'],
+  de: ['Bauer', 'Keller', 'Wolf', 'Brandt', 'Vogel', 'Lang', 'Krause', 'Hahn', 'Fischer', 'Weber', 'Becker', 'Schulz', 'Richter', 'Neumann', 'Braun', 'Zimmer'],
+  ru: ['Ivanov', 'Petrov', 'Sokolov', 'Volkov', 'Orlov', 'Morozov', 'Lebedev', 'Kozlov', 'Popov', 'Smirnov', 'Novikov', 'Fedorov', 'Pavlov', 'Egorov', 'Belov', 'Zaitsev'],
 };
 const COUNTDOWN = 5;
 const RESULTS_TIME = 10;
@@ -77,6 +84,10 @@ export class Room {
   private countdown = 0;
   private difficulty: Difficulty = 'veterano';
   private mode: TeamMode = 'solo';
+  /** soldati in partita, giocatori più bot */
+  private size = DEFAULT_MATCH_SIZE;
+  /** durata della partita (quanto dura ogni fase della zona) */
+  private length: MatchLength = DEFAULT_MATCH_LENGTH;
   private match: Match | null = null;
   private nav: NavGrid | null = null;
   private resultsLeft = 0;
@@ -140,6 +151,8 @@ export class Room {
         if (this.state !== 'lobby') return;
         this.difficulty = m.difficulty === 'recluta' || m.difficulty === 'eroe' ? m.difficulty : 'veterano';
         this.mode = m.mode in SQUAD_SIZE ? m.mode : 'solo';
+        this.size = matchSize(m.size);
+        this.length = matchLength(m.length);
         this.state = 'countdown';
         this.countdown = COUNTDOWN;
         this.ensureLoop();
@@ -150,7 +163,7 @@ export class Room {
         const s=this.match.get(c.id);
         if(!s?.alive||s.move.vault)return;
         const grant=claimSupply(this.map.supplies??[],this.taken,m.id,s.move.pos,s.move.crouching?.95:1.62,
-          (a,b)=>this.physics.segmentClear(a,b),s.weapons,s.active);
+          (a,b)=>this.physics.segmentClear(a,b),s.weapons,s.active,{health:s.health,grenades:s.grenades});
         if(!grant)return;
         if(grant.equip) {
           const def=getWeapon(grant.equip);
@@ -158,8 +171,19 @@ export class Room {
           s.weapons[s.active]=createWeaponState(def);
         }
         s.weapons.forEach((w,i)=>w.reserve=grant.reserves[i]!);
+        // cassa medica e cassa di granate: le decide il server, il client le vede nell'istantanea
+        if(grant.heal) s.health=Math.min(100,s.health+grant.heal);
+        if(grant.grenades) s.grenades+=grant.grenades;
         for(const peer of this.clients.values()) if(peer.inMatch)
           this.send(peer,{t:'collected',id:m.id,who:c.id,grant:peer===c?grant:undefined});
+        break;
+      }
+      case 'nade': {
+        // granata: la partita controlla che partenza e velocità siano plausibili
+        if (this.state !== 'playing' || !c.inMatch || !this.match || !Array.isArray(m.o) || !Array.isArray(m.v)) return;
+        const o = { x: Number(m.o[0]), y: Number(m.o[1]), z: Number(m.o[2]) };
+        const v = { x: Number(m.v[0]), y: Number(m.v[1]), z: Number(m.v[2]) };
+        this.match.throwGrenade(c.id, o, v);
         break;
       }
       case 'hit':
@@ -187,17 +211,21 @@ export class Room {
     const humans = [...this.clients.values()];
     // squadre: gli umani per primi (stanno insieme), poi i bot; il posto i va nella squadra i / dimensione
     const size = SQUAD_SIZE[this.mode];
-    const teams = Array.from({ length: MAX_PLAYERS }, (_, i) => Math.floor(i / size));
+    // posti in partita: quelli scelti nella sala, ma mai meno dei giocatori collegati
+    const total = Math.max(this.size, humans.length);
+    const teams = Array.from({ length: total }, (_, i) => Math.floor(i / size));
     const spawns = squadSpawns(this.nav, teams, rng, { x: 0, z: 0, r: half - 4 }, (a, b) => this.physics.segmentClear(a, b));
     const used = new Set(humans.map((h) => h.name));
     const inits: SoldierInit[] = spawns.map((pos, i) => {
       const yaw = rng.next() * Math.PI * 2;
       const h = humans[i];
       if (h) return { id: h.id, name: h.name, faction: h.faction, bot: null, remote: true, loadout: this.map.supplies ? villageLoadout(h.loadout) : h.loadout, pos, yaw, team: teams[i] };
-      const faction = rng.pick(FACTIONS);
-      let name: string;
-      do name = rng.pick(BOT_NAMES[faction]!);
-      while (used.has(name));
+      // un nome libero di una nazione a caso (se quella li ha finiti, se ne prova un'altra)
+      const free = (f: string) => BOT_NAMES[f]!.filter((n) => !used.has(n));
+      let faction = rng.pick(FACTIONS);
+      if (!free(faction).length) faction = FACTIONS.find((f) => free(f).length) ?? faction;
+      const left = free(faction);
+      const name = left.length ? rng.pick(left) : `Soldato ${i + 1}`;
       used.add(name);
       return { id: 1000 + i, name, faction, bot: this.difficulty, loadout: this.map.supplies ? villageLoadout([],rng) : randomLoadout(rng, this.difficulty), pos, yaw, team: teams[i] };
     });
@@ -214,6 +242,8 @@ export class Room {
       { x: 0, z: -4, r: half * 1.04 },
       seed,
       (x, z) => (this.map.terrain ? this.map.terrain.height(x, z) > (sea ?? -99) + 0.5 : true) && this.nav!.nearestWalkable(x, z, 3) >= 0,
+      'br',
+      MATCH_PACE[this.length],
     );
     this.taken.clear();
     this.match.hitsByClaim = true;
@@ -346,7 +376,7 @@ export class Room {
         t: 'snap',
         time: r3(m.time),
         ack: s?.lastSeq ?? -1,
-        me: s ? { move: s.move, health: Math.max(0, s.health), active: s.active, ammo: w?.ammo ?? 0, reserve: w?.reserve ?? 0, kills: s.kills } : null,
+        me: s ? { move: s.move, health: Math.max(0, s.health), active: s.active, ammo: w?.ammo ?? 0, reserve: w?.reserve ?? 0, kills: s.kills, grenades: s.grenades } : null,
         sol,
         zone,
         alive,
@@ -361,7 +391,7 @@ export class Room {
   }
 
   private broadcastLobby(): void {
-    this.broadcast({ t: 'lobby', state: this.state, players: this.lobbyPlayers(), countdown: Math.max(0, Math.ceil(this.countdown)), difficulty: this.difficulty, mode: this.mode });
+    this.broadcast({ t: 'lobby', state: this.state, players: this.lobbyPlayers(), countdown: Math.max(0, Math.ceil(this.countdown)), difficulty: this.difficulty, mode: this.mode, size: this.size, length: this.length });
   }
 
   private send(c: Client, m: ServerMsg): void {
@@ -388,6 +418,10 @@ function toNet(e: MatchEvent): NetEvent | null {
       return { e: 'reload', s: e.soldier };
     case 'end':
       return { e: 'end', w: e.winner, tm: e.team };
+    case 'grenade':
+      return { e: 'nade', i: e.id, s: e.owner, p: v3(e.pos), v: v3(e.vel) };
+    case 'blast':
+      return { e: 'blast', i: e.id, s: e.owner, p: v3(e.pos) };
     case 'down':
     case 'revive':
       return null; // solo nella campagna, che non passa dalla rete

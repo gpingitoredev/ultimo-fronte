@@ -17,9 +17,10 @@ import { fireBullet, stepBullet, type Bullet, type BulletTarget, type WorldHit }
 import type { HitZone } from '../weapons/hitbox.js';
 import { createWeaponState, damageAt, tickWeapon, type WeaponState } from '../weapons/weaponState.js';
 import { zoneMultiplier } from '../weapons/hitbox.js';
+import { GRENADE, GRENADE_NAME, blastDamage, stepGrenade, type Grenade } from '../weapons/grenade.js';
 import { BotBrain, SKILLS, type Brain, type Difficulty, type Guard } from './bot.js';
 import type { NavGrid } from './navgrid.js';
-import { Zone, type Circle } from './zone.js';
+import { ZONE_PHASES, Zone, type Circle } from './zone.js';
 
 export interface MatchWorld {
   raycast(o: Vec3, d: Vec3, maxT: number): WorldHit | null;
@@ -89,6 +90,10 @@ export interface Soldier {
   firedAt: number;
   /** ultimo comando applicato (giocatori in rete) */
   lastSeq: number;
+  /** granate in tasca */
+  grenades: number;
+  /** quando potrà lanciare la prossima (secondi di partita) */
+  nextThrow: number;
 }
 
 /** Comandi di un soldato per un passo: quelli di un bot o quelli che arrivano dalla rete. */
@@ -113,7 +118,11 @@ export type MatchEvent =
   | { type: 'reload'; soldier: number; def: WeaponDef }
   | { type: 'down'; soldier: number }
   | { type: 'revive'; soldier: number }
-  | { type: 'end'; winner: number; team: number };
+  | { type: 'end'; winner: number; team: number }
+  /** granata lanciata (posizione e velocità di partenza: chi guarda la fa volare da sé) */
+  | { type: 'grenade'; id: number; owner: number; pos: Vec3; vel: Vec3 }
+  /** granata esplosa */
+  | { type: 'blast'; id: number; owner: number; pos: Vec3 };
 
 const ZONE_ATTACKER = -1;
 
@@ -131,6 +140,9 @@ export class Match {
   readonly soldiers: Soldier[] = [];
   readonly zone: Zone;
   readonly bullets: Bullet[] = [];
+  /** granate in volo o a terra, in attesa di esplodere */
+  readonly grenades: Grenade[] = [];
+  private nextGrenade = 1;
   /** eventi del passo (il client li legge e li svuota) */
   readonly events: MatchEvent[] = [];
   time = 0;
@@ -153,9 +165,12 @@ export class Match {
     private readonly seed: number,
     zoneValid?: (x: number, z: number) => boolean,
     readonly rules: MatchRules = 'br',
+    /** durata della partita: 1 = normale, 1,6 = ogni fase della zona dura il 60% in più */
+    zonePace = 1,
   ) {
     this.rng = new Rng(seed);
-    this.zone = new Zone(zoneStart, seed ^ 0x5bd1e995, undefined, zoneValid);
+    const phases = ZONE_PHASES.map((p) => ({ ...p, wait: p.wait * zonePace, shrink: p.shrink * zonePace }));
+    this.zone = new Zone(zoneStart, seed ^ 0x5bd1e995, phases, zoneValid);
     for (const it of inits) this.addSoldier(it);
   }
 
@@ -190,6 +205,8 @@ export class Match {
       heard: [],
       firedAt: -1,
       lastSeq: -1,
+      grenades: GRENADE.start,
+      nextThrow: 0,
     };
     this.soldiers.push(s);
     return s;
@@ -315,6 +332,7 @@ export class Match {
       this.stepBot(s, dt);
     }
     this.stepBullets(dt);
+    this.stepGrenades(dt);
 
     // zona e cadute nel vuoto
     for (const s of this.soldiers) {
@@ -482,6 +500,61 @@ export class Match {
     return true;
   }
 
+  /**
+   * Lancia una granata. `from` e `vel` arrivano da chi lancia (il browser del giocatore):
+   * si accettano solo se plausibili, cioè partenza vicina agli occhi del soldato e velocità
+   * non più forte di un lancio vero. Ritorna false se non si può lanciare.
+   */
+  throwGrenade(id: number, from: Vec3, vel: Vec3): boolean {
+    const s = this.get(id);
+    if (!s || !s.alive || s.down || this.winner !== null || s.grenades <= 0 || this.time < s.nextThrow) return false;
+    const nums = [from.x, from.y, from.z, vel.x, vel.y, vel.z];
+    if (!nums.every(Number.isFinite)) return false;
+    const eye = this.eye(s);
+    if (Math.hypot(from.x - eye.x, from.y - eye.y, from.z - eye.z) > 3) return false;
+    const speed = Math.hypot(vel.x, vel.y, vel.z);
+    if (speed > GRENADE.speed + GRENADE.lift + 12) return false;
+    // la partenza deve essere a vista dagli occhi (niente granate lanciate oltre un muro)
+    if (!this.lineOfSight(eye, from)) return false;
+    s.grenades--;
+    s.nextThrow = this.time + GRENADE.cooldown;
+    const g: Grenade = { id: this.nextGrenade++, owner: id, pos: { ...from }, vel: { ...vel }, fuse: GRENADE.fuse, rest: false };
+    this.grenades.push(g);
+    this.events.push({ type: 'grenade', id: g.id, owner: id, pos: { ...from }, vel: { ...vel } });
+    return true;
+  }
+
+  private stepGrenades(dt: number): void {
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i]!;
+      stepGrenade(g, dt, (o, d, t) => this.world.raycast(o, d, t));
+      if (g.fuse > 0) continue;
+      this.grenades.splice(i, 1);
+      this.explode(g);
+    }
+  }
+
+  /** Esplosione: danno a chi è vicino e non è riparato da un muro; i bot la sentono. */
+  private explode(g: Grenade): void {
+    const at = { x: g.pos.x, y: g.pos.y + 0.25, z: g.pos.z };
+    this.events.push({ type: 'blast', id: g.id, owner: g.owner, pos: { ...g.pos } });
+    for (const s of this.soldiers) {
+      if (!s.alive) continue;
+      const p = s.move.pos;
+      const d = Math.hypot(p.x - at.x, p.z - at.z);
+      if (s.bot && d < 60) s.heard.push({ ...at });
+      // il corpo è alto: si misura la distanza dal punto del corpo più vicino
+      const body = { x: p.x, y: Math.max(p.y + 0.3, Math.min(p.y + 1.5, at.y)), z: p.z };
+      const dist = Math.hypot(body.x - at.x, body.y - at.y, body.z - at.z);
+      const dmg = blastDamage(dist);
+      if (dmg <= 0) continue;
+      // riparato se né il petto né la testa si vedono dal punto dell'esplosione
+      const seen = [0.4, 1.1, 1.6].some((h) => this.lineOfSight(at, { x: p.x, y: p.y + h, z: p.z }));
+      if (!seen) continue;
+      this.damage(s.id, dmg, g.owner, 'torso', { x: p.x, y: p.y + 1.1, z: p.z }, GRENADE_NAME);
+    }
+  }
+
   lineOfSight(a: Vec3, b: Vec3): boolean {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const len = Math.hypot(dx, dy, dz);
@@ -538,7 +611,8 @@ export function spreadSpawns(nav: NavGrid, n: number, rng: Rng, circle: Circle, 
  */
 export function squadSpawns(nav: NavGrid, teams: number[], rng: Rng, circle: Circle, visible?: (a: Vec3, b: Vec3) => boolean): Vec3[] {
   const ids = [...new Set(teams)];
-  const bases = spreadSpawns(nav, ids.length, rng, circle, ids.length <= 6 ? 45 : 32, visible);
+  // più squadre ci sono, meno spazio c'è tra una partenza e l'altra
+  const bases = spreadSpawns(nav, ids.length, rng, circle, ids.length <= 6 ? 45 : ids.length <= 12 ? 32 : 24, visible);
   const count = new Map<number, number>();
   return teams.map((t) => {
     const base = bases[ids.indexOf(t)]!;
