@@ -29,6 +29,8 @@ import {
   type Soldier,
   GRENADE,
   throwVelocity,
+  lockTurn,
+  pickLock,
   type Vec3,
 } from '@uf/shared';
 import { Supplies } from './supplyView';
@@ -55,6 +57,7 @@ import { PostFX } from './render/post';
 import { buildMapMeshes, createRenderer, createScene } from './render/scene';
 import { Arsenal } from './ui/arsenal';
 import { GameHud } from './ui/gameHud';
+import { HackerView } from './ui/hackerView';
 import { Lobby, type Faction } from './ui/lobby';
 import { Menu } from './ui/menu';
 import { createTuningPanel, loadSettings, saveSettings } from './ui/tuning';
@@ -175,6 +178,13 @@ async function main(): Promise<void> {
   const input = new Input(canvas, settings.input);
   const hudRoot = document.getElementById('hud')!;
   const gameHud = new GameHud(hudRoot, map);
+  // Modalità nascosta: F8 tre volte di fila (entro un secondo e mezzo) la accende o la spegne.
+  // Resta accesa anche dopo F5 su questo browser.
+  const hacker = new HackerView(document.body);
+  hacker.setOn(localStorage.getItem('uf-ombra') === '1');
+  const f8Taps: number[] = [];
+  /** bersaglio agganciato (modalità nascosta) */
+  let lockedId: number | null = null;
   const gui = createTuningPanel(settings, () => motor.applyParams(), applyGraphics);
   const music = new Music(settings.audio);
   const sfx = new Sfx(settings.audio);
@@ -798,6 +808,17 @@ async function main(): Promise<void> {
         input.lock();
       }
     }
+    if (input.consumePressed('F8')) {
+      const t = performance.now();
+      f8Taps.push(t);
+      while (f8Taps.length && t - f8Taps[0]! > 1500) f8Taps.shift();
+      if (f8Taps.length >= 3) {
+        f8Taps.length = 0;
+        hacker.setOn(!hacker.on);
+        localStorage.setItem('uf-ombra', hacker.on ? '1' : '0');
+        lockedId = null;
+      }
+    }
     if (input.consumePressed('KeyK') && mode === 'poligono' && gameState==='playing' && !arsenal.isOpen) respawn();
     weapons.handleKeys(input);
     if (input.consumePressed('KeyF') && mode === 'storia' && gameState === 'playing') campaign.command();
@@ -908,19 +929,50 @@ async function main(): Promise<void> {
     const assisted = mode !== 'lan' || lanPlaying ? settings.input.aimAssist : 0;
     weapons.steady = assisted;
     weapons.bend.yaw = weapons.bend.pitch = 0;
-    if (playing && assisted > 0 && !burdened) {
+    // l'aggancio della modalità nascosta funziona anche con la mira assistita spenta
+    if (playing && !burdened && (assisted > 0 || hacker.on)) {
       const r = weapons.recoil, mouse = input.peekLook();
       // occhi in questo istante (la telecamera si sposta più sotto: sarebbe ancora quella di prima)
       const assistEye = { x: prevPos.x + (curPos.x - prevPos.x) * alpha, y: prevPos.y + (curPos.y - prevPos.y) * alpha + eye, z: prevPos.z + (curPos.z - prevPos.z) * alpha };
-      const help = assist.step({
+      // modalità nascosta, tasto destro: aggancio dell'avversario più vicino al mirino (solo se si vede)
+      const enemies = hacker.on && input.aiming && (mode === 'br' || lanPlaying)
+        ? lanPlaying ? battle.enemiesOf(net.soldiers, net.me) : battle.match ? battle.enemiesOf(battle.match.soldiers, 1, alpha) : []
+        : [];
+      const lock = enemies.length
+        ? pickLock(
+            { eye: assistEye, yaw: input.yaw + r.yaw, pitch: input.pitch + r.pitch, bulletSpeed: w.bulletSpeed, gravity: w.gravity, maxAngle: 40 * DEG, maxDist: 220 },
+            enemies.map((e) => ({
+              id: e.id,
+              // testa, poi petto (più bassi se accovacciato)
+              points: e.crouching ? [{ x: e.pos.x, y: e.pos.y + 1.05, z: e.pos.z }, { x: e.pos.x, y: e.pos.y + 0.75, z: e.pos.z }] : [{ x: e.pos.x, y: e.pos.y + 1.6, z: e.pos.z }, { x: e.pos.x, y: e.pos.y + 1.25, z: e.pos.z }],
+              vel: e.vel,
+            })),
+            (p) => battle.inSight(assistEye, p),
+            lockedId,
+          )
+        : null;
+      lockedId = lock?.id ?? null;
+      if (lock) {
+        const t = lockTurn(lock, input.yaw + r.yaw, input.pitch + r.pitch, 28, dt);
+        input.nudge(t.yaw, t.pitch);
+        // il mouse quasi non conta finché si è agganciati: non si "lotta" con la mira
+        input.sensScale *= 0.3;
+        // i colpi partono già dritti sul bersaglio, anche mentre la visuale sta ancora arrivando
+        weapons.bend.yaw = t.missYaw - t.yaw;
+        weapons.bend.pitch = t.missPitch - t.pitch;
+        weapons.steady = 1;
+      }
+      const help = lock || assisted <= 0 ? null : assist.step({
         eye: assistEye, yaw: input.yaw + r.yaw, pitch: input.pitch + r.pitch, mouseYaw: mouse.yaw, mousePitch: mouse.pitch,
         ads: input.aiming, firing: input.firing, bulletSpeed: w.bulletSpeed, gravity: w.gravity, vel: state.vel,
       }, mode === 'poligono' ? targets.assistTargets() : lanPlaying ? battle.assistTargetsOf(net.soldiers, net.me) : battle.assistTargets(alpha), assisted, dt, (p) => battle.inSight(assistEye, p));
-      input.nudge(help.yaw, help.pitch);
-      input.sensScale *= help.slow;
-      weapons.bend.yaw = help.bendYaw;
-      weapons.bend.pitch = help.bendPitch;
-    }
+      if (help) {
+        input.nudge(help.yaw, help.pitch);
+        input.sensScale *= help.slow;
+        weapons.bend.yaw = help.bendYaw;
+        weapons.bend.pitch = help.bendPitch;
+      }
+    } else lockedId = null;
     if (gameState === 'menu') {
       // menu: lenta ripresa aerea della mappa, il soldato della lobby in primo piano
       menuAngle += dt * 0.035;
@@ -1017,6 +1069,15 @@ async function main(): Promise<void> {
     surf?.update(dt);
     targets.update(dt);
     battle.eye.copy(camera.position);
+    // modalità nascosta: rettangoli sugli avversari (anche dietro i muri)
+    if (hacker.on && (gameState === 'playing' || gameState === 'over') && (mode === 'br' || (mode === 'lan' && net.inMatch))) {
+      const list = mode === 'lan' ? battle.enemiesOf(net.soldiers, net.me) : battle.match ? battle.enemiesOf(battle.match.soldiers, 1, alpha) : [];
+      const eyeNow = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+      hacker.draw(camera, list.map((e) => ({
+        ...e,
+        visible: battle.inSight(eyeNow, { x: e.pos.x, y: e.pos.y + (e.crouching ? 1 : 1.5), z: e.pos.z }) || battle.inSight(eyeNow, { x: e.pos.x, y: e.pos.y + 0.6, z: e.pos.z }),
+      })), lockedId);
+    } else hacker.clear();
     if (mode === 'lan' && net.inMatch) {
       battle.externalFrame(dt, net.soldiers, net.zone.current);
       const z = net.zone;

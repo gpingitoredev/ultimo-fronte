@@ -673,6 +673,25 @@ export class Battle implements ShootTargets {
     });
   }
 
+  /**
+   * Avversari vivi, nella posizione in cui si vedono (modalità nascosta: rettangoli e aggancio).
+   * `alpha`: come in assistTargets; in LAN le posizioni sono già di questo istante.
+   */
+  enemiesOf(soldiers: readonly Soldier[], me: number, alpha?: number): { id: number; name: string; pos: Vec3; vel: Vec3; crouching: boolean; health: number }[] {
+    const mine = soldiers.find((s) => s.id === me);
+    if (!mine) return [];
+    return soldiers
+      .filter((s) => s.alive && !s.down && s.id !== me && s.team !== mine.team)
+      .map((s) => ({
+        id: s.id,
+        name: tr(s.name),
+        pos: (alpha !== undefined ? this.view.smoothPos(s.id, alpha) : null) ?? { ...s.move.pos },
+        vel: s.move.vel,
+        crouching: s.move.crouching,
+        health: s.health,
+      }));
+  }
+
   inSight(a: Vec3, b: Vec3): boolean {
     return this.physics.segmentClear(a, b);
   }

@@ -441,5 +441,6 @@
  "Lunga": "Long",
  "Lunghissima": "Very long",
  "Durata": "Length",
- "La zona si chiude del tutto in circa {n} minuti.": "The zone closes completely in about {n} minutes."
+ "La zona si chiude del tutto in circa {n} minuti.": "The zone closes completely in about {n} minutes.",
+ "{n} m": "{n} m"
 }
