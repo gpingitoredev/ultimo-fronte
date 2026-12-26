@@ -259,6 +259,8 @@ export class NetGame implements ShootTargets, Arena {
         grenades: 0,
         nextThrow: 0,
         bottomless: false,
+        guarded: false,
+        speed: 1,
       };
       this.soldiers.push(s);
       this.byId.set(s.id, s);

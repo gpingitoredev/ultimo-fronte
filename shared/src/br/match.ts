@@ -53,9 +53,13 @@ export interface SoldierInit {
   /** moltiplicatore del danno subito e inflitto (compagni di squadra) */
   armor?: number;
   punch?: number;
+  /** moltiplicatore della velocità */
+  speed?: number;
 }
 
 export interface Soldier {
+  /** arena: portato da un soffio, fino all'atterraggio non corregge la traiettoria */
+  riding?: boolean;
   id: number;
   name: string;
   faction: string;
@@ -96,6 +100,10 @@ export interface Soldier {
   nextThrow: number;
   /** caricatore che non finisce mai (modalità nascosta): niente ricarica */
   bottomless: boolean;
+  /** arena: appena rinato, i colpi non fanno danno */
+  guarded: boolean;
+  /** arena: più o meno svelto degli altri */
+  speed: number;
 }
 
 /** Comandi di un soldato per un passo: quelli di un bot o quelli che arrivano dalla rete. */
@@ -131,8 +139,9 @@ const ZONE_ATTACKER = -1;
 /**
  * 'br': zona che si stringe, vince l'ultima squadra in piedi.
  * 'campaign': niente zona né vincitore (decide la regia della missione) e chi gioca recupera la vita.
+ * 'arena': niente zona né vincitore, tutti recuperano la vita e si rinasce (arena/arena.ts).
  */
-export type MatchRules = 'br' | 'campaign';
+export type MatchRules = 'br' | 'campaign' | 'arena';
 
 /** Recupero della vita nella campagna: secondi senza colpi, poi punti al secondo. */
 const REGEN_DELAY = 4.5;
@@ -210,6 +219,8 @@ export class Match {
       grenades: GRENADE.start,
       nextThrow: 0,
       bottomless: false,
+      guarded: false,
+      speed: it.speed ?? 1,
     };
     this.soldiers.push(s);
     return s;
@@ -252,6 +263,7 @@ export class Match {
   damage(victimId: number, amount: number, attackerId: number, zone: HitZone | 'zona', point: Vec3, weapon = ''): { killed: boolean } | null {
     const v = this.get(victimId);
     if (!v || !v.alive || v.down || this.winner !== null) return null;
+    if (v.guarded && attackerId !== victimId && zone !== 'zona') return null;
     const a = this.get(attackerId);
     amount *= v.armor * (a?.punch ?? 1);
     // niente fuoco amico
@@ -281,6 +293,28 @@ export class Match {
     s.health = health;
     s.lastHit = null;
     this.events.push({ type: 'revive', soldier: id });
+  }
+
+  /** Arena: torna in gioco chi è caduto, con vita e munizioni piene. */
+  respawn(id: number, pos: Vec3, yaw: number): void {
+    const s = this.get(id);
+    if (!s || s.alive) return;
+    s.move = createMoveState(pos);
+    s.yaw = yaw;
+    s.pitch = 0;
+    s.weapons = s.weapons.map((w) => createWeaponState(w.def));
+    s.active = s.ads = 0;
+    s.health = 100;
+    s.alive = true;
+    s.lastHit = null;
+    s.riding = false;
+    s.heard = [];
+    s.grenades = GRENADE.start;
+    if (s.bot) {
+      s.motor = this.world.makeMotor();
+      s.bot.yaw = yaw;
+      if (s.bot instanceof BotBrain) s.bot.wake();
+    }
   }
 
   /** Un ferito che nessuno ha raggiunto in tempo. */
@@ -315,6 +349,11 @@ export class Match {
     }
   }
 
+  /** sotto questa quota si è caduti dalla mappa */
+  abyss = -30;
+  /** luoghi in cui i bot non devono mettere piede (bordo dell'isola, lava) */
+  unsafe: ((x: number, y: number, z: number) => boolean) | null = null;
+
   step(dt: number): void {
     if (this.winner !== null) {
       this.stepBullets(dt);
@@ -340,7 +379,7 @@ export class Match {
     // zona e cadute nel vuoto
     for (const s of this.soldiers) {
       if (!s.alive) continue;
-      if (s.move.pos.y < -30) {
+      if (s.move.pos.y < this.abyss) {
         this.damage(s.id, 999, ZONE_ATTACKER, 'zona', s.move.pos);
         continue;
       }
@@ -352,9 +391,33 @@ export class Match {
   /** Campagna: dopo qualche secondo al riparo chi gioca torna in forze. */
   private recover(dt: number): void {
     for (const s of this.soldiers) {
-      if ((s.bot && !s.sturdy) || !s.alive || s.down || s.health >= 100) continue;
+      if ((s.bot && !s.sturdy && this.rules !== 'arena') || !s.alive || s.down || s.health >= 100) continue;
       if (!s.lastHit || this.time - s.lastHit.at > REGEN_DELAY) s.health = Math.min(100, s.health + REGEN_RATE * dt);
     }
+  }
+
+  /**
+   * Un bot non cammina dentro un pericolo: se il prossimo passo ci finisce, prova a scartare di lato
+   * (60 e 110 gradi, dai due lati), altrimenti si ferma. Il percorso resta quello di prima.
+   */
+  private keepSafe(s: Soldier, move: SoldierCommand['move']): void {
+    if (s.riding) {
+      if (s.move.grounded && s.move.vel.y <= 0) s.riding = false;
+      else move.forward = move.right = 0;
+    }
+    const p = s.move.pos;
+    // se nel pericolo c'è già, deve poterne uscire
+    if (!this.unsafe || (move.forward === 0 && move.right === 0) || this.unsafe(p.x, p.y, p.z)) return;
+    const sn = Math.sin(move.yaw), cs = Math.cos(move.yaw), { forward: f, right: r } = move, len = Math.hypot(f, r);
+    for (const turn of [0, 1.05, -1.05, 1.92, -1.92]) {
+      const c = Math.cos(turn), q = Math.sin(turn), nf = f * c - r * q, nr = f * q + r * c;
+      const dx = (-sn * nf + cs * nr) / len, dz = (-cs * nf - sn * nr) / len;
+      if (this.unsafe(p.x + dx * 0.8, p.y, p.z + dz * 0.8) || this.unsafe(p.x + dx * 1.7, p.y, p.z + dz * 1.7)) continue;
+      move.forward = nf;
+      move.right = nr;
+      return;
+    }
+    move.forward = move.right = 0;
   }
 
   private stepBot(s: Soldier, dt: number): void {
@@ -393,6 +456,7 @@ export class Match {
       dt,
     );
     s.heard = [];
+    this.keepSafe(s, cmd.move);
     this.runCommand(s, cmd, dt);
   }
 
@@ -424,7 +488,7 @@ export class Match {
     if (cmd.slot !== undefined) switchTo(cmd.slot);
     const wd = s.weapons[s.active]!;
     s.ads = Math.max(0, Math.min(1, s.ads + (cmd.ads ? 1 : -1) * (dt / wd.def.ads.time)));
-    stepMovement(s.move, { ...cmd.move, speedMul: (cmd.move.speedMul ?? 1) * wd.def.moveMul }, dt, this.world.movement, s.motor!);
+    stepMovement(s.move, { ...cmd.move, speedMul: (cmd.move.speedMul ?? 1) * wd.def.moveMul * s.speed }, dt, this.world.movement, s.motor!);
 
     // caricatore che non finisce: sempre pieno, e nessuna ricarica in corso
     if (s.bottomless) {

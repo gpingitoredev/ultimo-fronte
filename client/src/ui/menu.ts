@@ -162,8 +162,9 @@ export class Menu {
   private footer(keys: [string, string][]): string {
     return `<footer class="bottombar">
       <div class="keys">${keys.map(([k, l]) => `<span><i class="kbd">${k}</i>${l}</span>`).join('')}</div>
-      ${import.meta.env.DEV && this.screen === 'menu' && this.tab === 'gioca'
-        ? `<a class="coast-link" href="/src/costa/">${icon('waves')} ${tr('Esplora la costa')} ${icon('arrow')}</a>`
+      ${this.screen === 'menu' && this.tab === 'gioca'
+        ? `<div style="display:flex;gap:14px">${import.meta.env.DEV ? `<a class="coast-link" href="/src/costa/">${icon('waves')} ${tr('Esplora la costa')} ${icon('arrow')}</a>` : ''}
+          <a class="coast-link" href="${import.meta.env.BASE_URL}quattroventi.html">${tr('Prova Quattroventi, l’altro gioco')} ${icon('arrow')}</a></div>`
         : '<span class="ver">Ultimo Fronte</span>'}
     </footer>`;
   }

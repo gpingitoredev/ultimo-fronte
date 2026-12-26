@@ -87,6 +87,11 @@ export class PostFX {
     }
   }
 
+  /** correzione colore diversa da quella di Ultimo Fronte (es. più vivace) */
+  grade: Partial<Record<'warmth' | 'contrast' | 'saturation' | 'vignette', number>> = {};
+  /** luminosità oltre la quale parte il bagliore */
+  glowFrom = 0.98;
+
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     private readonly scene: THREE.Scene,
@@ -127,9 +132,11 @@ export class PostFX {
       composer.addPass(vm);
       this.overlayPass = vm;
     }
-    if (spec.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.16, 0.45, 0.98));
+    if (spec.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.16, 0.45, this.glowFrom));
     composer.addPass(new OutputPass());
-    composer.addPass(new ShaderPass(GradeShader));
+    const grade = new ShaderPass(GradeShader);
+    for (const [k, v] of Object.entries(this.grade)) grade.uniforms[k]!.value = v;
+    composer.addPass(grade);
     this.composer = composer;
     return spec;
   }

@@ -43,6 +43,12 @@ export function periodPath(id: string): string | null {
   return periodArt && periodIds.has(visual) ? asset(`models/period44/${visual}`) : null;
 }
 
+/** Livrea: cambia i colori (per vertice) di un'arma appena caricata. La usa Quattroventi. */
+let livery: ((id: string, geometry: THREE.BufferGeometry) => void) | null = null;
+export function setLivery(fn: typeof livery): void {
+  livery = fn;
+}
+
 const loader = new GLTFLoader();
 const cache = new Map<string, Promise<THREE.Object3D>>();
 
@@ -55,6 +61,7 @@ export async function loadWeaponModel(id: string): Promise<THREE.Object3D> {
       g.scene.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
+          livery?.(id, m.geometry);
           m.castShadow = false;
           m.receiveShadow = false;
           // metalli meno "a specchio": il cielo HDR li farebbe sembrare bianchi

@@ -18,6 +18,7 @@ Immagini della presentazione (`docs/immagini/`): catture del gioco e render di B
 | Texture (intonaco, pietra, coppi, legno, ciottolato…) | generate proceduralmente da `tools/blender/borgo/textures.py` | originali del progetto |
 | Pezzi della spiaggia di Dog Green (`client/public/models/omaha/`): ostacoli, mezzo da sbarco, carri, casamatte, trincee, ville | `tools/blender/build_omaha.py` | originali del progetto |
 | Armi "Serie 44" (10 modelli in `client/public/models/atelier44/`) | `tools/blender/Normandia_Atelier_44.blend` | originali del progetto |
+| Quattroventi: isola, 4 personaggi e animazioni, pezzi della mappa (`client/public/models/quattroventi/`) | `tools/blender/build_quattroventi.py`, `shared/src/maps/quattroventi/` | originali del progetto |
 | Cielo HDRI | renderizzato con il cielo fisico di Blender (`tools/blender/build_sky.py`) | originale del progetto |
 | 40 armi (pistole, revolver, mitra, fucili, fucili a pompa, fucili di precisione) | [Quaternius – Ultimate Gun Pack](https://quaternius.com/packs/ultimategun.html), convertite con `tools/blender/build_weapons.py` | CC0 1.0 |
 | Spari, armamento, ricarica, colpi a segno e passi: `client/public/suoni/`, ricavati con `tools/audio/build_samples.mjs` da registrazioni di freesound_community, u_t5wuow31g6, flutie8211 (gun shot and echo), cartoon_music (headshot ding), foisal72 (gun load), universfield (punch impact). Gli originali non sono nel repository | [Pixabay](https://pixabay.com) | Licenza Pixabay (non MIT: non si possono ridistribuire da soli) |

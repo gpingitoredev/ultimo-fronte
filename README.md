@@ -77,6 +77,15 @@ You are Tom, 29th Division. Ahead of you are Omaha Beach, five machine guns, and
 
 > The game is in **English and Italian**: it follows your browser’s language, and you can switch with **IT / EN** at the top of the menu. Voices are in Italian, with English subtitles.
 
+### And a second game: Quattroventi
+
+Same engine, another world. An island floating above the clouds where ice, desert, jungle and lava meet: four characters, jets of air that throw you from one land to the next, and a storm that doubles your points. Four-minute matches against 11 bots. Open it from the menu, bottom right.
+
+<table><tr>
+<td width="50%"><img src="docs/immagini/quattroventi_ghiaccio.jpg" alt="Quattroventi: the island seen from the glacier" width="100%"></td>
+<td width="50%"><img src="docs/immagini/quattroventi_vulcano.jpg" alt="Quattroventi: flying toward the volcano" width="100%"></td>
+</tr></table>
+
 ### A world to explore
 
 <img src="docs/immagini/mappa_villaggio.jpg" alt="The Norman village seen from above" width="100%">

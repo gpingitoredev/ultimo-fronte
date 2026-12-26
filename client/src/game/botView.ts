@@ -82,18 +82,22 @@ export class BotView {
   /** dove sta la telecamera: chi ci passa attraverso si nasconde, invece di riempire lo schermo */
   readonly eye = new THREE.Vector3(0, -1e4, 0);
   private readonly visuals = new Map<number, Visual>();
-  private models: Record<string, GLTF> | null = null;
+  protected models: Record<string, GLTF> | null = null;
   private readonly flashMat = new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 
-  constructor(scene: THREE.Scene) {
+  constructor(
+    scene: THREE.Scene,
+    /** modello (.glb) di ogni fazione */
+    private readonly looks: Record<string, string> = { us: 'models/soldiers/us.glb', de: 'models/soldiers/de.glb', ru: 'models/soldiers/ru.glb' },
+  ) {
     scene.add(this.group);
   }
 
   async load(): Promise<void> {
     if (this.models) return;
     const loader = new GLTFLoader();
-    const [us, de, ru] = await Promise.all(['us', 'de', 'ru'].map((f) => loader.loadAsync(asset(`models/soldiers/${f}.glb`))));
-    this.models = { us: us!, de: de!, ru: ru! };
+    const all = await Promise.all(Object.entries(this.looks).map(async ([f, url]) => [f, await loader.loadAsync(asset(url))] as const));
+    this.models = Object.fromEntries(all);
   }
 
   clear(): void {
@@ -106,7 +110,7 @@ export class BotView {
 
   add(s: Soldier): void {
     if (!this.models) return;
-    const g = this.models[s.faction] ?? this.models.us!;
+    const g = this.models[s.faction] ?? Object.values(this.models)[0]!;
     const root = cloneSkinned(g.scene);
     const meshes: THREE.Mesh[] = [];
     root.traverse((o) => {
@@ -342,6 +346,21 @@ export class BotView {
     if (!v || v.dead) return;
     v.down = false;
     this.play(v, 'crouch_idle', 0.5);
+  }
+
+  /** Arena: di nuovo in piedi, in un altro punto della mappa. */
+  respawn(s: Soldier): void {
+    const v = this.visuals.get(s.id);
+    if (!v) return;
+    v.dead = v.down = false;
+    v.deadFor = v.animAcc = v.reloadTime = 0;
+    v.cur.set(s.move.pos.x, s.move.pos.y, s.move.pos.z);
+    v.prev.copy(v.cur);
+    v.prevYaw = v.curYaw = s.yaw;
+    if (v.label) v.label.visible = true;
+    v.mixer.stopAllAction();
+    v.clip = '';
+    this.play(v, 'idle', 0);
   }
 
   die(id: number): void {

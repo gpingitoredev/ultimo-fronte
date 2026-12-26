@@ -134,8 +134,9 @@ export class WeaponController {
   }
 
   /** Armi nuove e cariche (inizio partita): si riparte con la primaria in mano. */
-  refill(): void {
-    for (let i = 0; i < this.slots.length; i++) this.slots[i] = createWeaponState(this.slots[i]!.def);
+  /** Armi di nuovo cariche; con `ids` cambia anche tutta la dotazione. */
+  refill(ids: readonly string[] = this.ids): void {
+    this.slots.splice(0, this.slots.length, ...ids.map((id) => createWeaponState(getWeapon(id))));
     this.active = 0;
     this.cycle = null;
     this.bullets.length = 0;

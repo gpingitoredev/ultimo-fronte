@@ -42,6 +42,10 @@ export class Sfx {
   private nextBattle = 2;
   /** 0..1: quanto è vicino il mare (per la risacca) */
   seaNear = 0;
+  /** spari e cannonate in lontananza (in Quattroventi non c'è nessun fronte) */
+  distantBattle = true;
+  /** 0..1: raffiche più forti (quota, burrasca) */
+  gusts = 0;
 
   constructor(private readonly settings: { sfxVolume: number; ambienceVolume?: number }) {
     const unlock = () => {
@@ -359,6 +363,28 @@ export class Sfx {
     }
   }
 
+  /** Folata: fruscio d'aria che sale e si allontana (i soffi di Quattroventi). `hot`: sfrigolio della lava. */
+  gust(at: { x: number; y: number; z: number }, volume: number, hot = false): void {
+    const d = this.distanceTo(at);
+    if (d > 60 || !this.ctx || !this.ready) return;
+    const out = this.out3d(volume * Math.min(1, 7 / Math.max(3, d)), at);
+    if (!out) return;
+    const ctx = this.ctx, t = ctx.currentTime, len = hot ? 0.5 : 0.95;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this.noise;
+    f.type = hot ? 'highpass' : 'bandpass';
+    f.Q.value = 0.9;
+    f.frequency.setValueAtTime(hot ? 2600 : 240, t);
+    f.frequency.exponentialRampToValueAtTime(hot ? 5200 : 1500, t + len * 0.35);
+    f.frequency.exponentialRampToValueAtTime(hot ? 3000 : 380, t + len);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(1, t + 0.07);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.connect(f).connect(g).connect(out);
+    src.start(t, Math.random());
+    src.stop(t + len);
+  }
+
   splashAt(at: { x: number; y: number; z: number }, volume: number): void {
     const d = this.distanceTo(at);
     if (d < 90) this.splash(this.out3d(volume * Math.min(1, 6 / Math.max(2, d)), at));
@@ -437,11 +463,11 @@ export class Sfx {
     const t = this.ctx.currentTime;
     const vol = (this.settings.ambienceVolume ?? 0.6) * (active ? 1 : 0.4);
     this.ambBus.gain.setTargetAtTime(vol, t, 0.5);
-    this.wind.gain.setTargetAtTime(0.05 + 0.04 * Math.sin(t * 0.13) + 0.02 * Math.sin(t * 0.71), t, 0.3);
+    this.wind.gain.setTargetAtTime(0.05 + 0.04 * Math.sin(t * 0.13) + 0.02 * Math.sin(t * 0.71) + this.gusts * (0.22 + 0.1 * Math.sin(t * 0.9)), t, 0.3);
     // la risacca "respira": onde ogni 6-7 secondi
     const swell = 0.5 + 0.5 * Math.sin(t * 0.95);
     this.surf.gain.setTargetAtTime(this.seaNear * (0.06 + 0.12 * swell * swell), t, 0.4);
-    if (!active) return;
+    if (!active || !this.distantBattle) return;
     this.nextBattle -= dt;
     if (this.nextBattle > 0) return;
     this.nextBattle = 0.8 + Math.random() * 3.5;

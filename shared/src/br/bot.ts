@@ -171,6 +171,22 @@ export class BotBrain implements Brain {
     this.hold = guard ? 1 + this.rng.next() * 3 : 0;
   }
 
+  /** Arena: punto che attira chi è in giro (la burrasca); null = dove capita. */
+  lure: { x: number; z: number; r: number } | null = null;
+  /** Arena: nessuna attesa iniziale e soste brevi, si cerca sempre lo scontro. */
+  eager = false;
+  /** Rinato: dimentica tutto quello che stava facendo. */
+  wake(): void {
+    this.hold = 0;
+    this.held = false;
+    this.route = [];
+    this.routeGoal = null;
+    this.lastSeen = null;
+    this.targetId = null;
+    this.mode = 'roam';
+    this.spot.clear();
+  }
+
   /** Oltre questa distanza dal suo posto, chi è di guardia torna indietro. */
   private strayed(p: { x: number; z: number }): boolean {
     const g = this.guard;
@@ -295,13 +311,13 @@ export class BotBrain implements Brain {
           this.walkTimer = 3 + this.rng.next() * 6;
         }
         const safe = s.zone.outside(me.pos.x, me.pos.z) < -8;
-        speedScale = this.walking && safe ? 0.4 : safe ? 0.75 : 0.9;
+        speedScale = this.eager ? 1 : this.walking && safe ? 0.4 : safe ? 0.75 : 0.9;
         // ogni tanto si ferma e si guarda attorno
         if (this.hold > 0) {
           this.hold -= dt;
           wantDir = null;
           this.yaw += Math.sin(this.hold * 1.3) * dt * 0.9;
-        } else if (safe && this.rng.next() < dt / 9) this.hold = 2 + this.rng.next() * 4;
+        } else if (safe && !this.eager && this.rng.next() < dt / 9) this.hold = 2 + this.rng.next() * 4;
         // ricarica con calma quando non c'è nessuno
         if (s.weapon.ammo < s.weapon.magazine * 0.5 && s.weapon.reserve > 0 && !s.weapon.reloading) cmd.reload = true;
         if (s.weapon.ammo === 0 && s.weapon.reserve === 0) cmd.switchWeapon = true;
@@ -487,7 +503,7 @@ export class BotBrain implements Brain {
     const reached = this.routeGoal && Math.hypot(this.routeGoal.x - me.pos.x, this.routeGoal.z - me.pos.z) < 2.5;
     if (reached && goalOk && this.hold <= 0 && !this.held) {
       // arrivato: tiene la posizione e osserva prima di spostarsi di nuovo
-      this.hold = 5 + this.rng.next() * 10;
+      this.hold = this.eager ? this.rng.next() * 1.2 : 5 + this.rng.next() * 10;
       this.held = true;
       return null;
     }
@@ -514,6 +530,11 @@ export class BotBrain implements Brain {
         if (cell >= 0 && !this.strayed(s.nav.point(cell))) return s.nav.point(cell);
       }
       return null;
+    }
+    if (this.lure && this.rng.next() < 0.6) {
+      const a = this.rng.next() * Math.PI * 2, r = Math.sqrt(this.rng.next()) * this.lure.r;
+      const cell = s.nav.nearestWalkable(this.lure.x + Math.cos(a) * r, this.lure.z + Math.sin(a) * r, 3);
+      if (cell >= 0) return s.nav.point(cell);
     }
     for (let i = 0; i < 25; i++) {
       let x: number, zz: number;

@@ -1,0 +1,127 @@
+/* Quattroventi: blu notte, crema e i colori dei quattro venti. Forme tonde, niente aria militare. */
+.qv {
+  --night: #13294b;
+  --night-2: #1d3b69;
+  --cream: #fff5df;
+  --soft: #c4d6ec;
+  --gold: #ffc94d;
+  --wind: #ffc94d;
+  --n: #6fd0f7; --s: #f59a2f; --o: #63c04a; --e: #ff5533;
+  --head: Futura, 'Century Gothic', 'Trebuchet MS', 'Segoe UI', sans-serif;
+  background: var(--night);
+  color: var(--cream);
+  font-family: var(--head);
+}
+.qv button, .qv select, .qv input { font: inherit; color: inherit }
+.qv button { cursor: pointer; border: 0 }
+.qv :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px }
+.qv kbd { font: 700 12px/1 var(--head); padding: 3px 6px; border-radius: 5px; background: var(--cream); color: var(--night) }
+.rosa { width: 96px; height: 96px; animation: gira 7s linear infinite }
+@keyframes gira { to { rotate: 360deg } }
+
+#load { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 22px; background: var(--night); transition: opacity .6s }
+#load b { font-size: 40px; letter-spacing: -.02em }
+#load i { width: 220px; height: 6px; border-radius: 3px; background: var(--night-2); overflow: hidden }
+#load u { display: block; height: 100%; width: 5%; background: var(--gold); transition: width .3s }
+#load.via { opacity: 0; pointer-events: none }
+
+/* ------------------------------------------------ in partita */
+.vh { position: absolute; inset: 0; text-shadow: 0 1px 3px #0b1a33b0 }
+.vh[hidden] { display: none }
+.vh .top { position: absolute; top: 16px; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 6px }
+.vh .clock { font-size: 34px; font-weight: 700; line-height: 1; padding: 9px 22px; border-radius: 26px; background: #13294bd9; font-variant-numeric: tabular-nums }
+.vh .clock.last { background: var(--e) }
+.vh .storm { display: flex; align-items: center; gap: 9px; font-size: 15px; padding: 6px 15px 6px 9px; border-radius: 18px; background: #13294bc4; transition: background .4s, color .4s }
+.vh .storm::before { content: ''; width: 13px; height: 13px; border-radius: 50%; background: var(--wind) }
+.vh .storm.on { background: var(--wind); color: var(--night); text-shadow: none; font-weight: 700 }
+.vh .storm.on::before { background: var(--night); animation: batte .7s infinite alternate }
+@keyframes batte { to { scale: .45 } }
+.vh .rank { position: absolute; top: 16px; right: 16px; width: 216px; display: grid; gap: 3px; font-size: 14px }
+.vh .rank div { display: grid; grid-template-columns: 22px 10px 1fr auto; align-items: center; gap: 7px; padding: 5px 11px 5px 7px; border-radius: 9px; background: #13294ba8 }
+.vh .rank i, .tab i { width: 10px; height: 10px; border-radius: 50%; background: var(--c) }
+.vh .rank span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.vh .rank b, .tab td { font-variant-numeric: tabular-nums }
+.vh .rank .io { background: var(--cream); color: var(--night); text-shadow: none }
+.vh .map { position: absolute; top: 16px; left: 16px; width: 176px; height: 176px; border-radius: 50%; border: 4px solid #13294bd9 }
+.vh .feed { position: absolute; top: 206px; left: 18px; display: grid; gap: 4px; font-size: 13.5px }
+.vh .feed div { width: max-content; padding: 4px 10px; border-radius: 8px; background: #13294b9c; transition: opacity .5s }
+.vh .feed .me { color: var(--gold) }
+.vh .life { position: absolute; left: 22px; bottom: 24px; display: grid; grid-template-columns: auto 1fr; align-items: end; gap: 2px 12px; width: 262px }
+.vh .life strong { font-size: 52px; line-height: .82; font-variant-numeric: tabular-nums }
+.vh .life span { font-size: 15px; color: var(--cream) }
+.vh .life .bar { grid-column: 1 / 3; height: 13px; margin-top: 6px; border-radius: 7px; background: #13294bcc; overflow: hidden; padding: 2px }
+.vh .life .bar u { display: block; height: 100%; border-radius: 5px; background: var(--mine); transition: width .15s }
+.vh .life.low .bar u { background: var(--e) }
+.vh .nade { position: absolute; left: 304px; bottom: 24px; font-size: 16px; display: flex; gap: 8px; align-items: center }
+.vh .pops { position: absolute; left: 50%; top: 62%; translate: -50% 0; display: grid; justify-items: center; gap: 2px; font-weight: 700 }
+.vh .pops div { font-size: 27px; animation: pop 1.7s both }
+.vh .pops small { font-size: 15px; margin-left: 9px; font-weight: 400 }
+.vh .pops .serie { font-size: 34px; color: var(--gold) }
+@keyframes pop { 0% { scale: 1.7; opacity: 0 } 12% { scale: 1; opacity: 1 } 75% { opacity: 1; translate: 0 } 100% { opacity: 0; translate: 0 -22px } }
+.vh .out { position: absolute; left: 50%; top: 32%; translate: -50% -50%; text-align: center; font-size: 17px; padding: 16px 34px 18px; border-radius: 24px; background: #13294bd9 }
+.vh .out b { display: block; font-size: 42px; line-height: 1.15 }
+.vh .click { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 16px 28px; border-radius: 30px; background: var(--gold); color: var(--night); font-size: 20px; font-weight: 700; text-shadow: none }
+.vh .hurt { position: absolute; inset: 0; box-shadow: inset 0 0 150px 25px #e2331c; opacity: 0 }
+.vh .arc { position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; margin: -165px; border-radius: 50%; border: 9px solid transparent; border-top-color: #ff4a2e; mask: conic-gradient(from -24deg, #000 48deg, #0000 0) }
+.vh .fps { position: absolute; right: 18px; top: 50%; font-size: 13px }
+.vh [hidden], .vm [hidden] { display: none !important }
+
+.tab { border-collapse: collapse; font-size: 16px; width: 100% }
+.tab th { font-weight: 400; font-size: 13px; color: var(--soft); text-align: right; padding: 0 12px 7px }
+.tab th:nth-child(2), .tab td:nth-child(2) { text-align: left }
+.tab td { text-align: right; padding: 6px 12px; border-top: 1px solid #ffffff1c }
+.tab td i { display: inline-block; margin-right: 9px }
+.tab .io td { background: var(--cream); color: var(--night); font-weight: 700 }
+.vh .board { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(620px, 90vw); padding: 22px; border-radius: 20px; background: #13294bf2 }
+
+/* armi: stesso pannello di Ultimo Fronte, vestito da Quattroventi */
+.qv .medals { display: none }
+.qv .whud { filter: none; bottom: 24px; right: 22px; width: 300px }
+.qv .whud * { font-family: var(--head) !important; letter-spacing: 0 !important; text-transform: none !important }
+.qv .whud-slot, .qv .whud-slot:first-child { clip-path: none; border: 0; box-shadow: none; border-radius: 13px; background: #13294bc4; color: var(--cream) }
+.qv .whud-slot[aria-current=true] { background: var(--cream); color: var(--night) }
+.qv .whud-slot[aria-current=true]::after { display: none }
+.qv .whud-slot kbd, .qv .whud-slot[aria-current=true] kbd { background: var(--night); color: var(--cream); border: 0; padding: 0; line-height: 21px; border-radius: 6px }
+.qv .whud-panel { clip-path: none; border: 0; box-shadow: none; border-radius: 16px; background: #13294bd9; height: 76px }
+.qv .whud-mag { font-size: 48px; line-height: 1; padding: 0; color: var(--cream) }
+.qv .whud-res { font-size: 22px }
+.qv .whud-ammo small, .qv .whud-mode { font-size: 12px; font-weight: 400; color: var(--soft) }
+.qv .whud-sep, .qv .whud-mode::before, .qv .whud-mode::after { display: none }
+.qv .whud-pips i, .qv .whud-pips[data-shape] i { clip-path: none; border-radius: 4px; background: var(--gold); height: 20px }
+.qv .whud-pips.double i { height: 12px }
+.qv .whud-pips i.out { background: #ffffff30; opacity: 1 }
+.qv .whud-bar { border-radius: 2px; inset: auto 14px 6px 14px }
+.qv .whud-hint { font: 700 16px/1 var(--head); letter-spacing: 0; text-transform: none; border: 0; border-radius: 20px; background: #13294bd9; padding: 9px 16px }
+
+/* ------------------------------------------------ menu */
+.vm { position: fixed; inset: 0; z-index: 10; overflow: auto; display: grid; grid-template-rows: auto 1fr auto; padding: clamp(20px, 4vh, 46px) clamp(22px, 4.4vw, 74px); background: linear-gradient(90deg, #13294bf0 0, #13294bc9 36%, #13294b00 64%) }
+.vm h1 { margin: 0; font-size: clamp(44px, 6.4vw, 104px); line-height: .92; letter-spacing: -.045em; font-weight: 700 }
+.vm h1 + p { margin: 14px 0 0; max-width: 31em; font-size: 17px; line-height: 1.45; color: var(--soft) }
+.vm .who { align-self: center; width: min(560px, 100%); margin: 24px 0 }
+.vm .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px }
+.vm .cards button { position: relative; display: grid; gap: 3px; text-align: left; padding: 13px 13px 14px; border-radius: 15px; background: #1d3b69; border-bottom: 6px solid var(--c); transition: translate .16s, background .16s }
+.vm .cards button:hover { translate: 0 -3px }
+.vm .cards button[aria-pressed=true] { background: var(--c); color: var(--night) }
+.vm .cards b { font-size: 21px }
+.vm .cards small { font-size: 13px; opacity: .85 }
+.vm .bio { min-height: 9.4em; margin-top: 18px; font-size: 16px; line-height: 1.45 }
+.vm .bio p { margin: 0 0 12px }
+.vm .stat { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 5px 12px; font-size: 14px; max-width: 340px }
+.vm .stat u { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--c) var(--v), #ffffff24 0) }
+.vm .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+.vm .btn { padding: 14px 22px; border-radius: 30px; background: #1d3b69; font-size: 16px; text-decoration: none; color: var(--cream) }
+.vm .btn:hover { background: #2a5190 }
+.vm .btn.play { background: var(--gold); color: var(--night); font-size: 23px; font-weight: 700; padding: 15px 42px }
+.vm .btn.play:hover { background: #ffdb85 }
+.vm.mid { place-content: center; grid-template-rows: auto; justify-items: center; background: #13294bd6 }
+.vm .box { width: min(640px, 92vw) }
+.vm .box h2 { margin: 0 0 6px; font-size: 46px; letter-spacing: -.03em }
+.vm .box > p { margin: 0 0 20px; color: var(--soft); font-size: 17px }
+.vm .box .go { margin-top: 24px }
+.vm .set { display: grid; grid-template-columns: 1fr 1.2fr 48px; gap: 15px 18px; align-items: center; font-size: 16px }
+.vm .set input[type=range] { accent-color: var(--gold); width: 100% }
+.vm .set select, .vm .set input[type=text] { grid-column: 2 / 4; padding: 9px 12px; border-radius: 10px; border: 0; background: #1d3b69 }
+.vm .set output { text-align: right; font-variant-numeric: tabular-nums }
+.vm .keys { display: flex; flex-wrap: wrap; gap: 9px 18px; margin-top: 24px; font-size: 14px; color: var(--soft) }
+@media (max-width: 900px) { .vm .cards { grid-template-columns: repeat(2, 1fr) } .vm { background: #13294bd9 } }
+@media (prefers-reduced-motion: reduce) { .rosa, .vh .storm.on::before { animation: none } }

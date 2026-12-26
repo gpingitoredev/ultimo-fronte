@@ -76,10 +76,11 @@ export default defineConfig({
     // Rapier include il suo WebAssembly nel bundle: è normale che sia grande.
     chunkSizeWarningLimit: 6000,
     rollupOptions: {
-      // due pagine: il gioco e il visualizzatore dei modelli
+      // tre pagine: Ultimo Fronte, Quattroventi e il visualizzatore dei modelli
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         viewer: resolve(import.meta.dirname, 'viewer.html'),
+        quattroventi: resolve(import.meta.dirname, 'quattroventi.html'),
       },
     },
   },

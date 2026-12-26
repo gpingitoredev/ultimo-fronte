@@ -112,6 +112,19 @@ La logica è tutta in `shared/src/br/` (girerà uguale sul server):
 Nel client: `game/battle.ts` (eventi → effetti, suoni, registro), `game/botView.ts` (bot animati),
 `game/zoneView.ts` (muro della zona), `ui/results.ts` (fine partita).
 
+## Quattroventi (il secondo gioco)
+Pagina a parte (`client/quattroventi.html`, http://localhost:5173/quattroventi.html) sullo stesso motore: movimento, armi,
+bot, suoni ed effetti sono quelli di Ultimo Fronte.
+- **Regole** in `shared/src/arena/arena.ts`: tutti contro tutti, 4 minuti, si rinasce dopo 2,6 secondi. 100 punti per
+  eliminazione, 50 in più alla testa, bonus per le serie. Dentro la burrasca i punti raddoppiano. I numeri sono in `ARENA`,
+  la velocità in `ARENA_MOVEMENT`, i personaggi in `RUNNERS`.
+- **Mappa** in `shared/src/maps/quattroventi/`: `island.ts` forma del terreno, `index.ts` pezzi, soffi, lava e raccolte,
+  `mesh.ts` superficie colorata. `jetTo(da, a)` calcola il lancio; un test vola su ogni soffio e controlla dove si atterra.
+- **Client** in `client/src/venti/`: `world.ts` cielo e animazioni, `arenaBattle.ts` partita, `hud.ts`, `menu.ts`, `main.ts`.
+- **Blender**: `build_quattroventi.py` dopo `--` accetta `--pezzi`, `--personaggi` e `--mappa file.json --salva`. Il file json
+  si crea con `pnpm --filter @uf/server exec tsx "$PWD/tools/blender/dump_quattroventi.ts" /tmp/quattroventi.json`.
+- Per ora si gioca solo contro i bot: niente LAN.
+
 ## Multiplayer LAN
 
 Sul PC che ospita, dalla cartella del progetto:

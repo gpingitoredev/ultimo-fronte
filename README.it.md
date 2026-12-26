@@ -77,6 +77,15 @@ Sei Tom, 29ª Divisione. Davanti a te ci sono la spiaggia di Omaha, cinque mitra
 
 > Il gioco è in **italiano e inglese**: segue la lingua del browser e si cambia con **IT / EN** in cima al menu. Le voci sono in italiano.
 
+### E un secondo gioco: Quattroventi
+
+Lo stesso motore, un altro mondo. Un’isola sospesa sulle nuvole dove si incontrano ghiaccio, deserto, giungla e lava: quattro personaggi, soffi d’aria che ti lanciano da un territorio all’altro e una burrasca che raddoppia i punti. Partite da quattro minuti contro 11 bot. Si apre dal menu, in basso a destra.
+
+<table><tr>
+<td width="50%"><img src="docs/immagini/quattroventi_ghiaccio.jpg" alt="Quattroventi: l’isola vista dal ghiacciaio" width="100%"></td>
+<td width="50%"><img src="docs/immagini/quattroventi_vulcano.jpg" alt="Quattroventi: in volo verso il vulcano" width="100%"></td>
+</tr></table>
+
 ### Un mondo da esplorare
 
 <img src="docs/immagini/mappa_villaggio.jpg" alt="Il villaggio normanno visto dall’alto" width="100%">

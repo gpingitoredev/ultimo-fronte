@@ -35,6 +35,7 @@ import {
   type GunDef,
   type MateDef,
   type MatchWorld,
+  type NavProbe,
   type AssistTarget,
   GRENADE,
   stepGrenade,
@@ -91,13 +92,13 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export class Battle implements ShootTargets {
   match: Match | null = null;
-  private nav: NavGrid | null = null;
-  private readonly view: BotView;
+  protected nav: NavGrid | null = null;
+  protected readonly view: BotView;
   private readonly zone: ZoneView;
   /** tracciante di ogni proiettile dei bot, con l'ultima posizione nota */
   private readonly tracers = new Map<number, { t: number; last: THREE.Vector3 }>();
-  private lastStage = '';
-  private ended = false;
+  protected lastStage = '';
+  protected ended = false;
   private nextEnemy = 100;
   private coverCache: CoverSpot[] | null = null;
   /** metri percorsi da ogni soldato dall'ultimo passo (per i passi dei bot) */
@@ -112,14 +113,16 @@ export class Battle implements ShootTargets {
 
   constructor(
     scene: THREE.Scene,
-    private readonly physics: PhysicsWorld,
-    private readonly map: MapDef,
-    private readonly movement: MovementParams,
-    private readonly fx: Effects,
+    protected readonly physics: PhysicsWorld,
+    protected readonly map: MapDef,
+    protected readonly movement: MovementParams,
+    protected readonly fx: Effects,
     private readonly sfx: Sfx,
     private readonly cb: BattleCallbacks,
+    /** modelli dei soldati (se diversi da quelli di Ultimo Fronte) */
+    looks?: Record<string, string>,
   ) {
-    this.view = new BotView(scene);
+    this.view = new BotView(scene, looks);
     this.zone = new ZoneView(scene);
     this.nadeGroup.name = 'Granate';
     scene.add(this.nadeGroup);
@@ -177,9 +180,14 @@ export class Battle implements ShootTargets {
     return this.match !== null;
   }
 
+  /** Dove si può camminare: le mappe con pericoli (la lava di Quattroventi) lo restringono. */
+  protected probe(): NavProbe {
+    return this.physics.navProbe(this.map.terrain?.seaLevel);
+  }
+
   /** Il mondo fisico visto dalla partita. La griglia dei percorsi si calcola una volta sola per mappa. */
-  private world(): MatchWorld {
-    const probe = this.physics.navProbe(this.map.terrain?.seaLevel);
+  protected world(): MatchWorld {
+    const probe = this.probe();
     this.nav ??= new NavGrid(this.map.terrain?.half ?? 40, 2, probe);
     return {
       raycast: (o, d, t) => this.physics.raycast(o, d, t),
@@ -494,12 +502,14 @@ export class Battle implements ShootTargets {
           const who = (s: { id: number; name: string; team: number }) => `<b class="${s.id === me ? 'me' : s.team === myTeam ? 'mate' : ''}">${esc(tr(s.name))}</b>`;
           if (!quiet) {
             if (!a || a === v) this.cb.feed(e.weapon === 'zona' ? tr('{nome} è caduto nella zona', { nome: who(v) }) : tr('{nome} è caduto', { nome: who(v) }));
-            else this.cb.feed(`${tr('{chi} ha eliminato {nome}', { chi: who(a), nome: who(v) })} · ${esc(tr(e.weapon))}${e.head ? ` · ${tr('alla testa')}` : ''}`);
+            else this.cb.feed(`${tr('{chi} ha eliminato {nome}', { chi: who(a), nome: who(v) })}${e.weapon && e.weapon !== 'zona' ? ` · ${esc(tr(e.weapon))}` : ''}${e.head ? ` · ${tr('alla testa')}` : ''}`);
           }
           if (a?.id === me && v.id !== me) this.cb.playerKill(e.head, e.weapon);
           // la squadra è fuori quando cade l'ultimo: allora finisce anche per me
           const mine = m.get(me);
           const teamAlive = mine ? m.soldiers.some((s) => s.alive && s.team === mine.team) : false;
+          // nell'arena si rinasce: nessuno è mai «fuori»
+          if (this.match?.rules === 'arena') break;
           if (e.victim === me && teamAlive) this.cb.playerDown?.(a && a !== v ? a.name : null);
           if (mine && v.team === mine.team && !teamAlive && !this.ended) {
             this.ended = true;
